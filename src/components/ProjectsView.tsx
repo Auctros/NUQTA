@@ -4,7 +4,7 @@ import { localDateKey } from '../lib/dateKey';
 import { useNavigation } from '../lib/useNavigation';
 import { writeViewTab } from '../lib/navigation';
 import { NuqtaIcon } from './NuqtaIcon';
-import { EmptyState, ExpandingSearch, PageHeader, TabBar } from './ui';
+import { EmptyState, ExpandingSearch, FloatingField, PageHeader, TabBar } from './ui';
 import { dialogs, feedback } from './ui/dialogController';
 import { useCreateIntent } from './ui/CreateMenu';
 import { ContextMenu } from './motion/ContextMenu';
@@ -196,10 +196,9 @@ export const ProjectsView: React.FC = () => {
 
       {creating && (
         <div className="panel p-4 border border-[var(--border-default)] bg-[var(--surface-raised)] rounded-xl space-y-3">
-          <input
+          <FloatingField
+            label={isAr ? 'اسم المشروع' : 'Project name'}
             autoFocus
-            className="input w-full text-sm"
-            placeholder={isAr ? 'اسم المشروع' : 'Project name'}
             value={draftTitle}
             onChange={(e) => setDraftTitle(e.target.value)}
             onKeyDown={(e) => {

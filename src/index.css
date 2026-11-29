@@ -5755,9 +5755,11 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
 }
 
 /* Expanding search.
-   Collapsed it is a single icon button; open it grows into a field. The width
-   transition is on a wrapper with a fixed max so the toolbar does not reflow in
-   steps, and it is skipped under reduced motion. */
+   Collapsed it is a single icon button; open it grows into a field. The reveal
+   is a width transition on the field itself, not a `scaleX` on the wrapper: a
+   horizontal scale stretches the icon and the caret along with the box, so the
+   text visibly squashes while it grows. Width keeps every glyph at its real
+   size and simply uncovers more of the row. */
 .expanding-search {
   display: inline-flex;
   align-items: center;
@@ -5793,6 +5795,7 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
   border-radius: var(--r-sm);
   border: 1px solid var(--border-default);
   background: var(--surface-raised);
+  overflow: hidden;
   animation: expanding-search-in var(--dur-base) var(--ease-standard) both;
 }
 
@@ -5842,9 +5845,13 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
   color: var(--text-primary);
 }
 
+/* The field uncovers from its inline-start edge, which is where the trigger sat,
+   so it reads as growing out of the icon. Only opacity and a width cap animate:
+   a `scaleX` would stretch the icon and caret along with the box. The inline
+   edge follows the document direction, so RTL grows leftward with no extra rule. */
 @keyframes expanding-search-in {
-  from { opacity: 0; transform: scaleX(0.72); transform-origin: inline-end center; }
-  to   { opacity: 1; transform: scaleX(1); }
+  from { opacity: 0; max-width: 2.25rem; }
+  to   { opacity: 1; max-width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5883,6 +5890,37 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
   font-size: 0.72rem;
   color: var(--brand-strong);
   letter-spacing: 0.01em;
+}
+
+/* An invalid field keeps the raised label, but colours it like the message so
+   the caption and the error read as one state rather than two unrelated cues. */
+.floating-field:has([aria-invalid='true']) .floating-field-label {
+  color: var(--state-danger);
+}
+
+/* Disabled: the control cannot be focused, so `:focus-within` never fires and
+   the label must fall back to the muted treatment. It still raises when a value
+   is present, because a disabled field with content should still show what it
+   holds. */
+.floating-field:has(input:disabled) .floating-field-label,
+.floating-field:has(textarea:disabled) .floating-field-label {
+  color: var(--text-tertiary);
+  opacity: 0.7;
+}
+
+/* The label sits where the placeholder would be while at rest, so a placeholder
+   would print the same row twice. Hide it until the label has lifted — the
+   `placeholder` prop then behaves as a hint that appears on focus. */
+.floating-field input::placeholder,
+.floating-field textarea::placeholder {
+  color: transparent;
+}
+
+.floating-field:focus-within input::placeholder,
+.floating-field:focus-within textarea::placeholder,
+.floating-field [data-filled='true'] ~ input::placeholder,
+.floating-field [data-filled='true'] ~ textarea::placeholder {
+  color: var(--text-tertiary);
 }
 
 /* A textarea has no single centre line; anchor near its first line. */

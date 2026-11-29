@@ -127,6 +127,7 @@ export const FloatingField: React.FC<FloatingFieldProps> = ({
   defaultValue,
   placeholder,
   disabled,
+  required,
   onChange,
   ...rest
 }) => {
@@ -163,6 +164,7 @@ export const FloatingField: React.FC<FloatingFieldProps> = ({
           rows={rows}
           placeholder={placeholder}
           disabled={disabled}
+          required={required}
           aria-invalid={invalid || !!error}
           aria-describedby={describedBy}
           data-filled={raised ? 'true' : 'false'}
@@ -180,6 +182,7 @@ export const FloatingField: React.FC<FloatingFieldProps> = ({
           id={inputId}
           placeholder={placeholder}
           disabled={disabled}
+          required={required}
           aria-invalid={invalid || !!error}
           aria-describedby={describedBy}
           data-filled={raised ? 'true' : 'false'}
@@ -198,6 +201,11 @@ export const FloatingField: React.FC<FloatingFieldProps> = ({
         className="floating-field-label pointer-events-none absolute start-3 text-[var(--fs-sm)] text-[var(--text-tertiary)]"
       >
         {label}
+        {required && (
+          // The control carries `required`, so the star is decoration; hiding it
+          // keeps the accessible name as the label text alone.
+          <span aria-hidden="true" className="text-[var(--state-danger)]"> *</span>
+        )}
       </label>
       {error ? (
         <span id={`${inputId}-err`} className="mt-1 block text-[var(--fs-micro)] text-[var(--state-danger)]">

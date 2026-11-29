@@ -187,7 +187,7 @@ describe('ProjectsView — the hub', () => {
       fireEvent.click(screen.getAllByRole('button', { name: /New project/i })[0]);
     });
     await act(async () => {
-      fireEvent.change(screen.getByPlaceholderText(/Project name/i), { target: { value: 'Ship it' } });
+      fireEvent.change(screen.getByLabelText(/Project name/i), { target: { value: 'Ship it' } });
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /^Create$/i }));

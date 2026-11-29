@@ -176,21 +176,15 @@ export const LifeTimeline: React.FC<LifeTimelineProps> = ({
           </label>
         </div>
 
-        <div className="relative">
-          <NuqtaIcon
-            name="search"
-            className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[var(--text-tertiary)] pointer-events-none"
-          />
-          <ExpandingSearch
-            value={search}
-            onChange={(next) => {
-              setSearch(next);
-              resetPaging();
-            }}
-            label={isAr ? 'بحث في الجدول الزمني' : 'Search the timeline'}
-            placeholder={isAr ? 'ابحث في ذاكرتك…' : 'Search your history…'}
-          />
-        </div>
+        <ExpandingSearch
+          value={search}
+          onChange={(next) => {
+            setSearch(next);
+            resetPaging();
+          }}
+          label={isAr ? 'بحث في الجدول الزمني' : 'Search the timeline'}
+          placeholder={isAr ? 'ابحث في ذاكرتك…' : 'Search your history…'}
+        />
 
         <FilterBar
           chips={domainChips}

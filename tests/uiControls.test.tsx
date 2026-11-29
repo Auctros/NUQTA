@@ -51,6 +51,22 @@ describe('ExpandingSearch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search courses' }));
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
   });
+
+  it('returns focus to the trigger when Escape collapses the field', () => {
+    render(<SearchHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Search courses' }));
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
+    // Landing on body would strand a keyboard user with no way back.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search courses' }));
+  });
+
+  it('returns focus to the trigger when the clear button collapses the field', () => {
+    render(<SearchHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Search courses' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'react' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Search courses' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search courses' }));
+  });
 });
 
 describe('FloatingField', () => {
@@ -90,5 +106,25 @@ describe('FloatingField', () => {
   it('renders a textarea when multiline is set', () => {
     render(<FloatingField label="Notes" multiline />);
     expect(screen.getByLabelText('Notes').tagName).toBe('TEXTAREA');
+  });
+
+  it('marks a required field visibly and on the control', () => {
+    render(<FloatingField label="Habit Name" required />);
+    const input = screen.getByLabelText(/Habit Name/) as HTMLInputElement;
+    // `required` alone is invisible until submit, so the caption carries a cue.
+    expect(input.required).toBe(true);
+    expect(screen.getByText('*')).toBeTruthy();
+  });
+
+  it('passes disabled through so the control cannot be edited', () => {
+    render(<FloatingField label="Playlist link" disabled />);
+    expect((screen.getByLabelText('Playlist link') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('keeps the label raised for a disabled field that holds a value', () => {
+    render(<FloatingField label="Playlist link" value="https://x" onChange={() => {}} disabled />);
+    // A disabled field cannot take focus, so `:focus-within` never fires; the
+    // raised state has to come from the value or the caption falls onto the text.
+    expect(screen.getByLabelText('Playlist link').getAttribute('data-filled')).toBe('true');
   });
 });
