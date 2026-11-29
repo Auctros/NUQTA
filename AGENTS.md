@@ -526,3 +526,42 @@ applies. Note headless Chromium ignores `beforeunload`, so this is unit-tested o
 browser-level guarantee is the stronger one: non-initiating tabs never reload at all.
 `scripts/e2e/update-multitab.py` proves that too (working tab keeps `window.__work` across
 another tab's apply; the applying tab reloads exactly once onto the new build).
+
+## Overlays that portal to `body`
+
+Anything rendered outside the app shell — a popover, a context menu — must portal to
+`document.body`, because `.sidebar` sets `overflow: hidden` and would clip it. Two
+consequences that are easy to miss:
+
+- **`position: fixed` is not enough to place it.** Measure the trigger with
+  `getBoundingClientRect()` and write `top`/`left` inline. Also pass
+  `focus({ preventScroll: true })` when moving focus into the portaled surface: letting
+  focus scroll the sidebar slides the trigger out from under a menu that was positioned
+  from an earlier measurement, and the menu lands tens of pixels off with no error.
+- **The portal leaves the shell's direction context.** The app sets `dir` on a wrapper
+  element, not on `<html>`, so read RTL from the trigger
+  (`getComputedStyle(trigger).direction`) and pass `dir` to the portaled node explicitly.
+  `document.documentElement.dir` is `''` and will silently produce LTR placement in Arabic.
+
+Every dismissible surface still registers with `pushOverlay`/`isTopmostOverlay` before
+answering Escape (invariant 26, enforced by `scripts/check-invariants.mjs`). All surfaces
+listen on `document`, so without the token one press closes the popover *and* the dialog
+behind it.
+
+## The current local day is a moving value
+
+`localDateKey()` read during render is stale: it re-reads the clock only when something
+else happens to re-render. `useLocalToday()` (`src/lib/useLocalToday.ts`) is the supported
+way to ask for today. It polls the day key every 30s and re-reads it on `focus`,
+`visibilitychange` and `pageshow`, so a tab left open past midnight and a laptop that slept
+through midnight both regroup on their own. The poll compares the key and returns the
+previous string when it has not changed, so a render is not scheduled every 30 seconds.
+
+Do not replace this with a one-shot "milliseconds until midnight" timer: it is suspended
+while the machine sleeps, so it fires late, and it misses manual clock changes and timezone
+edits entirely.
+
+Today deliberately keeps a task completed today in place until the local day rolls over
+(`selectTasksForView`, `src/lib/taskViews.ts`). Only visibility waits; `completedAt` is
+persisted on the click. `completed` excludes rows Today is still holding, so one task never
+appears in two views and the switcher counts stay honest.
