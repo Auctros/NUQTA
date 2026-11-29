@@ -208,11 +208,23 @@ declarative state flag, CSS transitions that flag, and nothing else.
     Escape to the wrong surface. After the path: the surface rendered inside another one, then
     the most recently opened. Do not rank by registration order — React runs child effects
     before their parent's, so a nested surface registers first while painting on top.
-  - **A surface with no element still joins the stack.** The older views close on Escape
-    through `src/lib/useEscapeKey.ts` and render their own `.modal-backdrop`, so they have no
-    panel to rank by. That hook registers anyway: it defers to any surface that does have
-    one, and among themselves the newest answers. Do not add a bare `document` keydown
+  - **Legacy markup goes through `LegacyModal`, not a second shell.** Eight older screens
+    were written against the raw `.modal-backdrop` / `.modal` pair, which only had an
+    entrance. `LegacyModal` (`src/components/ui/overlays.tsx`) keeps that markup and class
+    name and supplies the missing half — presence, `data-state`, Escape, scroll lock, focus
+    return — from the same hooks `Modal` uses. Views own only their form body; they must not
+    re-add `useEscapeKey` or their own backdrop. `useEscapeKey` remains for surfaces with no
+    panel to rank by, and registers on the stack even then: it defers to any surface that has
+    an element, and among themselves the newest answers. Do not add a bare `document` keydown
     listener for Escape — invariant 29 scans the whole tree for one.
+  - **A keyframe on the animated class silently wins over the transition.** The theme sheet
+    styles `.modal` and `.modal-backdrop` with `animation: modal-in` / `fade-in`, and a
+    keyframe's final fill pins `opacity` and `transform` at their end values — the exit
+    transition starts, then resolves to the pinned value and never visibly moves. Both
+    classes therefore carry `animation: none` in `src/index.css`, and the entrance is
+    expressed as the transition's start value via `data-entering` instead. If you add a
+    surface that animates in from a keyframe and out from a transition, the exit will look
+    broken for exactly this reason.
   - **Registration ends when the exit begins.** A fading-out surface must stop answering
     Escape immediately, even though it stays mounted for the animation; otherwise it swallows
     the press and nothing underneath reacts. Registration keys on "accepting input", the
@@ -514,3 +526,42 @@ applies. Note headless Chromium ignores `beforeunload`, so this is unit-tested o
 browser-level guarantee is the stronger one: non-initiating tabs never reload at all.
 `scripts/e2e/update-multitab.py` proves that too (working tab keeps `window.__work` across
 another tab's apply; the applying tab reloads exactly once onto the new build).
+
+## Overlays that portal to `body`
+
+Anything rendered outside the app shell — a popover, a context menu — must portal to
+`document.body`, because `.sidebar` sets `overflow: hidden` and would clip it. Two
+consequences that are easy to miss:
+
+- **`position: fixed` is not enough to place it.** Measure the trigger with
+  `getBoundingClientRect()` and write `top`/`left` inline. Also pass
+  `focus({ preventScroll: true })` when moving focus into the portaled surface: letting
+  focus scroll the sidebar slides the trigger out from under a menu that was positioned
+  from an earlier measurement, and the menu lands tens of pixels off with no error.
+- **The portal leaves the shell's direction context.** The app sets `dir` on a wrapper
+  element, not on `<html>`, so read RTL from the trigger
+  (`getComputedStyle(trigger).direction`) and pass `dir` to the portaled node explicitly.
+  `document.documentElement.dir` is `''` and will silently produce LTR placement in Arabic.
+
+Every dismissible surface still registers with `pushOverlay`/`isTopmostOverlay` before
+answering Escape (invariant 26, enforced by `scripts/check-invariants.mjs`). All surfaces
+listen on `document`, so without the token one press closes the popover *and* the dialog
+behind it.
+
+## The current local day is a moving value
+
+`localDateKey()` read during render is stale: it re-reads the clock only when something
+else happens to re-render. `useLocalToday()` (`src/lib/useLocalToday.ts`) is the supported
+way to ask for today. It polls the day key every 30s and re-reads it on `focus`,
+`visibilitychange` and `pageshow`, so a tab left open past midnight and a laptop that slept
+through midnight both regroup on their own. The poll compares the key and returns the
+previous string when it has not changed, so a render is not scheduled every 30 seconds.
+
+Do not replace this with a one-shot "milliseconds until midnight" timer: it is suspended
+while the machine sleeps, so it fires late, and it misses manual clock changes and timezone
+edits entirely.
+
+Today deliberately keeps a task completed today in place until the local day rolls over
+(`selectTasksForView`, `src/lib/taskViews.ts`). Only visibility waits; `completedAt` is
+persisted on the click. `completed` excludes rows Today is still holding, so one task never
+appears in two views and the switcher counts stay honest.

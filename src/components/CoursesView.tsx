@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CourseVideo, YoutubeCourse } from '../types';
 import { NuqtaIcon } from './NuqtaIcon';
-import { Badge, Button, Field, Input, Modal, ProgressBar, SpringCheck, Surface } from './ui';
+import { Badge, Button, ExpandingSearch, Field, FloatingField, Input, Modal, ProgressBar, SpringCheck, Surface } from './ui';
 import { dialogs, feedback } from './ui/dialogController';
+import { ContextMenu } from './motion/ContextMenu';
+import { buildCourseMenu } from './motion/entityMenus';
 import { StudioEmpty, StudioFrame, StudioStat } from './studios/StudioKit';
 import { usePersistedViewTab } from '../lib/useNavigation';
 import { useNuqtaStore } from '../store/nuqtaStore';
@@ -80,6 +82,7 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
   const [isImporting, setIsImporting] = useState(false);
   const [status, setStatus] = useState<YoutubeStatus | null>(null);
   const [progress, setProgress] = useState<CourseProgress>(() => readProgress());
+  const [query, setQuery] = useState('');
 
   const client = useMemo(() => new YoutubeClient(), []);
   const openCourse = courses.find((c) => c.id === openCourseId) ?? null;
@@ -214,6 +217,16 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courses, progress]);
 
+  const visibleCourses = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return sortedCourses;
+    return sortedCourses.filter(
+      (c) =>
+        c.title.toLowerCase().includes(q) ||
+        (c.channelTitle ?? '').toLowerCase().includes(q)
+    );
+  }, [sortedCourses, query]);
+
   const totalVideos = courses.reduce((sum, c) => sum + c.videos.filter((v) => !v.unavailable).length, 0);
   const totalDone = courses.reduce((sum, c) => sum + progressFor(c).done, 0);
 
@@ -263,12 +276,27 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
       ) : (
         <div className="space-y-4">
           {courses.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <StudioStat label={isAr ? 'دورات' : 'Courses'} value={String(courses.length)} />
-              <StudioStat label={isAr ? 'دروس' : 'Lessons'} value={String(totalVideos)} />
-              <StudioStat
-                label={isAr ? 'أُنجز' : 'Completed'}
-                value={`${totalDone}/${totalVideos}`}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 grow">
+                <StudioStat label={isAr ? 'دورات' : 'Courses'} value={String(courses.length)} />
+                <StudioStat label={isAr ? 'دروس' : 'Lessons'} value={String(totalVideos)} />
+                <StudioStat
+                  label={isAr ? 'أُنجز' : 'Completed'}
+                  value={`${totalDone}/${totalVideos}`}
+                />
+              </div>
+              <ExpandingSearch
+                value={query}
+                onChange={setQuery}
+                label={isAr ? 'ابحث في الدورات' : 'Search courses'}
+                placeholder={isAr ? 'ابحث بالعنوان أو القناة…' : 'Search title or channel…'}
+                resultCount={
+                  query.trim()
+                    ? isAr
+                      ? `${visibleCourses.length} من ${courses.length}`
+                      : `${visibleCourses.length} of ${courses.length}`
+                    : undefined
+                }
               />
             </div>
           )}
@@ -302,18 +330,48 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
                 }
               />
             </Surface>
+          ) : visibleCourses.length === 0 ? (
+            <Surface variant="panel" padding="lg">
+              <StudioEmpty
+                icon="search"
+                title={isAr ? 'لا نتائج' : 'No matches'}
+                description={
+                  isAr
+                    ? `لا دورة تطابق "${query.trim()}". جرّب كلمة أخرى أو امسح البحث.`
+                    : `No course matches "${query.trim()}". Try another word, or clear the search.`
+                }
+                action={
+                  <Button size="sm" variant="ghost" onClick={() => setQuery('')}>
+                    <NuqtaIcon name="close" className="w-4 h-4" />
+                    {isAr ? 'مسح البحث' : 'Clear search'}
+                  </Button>
+                }
+              />
+            </Surface>
           ) : (
             <div className="course-grid">
-              {sortedCourses.map((course) => {
+              {visibleCourses.map((course) => {
                 const p = progressFor(course);
                 return (
-                  <CourseCard
+                  <ContextMenu
                     key={course.id}
-                    course={course}
-                    isAr={isAr}
-                    progress={p}
-                    onOpen={() => setOpenCourseId(course.id)}
-                  />
+                    ariaLabel={isAr ? 'خيارات الدورة' : 'Course actions'}
+                    items={buildCourseMenu({
+                      isAr,
+                      hasGoal: Boolean(course.linkedGoalId),
+                      onOpen: () => setOpenCourseId(course.id),
+                      onRefresh: () => void refreshCourse(course),
+                      onOpenGoal: () => setActiveNavTab('goals'),
+                      onRemove: () => void confirmRemove(course)
+                    })}
+                  >
+                    <CourseCard
+                      course={course}
+                      isAr={isAr}
+                      progress={p}
+                      onOpen={() => setOpenCourseId(course.id)}
+                    />
+                  </ContextMenu>
                 );
               })}
             </div>
@@ -359,7 +417,7 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
           </div>
         }
       >
-        <Field
+        <FloatingField
           label={isAr ? 'رابط قائمة التشغيل' : 'Playlist link'}
           hint={
             isAr
@@ -367,19 +425,16 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
               : 'For example: youtube.com/playlist?list=PL…'
           }
           error={importError ?? undefined}
-        >
-          <Input
-            value={linkInput}
-            onChange={(event) => {
-              setLinkInput(event.target.value);
-              setImportError(null);
-            }}
-            placeholder="https://www.youtube.com/playlist?list=…"
-            dir="ltr"
-            disabled={isImporting}
-            autoFocus
-          />
-        </Field>
+          value={linkInput}
+          onChange={(event) => {
+            setLinkInput(event.target.value);
+            setImportError(null);
+          }}
+          placeholder="https://www.youtube.com/playlist?list=…"
+          dir="ltr"
+          disabled={isImporting}
+          autoFocus
+        />
       </Modal>
     </StudioFrame>
   );
@@ -427,6 +482,39 @@ const Cover: React.FC<{
   );
 };
 
+/**
+ * Layered progressive blur over the lower part of a cover.
+ *
+ * One `backdrop-filter` panel can only produce a step: the area under it is
+ * blurred by a fixed amount and the edge is visible as a seam. The reference
+ * effect stacks several bands whose blur increases toward the bottom and whose
+ * masks fade each band in, so the result ramps smoothly instead of stepping.
+ *
+ * The bands are decorative and `pointer-events-none`, so the card beneath stays
+ * clickable. Blur stays low at the top of the stack so the artwork is still
+ * legible; only the strip behind the title is softened enough to carry text.
+ */
+const BLUR_BANDS = [0.5, 1, 2, 3.5, 5.5];
+
+const ProgressiveBlur: React.FC = () => (
+  <span className="course-blur" aria-hidden="true">
+    {BLUR_BANDS.map((px, index) => (
+      <span
+        key={px}
+        className="course-blur-band"
+        style={{
+          backdropFilter: `blur(${px}px)`,
+          WebkitBackdropFilter: `blur(${px}px)`,
+          // Each band owns a slice of the lower cover, overlapping its
+          // neighbour, and fades in from transparent so no band edge can show.
+          maskImage: `linear-gradient(to top, #000 ${100 - index * 18}%, transparent 100%)`,
+          WebkitMaskImage: `linear-gradient(to top, #000 ${100 - index * 18}%, transparent 100%)`
+        }}
+      />
+    ))}
+  </span>
+);
+
 const CourseCard: React.FC<{
   course: YoutubeCourse;
   isAr: boolean;
@@ -436,6 +524,8 @@ const CourseCard: React.FC<{
   <button type="button" onClick={onOpen} className="course-card">
     <div className="course-card-media">
       <Cover src={course.thumbnailUrl} alt="" />
+
+      <ProgressiveBlur />
 
       {/* Title and channel ride on the artwork; the scrim fades into the cover so
           there is no hard panel edge. */}

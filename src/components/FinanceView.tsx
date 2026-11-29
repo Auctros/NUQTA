@@ -3,8 +3,8 @@ import React, { useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { ExpenseRecord } from '../types';
 import { NuqtaIcon, IconName } from './NuqtaIcon';
-import { NuqtaDatePicker, NuqtaSelect } from './ui';
-import { useEscapeKey } from '../lib/useEscapeKey';
+import { LegacyModal, NuqtaDatePicker, NuqtaSelect } from './ui';
+import { useCreateIntent } from './ui/CreateMenu';
 
 export const FinanceView: React.FC = () => {
   const {
@@ -20,7 +20,7 @@ export const FinanceView: React.FC = () => {
   const isAr = profile.language === 'ar';
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  useEscapeKey(isModalOpen, () => setIsModalOpen(false));
+  useCreateIntent('expense', () => setIsModalOpen(true));
   const [isSavingsFormOpen, setIsSavingsFormOpen] = useState(false);
   const [isBudgetEditing, setIsBudgetEditing] = useState(false);
   const [userBudget, setUserBudget] = useState<number>(3000);
@@ -432,9 +432,7 @@ export const FinanceView: React.FC = () => {
       </div>
 
       {/* Transaction Modal */}
-      {isModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsModalOpen(false)}>
-          <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <LegacyModal open={isModalOpen} onClose={() => setIsModalOpen(false)} label={isAr ? 'معاملة جديدة' : 'New transaction'}>
             <div className="modal-head">
               <div>
                 <h2>{isAr ? 'تسجيل معاملة مالية' : 'Record Transaction'}</h2>
@@ -501,9 +499,7 @@ export const FinanceView: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+        </LegacyModal>
 
     </div>
   );

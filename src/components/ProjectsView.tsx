@@ -4,8 +4,11 @@ import { localDateKey } from '../lib/dateKey';
 import { useNavigation } from '../lib/useNavigation';
 import { writeViewTab } from '../lib/navigation';
 import { NuqtaIcon } from './NuqtaIcon';
-import { EmptyState, PageHeader, TabBar } from './ui';
+import { EmptyState, ExpandingSearch, PageHeader, TabBar } from './ui';
 import { dialogs, feedback } from './ui/dialogController';
+import { useCreateIntent } from './ui/CreateMenu';
+import { ContextMenu } from './motion/ContextMenu';
+import { buildProjectMenu } from './motion/entityMenus';
 import { deriveProjectProgress, assessProjectHealth, nextAction, PROJECT_STATUS_ORDER } from '../lib/projectProgress';
 import { statusLabel, statusTone, statusIcon, categoryLabel, healthLabel, healthTone, ui } from '../lib/projectLabels';
 import { ProjectWorkspace } from './ProjectWorkspace';
@@ -15,7 +18,18 @@ const t = (label: { ar: string; en: string }, isAr: boolean) => (isAr ? label.ar
 type StatusFilter = 'all' | 'open' | 'completed' | 'archived';
 
 export const ProjectsView: React.FC = () => {
-  const { projects, tasks, goals, profile, createProject, deleteProject, focusRequest, consumeFocus } = useNuqtaStore();
+  const {
+    projects,
+    tasks,
+    goals,
+    profile,
+    createProject,
+    deleteProject,
+    updateProject,
+    setActiveNavTab,
+    focusRequest,
+    consumeFocus
+  } = useNuqtaStore();
   const isAr = profile.language === 'ar';
   const today = localDateKey();
   const { route, navigate } = useNavigation();
@@ -23,6 +37,7 @@ export const ProjectsView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
+  useCreateIntent('project', () => setCreating(true));
   const [draftTitle, setDraftTitle] = useState('');
   const [draftGoalId, setDraftGoalId] = useState('');
 
@@ -225,16 +240,19 @@ export const ProjectsView: React.FC = () => {
             { id: 'archived', label: isAr ? 'مؤرشفة' : 'Archived', count: counts.archived }
           ]}
         />
-        <div className="relative w-full md:w-64">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t(ui.searchPlaceholder, isAr)}
-            className="input w-full text-xs ps-8"
-          />
-          <NuqtaIcon name="search" className="w-3.5 h-3.5 absolute start-2.5 top-2.5 text-muted pointer-events-none" />
-        </div>
+        <ExpandingSearch
+          value={search}
+          onChange={setSearch}
+          label={isAr ? 'ابحث في المشاريع' : 'Search projects'}
+          placeholder={t(ui.searchPlaceholder, isAr)}
+          resultCount={
+            search.trim()
+              ? isAr
+                ? `${visible.length} من ${projects.length}`
+                : `${visible.length} of ${projects.length}`
+              : undefined
+          }
+        />
       </div>
 
       {projects.length === 0 ? (
@@ -260,8 +278,19 @@ export const ProjectsView: React.FC = () => {
             const cat = project.category ? categoryLabel[project.category] : null;
 
             return (
-              <article
+              <ContextMenu
                 key={project.id}
+                ariaLabel={isAr ? 'خيارات المشروع' : 'Project actions'}
+                items={buildProjectMenu({
+                  isAr,
+                  status: project.status,
+                  onOpen: () => openProjectView(project.id),
+                  onSetStatus: (status) => updateProject(project.id, { status }),
+                  onDelete: () => void confirmDelete(project.id, project.title),
+                  onOpenGoals: project.goalIds.length > 0 ? () => setActiveNavTab('goals') : undefined
+                })}
+              >
+              <article
                 className="panel p-5 border border-[var(--border-default)] bg-[var(--surface-raised)] rounded-2xl space-y-4 hover:border-accent/40 transition-all shadow-lg hover:shadow-xl group"
               >
                 <div className="flex items-start justify-between gap-3">
@@ -385,6 +414,7 @@ export const ProjectsView: React.FC = () => {
                   <NuqtaIcon name="chevronRight" className={`w-3.5 h-3.5 ${isAr ? 'rotate-180' : ''}`} />
                 </button>
               </article>
+              </ContextMenu>
             );
           })}
         </div>

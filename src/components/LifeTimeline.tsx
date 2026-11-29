@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { UniversalHistoryDomain, UniversalHistoryEventType, UniversalHistoryItem } from '../types';
 import { NuqtaIcon } from './NuqtaIcon';
-import { Badge, Button, EmptyState, FilterBar, Input, Surface } from './ui';
+import { Badge, Button, EmptyState, ExpandingSearch, FilterBar, Surface } from './ui';
 import {
   buildTimelineView,
   TimelineEvent,
@@ -181,15 +181,14 @@ export const LifeTimeline: React.FC<LifeTimelineProps> = ({
             name="search"
             className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[var(--text-tertiary)] pointer-events-none"
           />
-          <Input
+          <ExpandingSearch
             value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
+            onChange={(next) => {
+              setSearch(next);
               resetPaging();
             }}
+            label={isAr ? 'بحث في الجدول الزمني' : 'Search the timeline'}
             placeholder={isAr ? 'ابحث في ذاكرتك…' : 'Search your history…'}
-            className="ps-9"
-            aria-label={isAr ? 'بحث في الجدول الزمني' : 'Search the timeline'}
           />
         </div>
 

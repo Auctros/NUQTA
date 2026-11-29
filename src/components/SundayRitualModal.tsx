@@ -2,8 +2,7 @@ import { localDateKey } from '../lib/dateKey';
 import React, { useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { NuqtaIcon } from './NuqtaIcon';
-import { useEscapeKey } from '../lib/useEscapeKey';
-import { useModalFocus } from '../lib/useModalFocus';
+import { LegacyModal } from './ui';
 
 export const SundayRitualModal: React.FC = () => {
   const { isSundayRitualOpen, setSundayRitualOpen, completeSundayRitual, tasks, habits, focusSessions, profile } = useNuqtaStore();
@@ -14,11 +13,6 @@ export const SundayRitualModal: React.FC = () => {
   const [newLesson, setNewLesson] = useState('');
   const [topPriorities, setTopPriorities] = useState<string[]>(['إطلاق التحديث الجديد للمستخدمين', 'الحفاظ على 4 جلسات تركيز']);
   const [newPriority, setNewPriority] = useState('');
-
-  useEscapeKey(isSundayRitualOpen, () => setSundayRitualOpen(false));
-  const panelRef = useModalFocus<HTMLDivElement>(isSundayRitualOpen);
-
-  if (!isSundayRitualOpen) return null;
 
   const isAr = profile.language === 'ar';
   const completedTasks = tasks.filter((t) => t.status === 'completed').length;
@@ -58,8 +52,12 @@ export const SundayRitualModal: React.FC = () => {
   };
 
   return (
-    <div className="modal-backdrop" onClick={() => setSundayRitualOpen(false)} dir={isAr ? 'rtl' : 'ltr'}>
-      <div ref={panelRef} tabIndex={-1} className="modal wide" role="dialog" aria-modal="true" aria-label={isAr ? 'طقس المراجعة الأسبوعية' : 'The Weekly Review Ritual'} onClick={(e) => e.stopPropagation()}>
+    <LegacyModal
+      open={isSundayRitualOpen}
+      onClose={() => setSundayRitualOpen(false)}
+      label={isAr ? 'طقس المراجعة الأسبوعية' : 'The Weekly Review Ritual'}
+      className="wide"
+    >
         <div className="modal-head">
           <div>
             <div className="eyebrow">
@@ -213,8 +211,7 @@ export const SundayRitualModal: React.FC = () => {
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </LegacyModal>
   );
 };
 

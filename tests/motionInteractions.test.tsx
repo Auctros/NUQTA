@@ -119,6 +119,24 @@ describe('Combobox', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('shows the chosen label in the field after a single selection', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <Combobox options={OPTIONS} value="" onChange={onChange} ariaLabel="Link goal" />
+    );
+    const input = screen.getByRole('combobox', { name: 'Link goal' }) as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: 'train' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('g2');
+
+    // The typed fragment must not linger as if it were the value.
+    rerender(<Combobox options={OPTIONS} value="g2" onChange={onChange} ariaLabel="Link goal" />);
+    expect((screen.getByRole('combobox', { name: 'Link goal' }) as HTMLInputElement).value).toBe(
+      'Train daily'
+    );
+  });
+
   it('prunes chips whose entity was deleted elsewhere', () => {
     const onChange = vi.fn();
     render(

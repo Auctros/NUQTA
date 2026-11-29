@@ -58,7 +58,9 @@ describe('LifeTimeline — reading the feed', () => {
 
   it('distinguishes "nothing matches" from "no history at all"', () => {
     render(<LifeTimeline isAr={false} items={[item({ title: 'Ship the report' })]} />);
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'zzzz' } });
+    // Search is collapsed to an icon until asked for.
+    fireEvent.click(screen.getByRole('button', { name: /Search the timeline/i }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzzz' } });
     expect(screen.getByText(/Nothing matches this view/i)).toBeTruthy();
   });
 

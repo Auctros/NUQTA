@@ -125,6 +125,7 @@ export const Combobox: React.FC<ComboboxProps> = ({
       }
       onChange(optionValue);
       setOpen(false);
+      setQuery('');
       inputRef.current?.focus();
     },
     [mode, isChosen, selectedValues, onChange]
@@ -252,6 +253,11 @@ export const Combobox: React.FC<ComboboxProps> = ({
 
   const inputId = id ?? `nuqta-combobox-input-${reactId}`;
 
+  // Single-select has nowhere else to show the choice, so the field itself is the
+  // label once the list closes. Multiple-select shows chips instead.
+  const displayValue =
+    mode === 'single' && query === '' ? (selectedOptions[0]?.label ?? '') : query;
+
   return (
     <div className={`relative ${className}`}>
       {mode === 'multiple' && selectedOptions.length > 0 && (
@@ -290,13 +296,21 @@ export const Combobox: React.FC<ComboboxProps> = ({
           aria-activedescendant={open && filtered[activeIndex] ? `${listId}-opt-${activeIndex}` : undefined}
           autoComplete="off"
           disabled={disabled}
-          value={query}
+          value={displayValue}
           placeholder={placeholder}
           onChange={(e) => {
             setQuery(e.target.value);
             if (!open) setOpen(true);
           }}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setOpen(true);
+            // With no query the field shows the chosen label. Selecting it makes
+            // the first keystroke replace that label instead of appending to it.
+            if (query === '') inputRef.current?.select();
+          }}
+          onFocus={() => {
+            if (query === '') inputRef.current?.select();
+          }}
           onKeyDown={onKeyDown}
           className={[
             'w-full h-9 rounded-[var(--r-sm)] border border-[var(--border-default)]',

@@ -285,14 +285,18 @@ const DayCell: React.FC<{
       title={detail}
       aria-label={detail}
       aria-pressed={selected}
-      className="w-[11px] h-[11px] rounded-[2px] transition-[outline] duration-[var(--dur-fast)]"
+      data-state={day.state}
+      data-level={day.level}
+      className="commitment-cell w-[12px] h-[12px] rounded-[3px]"
       style={{
         backgroundColor: fill,
         boxShadow: `inset 0 0 0 1px ${selected ? 'var(--text-primary)' : border}`,
         outline: selected ? '1px solid var(--text-primary)' : 'none',
         outlineOffset: '1px',
-        // Rest days read as deliberately empty, not as a low score.
-        opacity: day.state === 'future' ? 0.35 : day.state === 'no_data' ? 0.3 : 1
+        // Three different "empty" meanings, three different weights: a day
+        // before tracking started must not look like a day where nothing was
+        // due, and neither must look like a scored zero.
+        opacity: day.state === 'future' ? 0.28 : day.state === 'no_data' ? 0.45 : 1
       }}
     />
   );
@@ -308,14 +312,14 @@ const Legend: React.FC<{ isAr: boolean }> = ({ isAr }) => (
     {[0, 1, 2, 3, 4].map((level) => (
       <span
         key={level}
-        className="w-[11px] h-[11px] rounded-[2px]"
+        className="w-[12px] h-[12px] rounded-[3px]"
         style={{ backgroundColor: LEVEL_FILL[level], boxShadow: 'inset 0 0 0 1px var(--heat-0-line)' }}
       />
     ))}
     <span>{isAr ? 'أكثر' : 'More'}</span>
     <span className="mx-1 opacity-40">|</span>
     <span
-      className="w-[11px] h-[11px] rounded-[2px]"
+      className="w-[12px] h-[12px] rounded-[3px]"
       style={{
         backgroundColor: 'var(--tone-danger-wash)',
         boxShadow: 'inset 0 0 0 1px var(--tone-danger-line)'
@@ -323,10 +327,19 @@ const Legend: React.FC<{ isAr: boolean }> = ({ isAr }) => (
     />
     <span>{isAr ? 'فائت' : 'Missed'}</span>
     <span
-      className="w-[11px] h-[11px] rounded-[2px]"
+      className="w-[12px] h-[12px] rounded-[3px]"
       style={{ backgroundColor: 'var(--heat-0-bg)', boxShadow: 'inset 0 0 0 1px var(--heat-0-line)' }}
     />
     <span>{isAr ? 'لا شيء مستحق' : 'Nothing due'}</span>
+    <span
+      className="w-[12px] h-[12px] rounded-[3px]"
+      style={{
+        backgroundColor: 'var(--heat-0-bg)',
+        boxShadow: 'inset 0 0 0 1px var(--heat-0-line)',
+        opacity: 0.45
+      }}
+    />
+    <span>{isAr ? 'قبل التتبع' : 'Before tracking'}</span>
   </div>
 );
 

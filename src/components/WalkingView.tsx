@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
-import { Button, Field, Input, Textarea } from './ui';
+import { Button, Field, FloatingField, Input, Textarea } from './ui';
 import { StudioFrame, StudioSection, StudioStat, StudioBars, StudioEmpty, StudioTab } from './studios/StudioKit';
 import { WalkingScene } from './walking/WalkingScene';
 import { readActiveWalk, writeActiveWalk } from '../lib/uiPrefs';
@@ -322,30 +322,31 @@ export const WalkingView: React.FC = () => {
                     : 'NUQTA has no GPS or pedometer. Leave these blank if you did not measure them — we will not guess.'}
                 </p>
                 <div className="walk-manual-row">
-                  <Field label={isAr ? 'المسافة (كم)' : 'Distance (km)'} htmlFor="walk-distance">
-                    <Input
-                      id="walk-distance"
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="0.01"
-                      placeholder={isAr ? 'غير مقيسة' : 'Not measured'}
-                      value={distanceInput}
-                      onChange={(e) => setDistanceInput(e.target.value)}
-                    />
-                  </Field>
-                  <Field label={isAr ? 'الخطوات' : 'Steps'} htmlFor="walk-steps">
-                    <Input
-                      id="walk-steps"
-                      type="number"
-                      inputMode="numeric"
-                      min="0"
-                      step="1"
-                      placeholder={isAr ? 'غير مقيسة' : 'Not measured'}
-                      value={stepsInput}
-                      onChange={(e) => setStepsInput(e.target.value)}
-                    />
-                  </Field>
+                  {/* The "not measured" wording lives in `hint`, not a placeholder:
+                      a placeholder would sit under the floating label while the
+                      field is empty and the two would overlap. */}
+                  <FloatingField
+                    id="walk-distance"
+                    label={isAr ? 'المسافة (كم)' : 'Distance (km)'}
+                    hint={isAr ? 'اتركها فارغة إن لم تقِسها' : 'Leave blank if not measured'}
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.01"
+                    value={distanceInput}
+                    onChange={(e) => setDistanceInput(e.target.value)}
+                  />
+                  <FloatingField
+                    id="walk-steps"
+                    label={isAr ? 'الخطوات' : 'Steps'}
+                    hint={isAr ? 'اتركها فارغة إن لم تقِسها' : 'Leave blank if not measured'}
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    step="1"
+                    value={stepsInput}
+                    onChange={(e) => setStepsInput(e.target.value)}
+                  />
                 </div>
                 <Field label={isAr ? 'ملاحظة' : 'Note'} htmlFor="walk-notes" className="mt-[var(--sp-3)]">
                   <Textarea

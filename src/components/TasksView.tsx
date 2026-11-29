@@ -1,4 +1,5 @@
-import { localDateKey, parseDateKey } from '../lib/dateKey';
+import { parseDateKey } from '../lib/dateKey';
+import { useLocalToday } from '../lib/useLocalToday';
 import { isTaskDone, isTaskPending } from '../lib/taskStatus';
 import { dayOfWeek, WEEK_DAY_ORDER, weekDayLabel } from '../lib/week';
 import React, { useEffect, useState } from 'react';
@@ -10,13 +11,16 @@ import {
 } from '../lib/usePersistedWorkflowState';
 import { PriorityLevel, RecurrenceFrequency, RecurrenceRule, Task, TaskStatus } from '../types';
 import { NuqtaIcon } from './NuqtaIcon';
-import { EmptyState, NuqtaDatePicker, NuqtaSelect, NuqtaTimePicker, PageHeader, Surface, TabBar } from './ui';
+import { Combobox } from './motion/Combobox';
+import { Dropdown } from './motion/Dropdown';
+import { EmptyState, ExpandingSearch, LegacyModal, NuqtaDatePicker, NuqtaSelect, NuqtaTimePicker, PageHeader, Surface, TabBar } from './ui';
 import { suggestSmartReschedule } from '../lib/energyAlgorithm';
 import { useCompletionHold } from '../lib/useCompletionHold';
 import { usePrefersReducedMotion } from '../lib/useSpringValue';
 import { feedback } from './ui/dialogController';
 import { SpringCheck } from './ui/SpringCheck';
 import { ContextMenu } from './motion/ContextMenu';
+import { useCreateIntent } from './ui/CreateMenu';
 import { buildTaskMenu } from './motion/entityMenus';
 import {
   asTaskView,
@@ -105,6 +109,10 @@ export const TasksView: React.FC = () => {
   } = useNuqtaStore();
 
   const isAr = profile.language === 'ar';
+  const SORT_LABELS = {
+    due: isAr ? 'حسب التاريخ' : 'Sort by Due',
+    priority: isAr ? 'حسب الأولوية' : 'Sort by Priority'
+  };
   const prefersReducedMotion = usePrefersReducedMotion();
   // Filters and the chosen view are working positions, not destinations: they are
   // restored on reload but deliberately kept out of the URL (see usePersistedWorkflowState).
@@ -183,7 +191,8 @@ export const TasksView: React.FC = () => {
   // When editing a recurring task: rewrite only this occurrence, or the whole series.
   const [editScope, setEditScope] = useState<'occurrence' | 'series'>('occurrence');
 
-  const todayStr = localDateKey();
+  // Live, so a list left open past midnight regroups instead of showing yesterday.
+  const todayStr = useLocalToday();
 
   // Overdue detection
   const overdueTasks = tasks.filter(
@@ -212,6 +221,8 @@ export const TasksView: React.FC = () => {
     setFormRepeatDays([]);
     setIsModalOpen(true);
   };
+
+  useCreateIntent('task', openNewTaskModal);
 
   const openEditModal = (task: Task) => {
     setEditingTask(task);
@@ -406,25 +417,12 @@ export const TasksView: React.FC = () => {
 
       {/* Toolbar */}
       <Surface variant="panel" padding="sm" className="toolbar">
-        <div className="filter-input">
-          <input
-            className="input"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={isAr ? 'ابحث في المهام...' : 'Search tasks...'}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="mini-icon"
-              data-clear-search
-              style={{ position: 'absolute', insetInlineEnd: '4px', top: '5px' }}
-              onClick={() => setSearchQuery('')}
-            >
-              ×
-            </button>
-          )}
-        </div>
+        <ExpandingSearch
+          value={searchQuery}
+          onChange={setSearchQuery}
+          label={isAr ? 'بحث في المهام' : 'Search tasks'}
+          placeholder={isAr ? 'ابحث في المهام...' : 'Search tasks...'}
+        />
 
         <TabBar
           items={TASK_VIEWS.map((view) => {
@@ -462,10 +460,17 @@ export const TasksView: React.FC = () => {
           </NuqtaSelect>
         )}
 
-        <NuqtaSelect style={{ width: 'auto' }} value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}>
-          <option value="due">{isAr ? 'حسب التاريخ' : 'Sort by Due'}</option>
-          <option value="priority">{isAr ? 'حسب الأولوية' : 'Sort by Priority'}</option>
-        </NuqtaSelect>
+        {/* A two-item menu rather than a select: the rows share one travelling
+            highlight, so switching sort reads as a single object moving. */}
+        <Dropdown
+          ariaLabel={isAr ? 'ترتيب المهام' : 'Sort tasks'}
+          trigger={<span>{sortBy === 'due' ? SORT_LABELS.due : SORT_LABELS.priority}</span>}
+          items={[
+            { id: 'due', label: SORT_LABELS.due, icon: 'calendar' },
+            { id: 'priority', label: SORT_LABELS.priority, icon: 'flag' }
+          ]}
+          onSelect={(id) => setSortBy(id as 'due' | 'priority')}
+        />
 
         <TabBar
           items={[
@@ -858,9 +863,11 @@ export const TasksView: React.FC = () => {
       </section>
 
       {/* Task Add/Edit Modal */}
-      {isModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsModalOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <LegacyModal
+          open={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          label={editingTask ? (isAr ? 'تعديل المهمة' : 'Edit Task') : (isAr ? 'مهمة جديدة' : 'New Task')}
+        >
             <div className="modal-head">
               <div>
                 <h2>{editingTask ? (isAr ? 'تعديل المهمة' : 'Edit Task') : (isAr ? 'مهمة جديدة' : 'New Task')}</h2>
@@ -1008,14 +1015,24 @@ export const TasksView: React.FC = () => {
 
               <div className="field">
                 <label>{isAr ? 'الهدف الاستراتيجي المرتبط' : 'Linked Strategic Goal'}</label>
-                <NuqtaSelect value={formLinkedGoalId} onChange={(e) => setFormLinkedGoalId(e.target.value)}>
-                  <option value="">{isAr ? 'بدون هدف استراتيجي (مهمة عامة)' : 'No linked goal (general task)'}</option>
-                  {goals.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.title} ({g.timeframe})
-                    </option>
-                  ))}
-                </NuqtaSelect>
+                {/* A combobox rather than a select: the goal list grows without
+                    bound, and a native dropdown gives no way to search it. The
+                    empty option stays as the explicit "no goal" choice. */}
+                <Combobox
+                  ariaLabel={isAr ? 'الهدف الاستراتيجي المرتبط' : 'Linked strategic goal'}
+                  value={formLinkedGoalId}
+                  onChange={(next) => setFormLinkedGoalId(next as string)}
+                  placeholder={
+                    isAr ? 'بدون هدف استراتيجي (مهمة عامة)' : 'No linked goal (general task)'
+                  }
+                  emptyLabel={isAr ? 'لا يوجد هدف بهذا الاسم' : 'No goal matches that search'}
+                  noOptionsLabel={isAr ? 'لا توجد أهداف بعد' : 'No goals yet'}
+                  options={goals.map((g) => ({
+                    value: g.id,
+                    label: g.title,
+                    description: g.timeframe
+                  }))}
+                />
               </div>
 
               {projects.length > 0 && (
@@ -1064,9 +1081,7 @@ export const TasksView: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+        </LegacyModal>
     </div>
   );
 };

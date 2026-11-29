@@ -6,7 +6,7 @@ import { BookItem, BookCategory, BookCatalogMeta } from '../types';
 import { BookSearchField } from './reading/BookSearchField';
 import { fetchCoverAsDataUrl, readCoverFile, spineColorFor, type CoverResult } from '../lib/bookCover';
 import { resultToCatalogMeta, type BookSearchResult } from '../lib/bookCatalog';
-import { Button, Field, Input, Modal, NuqtaSelect, Textarea } from './ui';
+import { Button, Field, FloatingField, Input, Modal, NuqtaSelect, Textarea } from './ui';
 import { dialogs, feedback } from './ui/dialogController';
 import { NuqtaIcon } from './NuqtaIcon';
 import {
@@ -914,9 +914,11 @@ export const ReadingView: React.FC = () => {
             invalid={!bookTitle.trim() && !!bookError}
             autoFocus
           />
-          <Field label={isAr ? 'المؤلف' : 'Author'} htmlFor="bk-author">
-            <Input id="bk-author" value={bookAuthor} onChange={(e) => setBookAuthor(e.target.value)} />
-          </Field>
+          <FloatingField
+            label={isAr ? 'المؤلف' : 'Author'}
+            value={bookAuthor}
+            onChange={(e) => setBookAuthor(e.target.value)}
+          />
 
           {bookCatalog && (
             <div className="flex flex-wrap items-center gap-2 rounded-[var(--r-sm)] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-2">
@@ -970,12 +972,25 @@ export const ReadingView: React.FC = () => {
             </dl>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label={isAr ? 'إجمالي الصفحات' : 'Total pages'} htmlFor="bk-total" required>
-              <Input id="bk-total" type="number" min={1} value={bookTotalPages} onChange={(e) => setBookTotalPages(Number(e.target.value))} className="tabular-nums" />
-            </Field>
-            <Field label={isAr ? 'الصفحة الحالية' : 'Current page'} htmlFor="bk-current">
-              <Input id="bk-current" type="number" min={0} value={bookCurrentPage} onChange={(e) => setBookCurrentPage(Number(e.target.value))} className="tabular-nums" />
-            </Field>
+            <FloatingField
+              id="bk-total"
+              label={isAr ? 'إجمالي الصفحات' : 'Total pages'}
+              type="number"
+              min={1}
+              required
+              value={String(bookTotalPages)}
+              onChange={(e) => setBookTotalPages(Number(e.target.value))}
+              className="tabular-nums"
+            />
+            <FloatingField
+              id="bk-current"
+              label={isAr ? 'الصفحة الحالية' : 'Current page'}
+              type="number"
+              min={0}
+              value={String(bookCurrentPage)}
+              onChange={(e) => setBookCurrentPage(Number(e.target.value))}
+              className="tabular-nums"
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label={isAr ? 'الحالة' : 'Status'} htmlFor="bk-status">

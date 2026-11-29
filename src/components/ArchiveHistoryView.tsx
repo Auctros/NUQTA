@@ -1,5 +1,5 @@
 import { localDateKey, localDayFrom, localTimeKey } from '../lib/dateKey';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { usePersistedViewTab } from '../lib/useNavigation';
 import {
@@ -15,12 +15,13 @@ import {
   ArchivedItemSummary
 } from '../types';
 import { NuqtaIcon, IconName } from './NuqtaIcon';
-import { NuqtaDatePicker } from './ui';
+import { ExpandingSearch, LegacyModal, NuqtaDatePicker } from './ui';
 import { feedback } from './ui/dialogController';
-import { useEscapeKey } from '../lib/useEscapeKey';
 import { LifeTimeline } from './LifeTimeline';
 import { CommitmentMap } from './CommitmentMap';
 import { isNavTab } from '../lib/navigation';
+import { ContextMenu } from './motion/ContextMenu';
+import type { ContextMenuItem } from './motion/ContextMenu';
 
 export const ArchiveHistoryView: React.FC = () => {
   const {
@@ -70,7 +71,12 @@ export const ArchiveHistoryView: React.FC = () => {
     historyItem?: UniversalHistoryItem;
     archivedItem?: ArchivedItemSummary;
   } | null>(null);
-  useEscapeKey(inspectingItem !== null, () => setInspectingItem(null));
+  // The dialog keeps rendering while it fades out, but closing clears
+  // `inspectingItem` immediately. The last non-null item is kept so the body
+  // does not blank out mid-exit.
+  const lastInspected = useRef(inspectingItem);
+  if (inspectingItem) lastInspected.current = inspectingItem;
+  const inspected = inspectingItem ?? lastInspected.current;
 
   const sources = useMemo(
     () => ({
@@ -310,16 +316,19 @@ export const ArchiveHistoryView: React.FC = () => {
 
         {/* Global Search and Date Picker */}
         <div className="flex items-center gap-2 w-full md:w-auto">
-          <div className="relative flex-1 md:w-64">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isAr ? 'بحث في الذاكرة والأرشيف...' : 'Search memory & archive...'}
-              className="input w-full text-xs ps-8"
-            />
-            <NuqtaIcon name="search" className="w-3.5 h-3.5 absolute start-2.5 top-2.5 text-muted pointer-events-none" />
-          </div>
+          <ExpandingSearch
+            value={searchQuery}
+            onChange={setSearchQuery}
+            label={isAr ? 'بحث في الذاكرة والأرشيف' : 'Search memory & archive'}
+            placeholder={isAr ? 'بحث في الذاكرة والأرشيف…' : 'Search memory & archive…'}
+            resultCount={
+              searchQuery.trim()
+                ? isAr
+                  ? `${filteredArchived.length} من ${allArchived.length}`
+                  : `${filteredArchived.length} of ${allArchived.length}`
+                : undefined
+            }
+          />
 
           <NuqtaDatePicker
             className="text-xs"
@@ -393,9 +402,32 @@ export const ArchiveHistoryView: React.FC = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredArchived.map((item) => (
-                <article
+              {filteredArchived.map((item) => {
+                // Archived records only support inspecting and restoring, so the
+                // menu is exactly those two actions rather than a generic shell.
+                const archiveMenu: ContextMenuItem[] = [
+                  {
+                    kind: 'item',
+                    id: 'inspect',
+                    label: isAr ? 'عرض الرحلة' : 'Inspect Journey',
+                    icon: 'book-open',
+                    onSelect: () => setInspectingItem({ archivedItem: item })
+                  },
+                  {
+                    kind: 'item',
+                    id: 'restore',
+                    label: isAr ? 'استعادة' : 'Restore',
+                    icon: 'restore',
+                    onSelect: () => handleRestore(item)
+                  }
+                ];
+                return (
+                <ContextMenu
                   key={item.id}
+                  ariaLabel={isAr ? 'خيارات العنصر المؤرشف' : 'Archived item actions'}
+                  items={archiveMenu}
+                >
+                <article
                   className="panel p-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-default)] hover:border-[var(--border-strong)] transition-all flex flex-col justify-between space-y-3 group shadow-md"
                 >
                   <div className="space-y-2.5">
@@ -459,7 +491,9 @@ export const ArchiveHistoryView: React.FC = () => {
                     </button>
                   </div>
                 </article>
-              ))}
+                </ContextMenu>
+                );
+              })}
             </div>
           )}
         </section>
@@ -720,24 +754,33 @@ export const ArchiveHistoryView: React.FC = () => {
       {/* ========================================================================= */}
       {/* JOURNEY & ITEM INSPECTOR MODAL                                            */}
       {/* ========================================================================= */}
-      {inspectingItem && (
-        <div className="modal-backdrop" onClick={() => setInspectingItem(null)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="modal-content max-w-xl p-6 bg-[var(--surface-deep)] border border-[var(--border-default)] rounded-2xl shadow-2xl space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <LegacyModal
+          open={inspectingItem !== null}
+          onClose={() => setInspectingItem(null)}
+          label={
+            inspected?.archivedItem?.title ||
+            inspected?.historyItem?.title ||
+            (isAr ? 'تفاصيل العنصر' : 'Item details')
+          }
+          className="max-w-xl space-y-5"
+        >
+          {/* Children are built by the parent, so the body must be guarded: on a
+              first load nothing has been inspected yet and `inspected` is null.
+              Keeping the guard inside the shell (rather than around it) leaves
+              the exit animation intact — `lastInspected` still holds the item
+              while the panel fades out. */}
+          {inspected && (
+            <>
             {/* Modal Header */}
             <div className="flex items-start justify-between">
               <div>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--surface-chip)] text-accent border border-[var(--border-default)] font-semibold">
-                  {inspectingItem.archivedItem
-                    ? isAr ? inspectingItem.archivedItem.typeLabelAr : inspectingItem.archivedItem.typeLabelEn
-                    : getDomainLabel(inspectingItem.historyItem!.domain, isAr)}
+                  {inspected!.archivedItem
+                    ? isAr ? inspected!.archivedItem.typeLabelAr : inspected!.archivedItem.typeLabelEn
+                    : getDomainLabel(inspected!.historyItem!.domain, isAr)}
                 </span>
                 <h2 className="text-lg font-bold text-[var(--text-primary)] mt-1.5">
-                  {inspectingItem.archivedItem?.title || inspectingItem.historyItem?.title}
+                  {inspected!.archivedItem?.title || inspected!.historyItem?.title}
                 </h2>
               </div>
               <button
@@ -754,52 +797,52 @@ export const ArchiveHistoryView: React.FC = () => {
               <div>
                 <span className="text-muted block text-[11px]">{isAr ? 'المجال الأصلي:' : 'Domain:'}</span>
                 <span className="text-[var(--text-primary)] font-medium">
-                  {getDomainLabel((inspectingItem.archivedItem?.domain || inspectingItem.historyItem?.domain)!, isAr)}
+                  {getDomainLabel((inspected!.archivedItem?.domain || inspected!.historyItem?.domain)!, isAr)}
                 </span>
               </div>
 
               <div>
                 <span className="text-muted block text-[11px]">{isAr ? 'الحالة الحالية:' : 'Status:'}</span>
                 <span className="text-accent font-medium">
-                  {inspectingItem.archivedItem ? (isAr ? 'مؤرشف ومحفوظ' : 'Archived & Saved') : (inspectingItem.historyItem?.badge || 'مسجل')}
+                  {inspected!.archivedItem ? (isAr ? 'مؤرشف ومحفوظ' : 'Archived & Saved') : (inspected!.historyItem?.badge || 'مسجل')}
                 </span>
               </div>
 
               <div>
                 <span className="text-muted block text-[11px]">{isAr ? 'تاريخ التسجيل/الإنشاء:' : 'Date:'}</span>
                 <span className="text-[var(--text-primary)]">
-                  {inspectingItem.archivedItem?.createdAt || inspectingItem.historyItem?.date}
+                  {inspected!.archivedItem?.createdAt || inspected!.historyItem?.date}
                 </span>
               </div>
 
-              {inspectingItem.archivedItem?.archivedAt && (
+              {inspected!.archivedItem?.archivedAt && (
                 <div>
                   <span className="text-muted block text-[11px]">{isAr ? 'تاريخ الأرشفة:' : 'Archived At:'}</span>
                   <span className="text-[var(--tone-warning)]">
-                    {localDayFrom(inspectingItem.archivedItem.archivedAt)}
+                    {localDayFrom(inspected!.archivedItem.archivedAt)}
                   </span>
                 </div>
               )}
             </div>
 
             {/* Description or Notes */}
-            {(inspectingItem.historyItem?.description || inspectingItem.archivedItem?.metricsSummary) && (
+            {(inspected!.historyItem?.description || inspected!.archivedItem?.metricsSummary) && (
               <div className="space-y-1.5">
                 <div className="text-xs font-mono text-muted">{isAr ? 'تفاصيل السجل والتراكم:' : 'Details & Metrics:'}</div>
                 <div className="p-3 rounded-xl bg-[var(--surface-inset)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] leading-relaxed font-mono">
-                  {inspectingItem.historyItem?.description || inspectingItem.archivedItem?.metricsSummary}
+                  {inspected!.historyItem?.description || inspected!.archivedItem?.metricsSummary}
                 </div>
               </div>
             )}
 
             {/* Linked Goal Context */}
-            {(inspectingItem.historyItem?.linkedGoalTitle || inspectingItem.archivedItem?.linkedGoalTitle) && (
+            {(inspected!.historyItem?.linkedGoalTitle || inspected!.archivedItem?.linkedGoalTitle) && (
               <div className="p-3 rounded-xl bg-[var(--surface-deep)] border border-[var(--tone-success-line)] text-xs flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[var(--tone-success)]">
                   <NuqtaIcon name="target" className="w-3.5 h-3.5" />
                   <span>
                     {isAr ? 'مرتبط بالهدف الاستراتيجي:' : 'Linked Goal:'}{' '}
-                    <strong>{inspectingItem.historyItem?.linkedGoalTitle || inspectingItem.archivedItem?.linkedGoalTitle}</strong>
+                    <strong>{inspected!.historyItem?.linkedGoalTitle || inspected!.archivedItem?.linkedGoalTitle}</strong>
                   </span>
                 </div>
               </div>
@@ -807,9 +850,9 @@ export const ArchiveHistoryView: React.FC = () => {
 
             {/* Modal Bottom Actions */}
             <div className="flex items-center justify-between pt-3 border-t border-[var(--border-subtle)]">
-              {inspectingItem.archivedItem ? (
+              {inspected!.archivedItem ? (
                 <button
-                  onClick={() => handleRestore(inspectingItem.archivedItem!)}
+                  onClick={() => handleRestore(inspected!.archivedItem!)}
                   className="btn primary text-xs py-2 px-4 flex items-center gap-2"
                 >
                   <NuqtaIcon name="restore" className="w-4 h-4" />
@@ -828,9 +871,9 @@ export const ArchiveHistoryView: React.FC = () => {
                 {isAr ? 'إغلاق' : 'Close'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+            </>
+          )}
+        </LegacyModal>
     </div>
   );
 };
