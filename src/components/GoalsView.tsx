@@ -3,10 +3,12 @@ import React, { useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { Goal, GoalPriority, KeyResult, KeyResultDataSource } from '../types';
 import { NuqtaIcon, IconName } from './NuqtaIcon';
-import { EmptyState, NuqtaDatePicker, NuqtaSelect, PageHeader } from './ui';
+import { EmptyState, ExpandingSearch, LegacyModal, NuqtaDatePicker, NuqtaSelect, PageHeader } from './ui';
+import { ContextMenu } from './motion/ContextMenu';
+import { buildGoalMenu } from './motion/entityMenus';
 import { GoalDetailModal } from './GoalDetailModal';
+import { useCreateIntent } from './ui/CreateMenu';
 import { evaluateGoalProgress, pacingIconName } from '../lib/goalProgressEngine';
-import { useEscapeKey } from '../lib/useEscapeKey';
 
 export const GoalsView: React.FC = () => {
   const {
@@ -16,6 +18,7 @@ export const GoalsView: React.FC = () => {
     createGoal,
     updateGoal,
     deleteGoal,
+    archiveGoal,
     profile,
     setActiveNavTab
   } = useNuqtaStore();
@@ -25,7 +28,6 @@ export const GoalsView: React.FC = () => {
 
   // Modals state
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
-  useEscapeKey(isFormModalOpen, () => setIsFormModalOpen(false));
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [inspectingGoal, setInspectingGoal] = useState<Goal | null>(null);
 
@@ -64,6 +66,8 @@ export const GoalsView: React.FC = () => {
     setFormKrUnit(isAr ? 'مهام' : 'tasks');
     setIsFormModalOpen(true);
   };
+
+  useCreateIntent('goal', openNewGoalModal);
 
   const openEditGoalModal = (g: Goal) => {
     setEditingGoal(g);
@@ -298,20 +302,13 @@ export const GoalsView: React.FC = () => {
           </NuqtaSelect>
         </div>
 
-        {/* Search Input */}
-        <div className="relative w-full md:w-64">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={isAr ? 'بحث في الأهداف...' : 'Search goals...'}
-            className="input w-full text-xs ps-8"
-          />
-          <NuqtaIcon
-            name="search"
-            className="w-3.5 h-3.5 absolute start-2.5 top-2.5 text-muted pointer-events-none"
-          />
-        </div>
+        <ExpandingSearch
+          value={searchQuery}
+          onChange={setSearchQuery}
+          label={isAr ? 'بحث في الأهداف' : 'Search goals'}
+          placeholder={isAr ? 'بحث في الأهداف...' : 'Search goals...'}
+          className="w-full md:w-auto"
+        />
       </div>
 
       {/* Goal Cards Grid */}
@@ -337,8 +334,22 @@ export const GoalsView: React.FC = () => {
             const prio = priorityLabels[goal.priority || 'medium'] || priorityLabels.medium;
 
             return (
-              <article
+              <ContextMenu
                 key={goal.id}
+                ariaLabel={isAr ? 'خيارات الهدف' : 'Goal actions'}
+                items={buildGoalMenu({
+                  isAr,
+                  archived: goal.status === 'archived',
+                  onOpen: () => setInspectingGoal(goal),
+                  onEdit: () => openEditGoalModal(goal),
+                  onArchive: () => archiveGoal(goal.id),
+                  onRestore: goal.status === 'archived' ? () => updateGoal(goal.id, { status: 'active' }) : undefined,
+                  onDelete: () => deleteGoal(goal.id),
+                  onOpenTasks: () => setActiveNavTab('tasks'),
+                  onOpenHabits: () => setActiveNavTab('habits')
+                })}
+              >
+              <article
                 onClick={() => setInspectingGoal(goal)}
                 className="panel p-5 border border-[var(--border-default)] bg-[var(--surface-raised)] rounded-2xl flex flex-col justify-between space-y-4 hover:border-accent/40 transition-all cursor-pointer shadow-lg hover:shadow-xl group"
               >
@@ -511,15 +522,19 @@ export const GoalsView: React.FC = () => {
                   </div>
                 </div>
               </article>
+              </ContextMenu>
             );
           })}
         </div>
       )}
 
       {/* Goal Create / Edit Modal */}
-      {isFormModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsFormModalOpen(false)}>
-          <div className="modal max-w-xl w-full" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <LegacyModal
+          open={isFormModalOpen}
+          onClose={() => setIsFormModalOpen(false)}
+          label={editingGoal ? (isAr ? 'تعديل الهدف الاستراتيجي' : 'Edit Strategic Objective') : (isAr ? 'إنشاء هدف استراتيجي جديد (OKR)' : 'New Strategic Objective (OKR)')}
+          className="max-w-xl w-full"
+        >
             <div className="modal-head">
               <div>
                 <h2>
@@ -703,9 +718,7 @@ export const GoalsView: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+        </LegacyModal>
 
       {/* Goal Detail Intelligence Modal */}
       {currentInspectingGoal && (

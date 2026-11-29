@@ -167,6 +167,11 @@ describe('ProjectsView — the hub', () => {
     await act(async () => {
       render(<ProjectsView />);
     });
+    // The search field only exists once the collapsed trigger is opened: it is
+    // an ExpandingSearch, not an always-visible input.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Search projects/i }));
+    });
     await act(async () => {
       fireEvent.change(screen.getByPlaceholderText(/Search projects/i), { target: { value: 'venue' } });
     });

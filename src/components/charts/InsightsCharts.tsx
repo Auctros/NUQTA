@@ -395,3 +395,238 @@ export const MetricCard: React.FC<MetricCardProps> = ({ icon, label, value, unit
     </div>
   );
 };
+
+// ==========================================
+// 7. Spark bars
+// ==========================================
+interface SparkBarsProps {
+  points: ChartPoint[];
+  color: string;
+  unit: string;
+  isAr: boolean;
+  /** Accessible name for the whole series. */
+  label: string;
+}
+
+/**
+ * Compact bar strip for a secondary metric, where the shape of the series
+ * matters more than reading each value.
+ *
+ * Bars grow in with a short stagger on mount and whenever the series changes
+ * identity (metric or range), so switching metrics reads as new data arriving
+ * rather than the old bars silently resizing. A bucket with no record renders
+ * as a hairline baseline gap, never as a zero-height bar: "no record" and
+ * "recorded zero" are different facts and must not look alike.
+ */
+export const SparkBars: React.FC<SparkBarsProps> = ({ points, color, unit, isAr, label }) => {
+  const [hover, setHover] = useState<number | null>(null);
+  const recorded = points.filter((p) => !p.missing && p.value !== null);
+  const max = Math.max(1, ...recorded.map((p) => p.value as number));
+  const seriesKey = `${points[0]?.key ?? ''}:${points.length}`;
+
+  return (
+    <div className="relative" role="img" aria-label={`${label}: ${recorded.length}/${points.length}`}>
+      <div className="flex items-end gap-[3px] h-12" aria-hidden="true">
+        {points.map((p, i) => {
+          const val = p.value;
+          const known = !p.missing && val !== null;
+          const h = known ? Math.max(3, Math.round(((val as number) / max) * 100)) : 0;
+          return (
+            <div
+              key={`${seriesKey}:${p.key}`}
+              className="flex-1 relative flex items-end h-full rounded-[2px] bg-[var(--surface-track)]/40"
+              onMouseEnter={() => setHover(i)}
+              onMouseLeave={() => setHover(null)}
+              data-missing={known ? 'false' : 'true'}
+            >
+              {known ? (
+                <span
+                  className="w-full rounded-[2px] origin-bottom"
+                  style={{
+                    height: `${h}%`,
+                    background: color,
+                    opacity: hover === null || hover === i ? 1 : 0.45,
+                    // Stagger is capped so a 30-bar strip finishes in ~200ms
+                    // instead of making the last bar arrive after the user has
+                    // already looked away.
+                    animation: `spark-rise var(--dur-base) var(--ease-out) ${Math.min(i * 12, 180)}ms both`,
+                    transition: 'opacity var(--dur-fast) var(--ease-standard)'
+                  }}
+                />
+              ) : (
+                <span className="w-full h-[2px] rounded-full bg-[var(--border-strong)]/60" />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {hover !== null && (
+        <div className="absolute -top-7 z-20 px-2 py-1 rounded bg-[var(--surface-chip)] border border-[var(--border-strong)] shadow-lg text-[10px] font-mono whitespace-nowrap pointer-events-none">
+          {points[hover].missing || points[hover].value === null ? (
+            <span className="text-muted">{isAr ? 'لا سجل' : 'no record'}</span>
+          ) : (
+            <>
+              <strong style={{ color }}>{points[hover].value}</strong> {unit} · {points[hover].fullLabel}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ==========================================
+// 8. Quota ring
+// ==========================================
+interface QuotaRingProps {
+  value: number;
+  target: number;
+  unit: string;
+  label: string;
+  isAr: boolean;
+  size?: number;
+  stroke?: number;
+  color?: string;
+}
+
+/**
+ * A ring for progress against a target the user actually set.
+ *
+ * Only use this where a real denominator exists (a daily ayah target, a savings
+ * target, a focus session's planned minutes). `target <= 0` is not "0%" — it
+ * means there is no quota to measure against, and the ring says so instead of
+ * drawing an empty circle that implies the user is behind.
+ */
+export const QuotaRing: React.FC<QuotaRingProps> = ({
+  value,
+  target,
+  unit,
+  label,
+  isAr,
+  size = 92,
+  stroke = 7,
+  color = 'var(--brand-strong)'
+}) => {
+  const hasTarget = Number.isFinite(target) && target > 0;
+  const pct = hasTarget ? Math.max(0, (value / target) * 100) : 0;
+  const shown = Math.min(100, pct);
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const exceeded = hasTarget && value > target;
+
+  return (
+    <div className="flex items-center gap-3">
+      <div className="relative inline-grid place-items-center shrink-0" style={{ width: size, height: size }}>
+        <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} stroke="var(--surface-track)" />
+          {hasTarget && (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              stroke={exceeded ? 'var(--tone-success)' : color}
+              strokeDasharray={c}
+              strokeDashoffset={c - (shown / 100) * c}
+              style={{ transition: 'stroke-dashoffset var(--dur-slow) var(--ease-standard), stroke var(--dur-base) var(--ease-standard)' }}
+            />
+          )}
+        </svg>
+        <div className="absolute inset-0 grid place-items-center text-center leading-none">
+          {hasTarget ? (
+            <span className="font-mono font-bold text-sm" style={{ color: exceeded ? 'var(--tone-success)' : 'var(--text-primary)' }}>
+              {Math.round(pct)}%
+            </span>
+          ) : (
+            <span className="text-[10px] text-muted px-1">{isAr ? 'بلا هدف' : 'no target'}</span>
+          )}
+        </div>
+      </div>
+      <div className="min-w-0">
+        <div className="text-[11px] text-muted truncate">{label}</div>
+        <div className="font-mono text-sm font-bold">
+          {value}
+          <span className="text-muted font-normal text-[11px]">
+            {' / '}
+            {hasTarget ? target : '—'} {unit}
+          </span>
+        </div>
+        {exceeded && (
+          <div className="text-[10px] text-[var(--tone-success)] mt-0.5">
+            {isAr ? `تجاوز الهدف بـ ${value - target}` : `${value - target} over target`}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ==========================================
+// 9. Segment meter
+// ==========================================
+export interface MeterSegment {
+  key: string;
+  label: string;
+  value: number;
+  color: string;
+}
+
+interface SegmentMeterProps {
+  segments: MeterSegment[];
+  isAr: boolean;
+  /** Value to show next to each segment; usually a count or a percentage. */
+  formatValue?: (segment: MeterSegment) => string;
+  emptyLabel?: string;
+}
+
+/**
+ * A single track split into proportional segments, for showing how one real
+ * total divides up (completion quality, task status mix, focus vs rest).
+ *
+ * Segments are proportional to their values, so the meter is only honest when
+ * every segment belongs to the same whole. Zero-total renders the empty state,
+ * not a full grey bar that could be mistaken for a measured result.
+ */
+export const SegmentMeter: React.FC<SegmentMeterProps> = ({ segments, isAr, formatValue, emptyLabel }) => {
+  const total = segments.reduce((sum, s) => sum + Math.max(0, s.value), 0);
+
+  if (total <= 0) {
+    return (
+      <div className="p-4 text-center text-xs text-muted border border-dashed border-[var(--border-default)] rounded-xl">
+        {emptyLabel ?? (isAr ? 'لا توجد بيانات.' : 'No data.')}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-track)]" role="img"
+        aria-label={segments.map((s) => `${s.label} ${s.value}`).join(', ')}>
+        {segments.filter((s) => s.value > 0).map((s) => (
+          <span
+            key={s.key}
+            className="h-full first:rounded-s-full last:rounded-e-full"
+            style={{
+              width: `${(Math.max(0, s.value) / total) * 100}%`,
+              background: s.color,
+              transition: 'width var(--dur-slow) var(--ease-standard)'
+            }}
+          />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {segments.map((s) => (
+          <span key={s.key} className="flex items-center gap-1.5 text-[11px] text-muted">
+            <span className="w-2 h-2 rounded-[2px] shrink-0" style={{ background: s.color }} />
+            <span>{s.label}</span>
+            <strong className="font-mono text-[var(--text-primary)]">
+              {formatValue ? formatValue(s) : s.value}
+            </strong>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { NuqtaIcon } from './NuqtaIcon';
 import { feedback } from './ui/dialogController';
+import { useCreateIntent } from './ui/CreateMenu';
 import confetti from 'canvas-confetti';
 
 export const JournalView: React.FC = () => {
@@ -17,6 +18,14 @@ export const JournalView: React.FC = () => {
   const [drained, setDrained] = useState(existingToday?.whatDrainedEnergy || '');
   const [tomorrow, setTomorrow] = useState(existingToday?.planForTomorrow || '');
   const [gratitude, setGratitude] = useState((existingToday?.gratitudeList || [])[0] || '');
+
+  // The composer is always on screen, so "create a journal entry" means putting
+  // the caret in it rather than opening a form that is already open.
+  useCreateIntent('journal', () => {
+    const first = document.querySelector<HTMLTextAreaElement>('.journal-editor textarea');
+    first?.focus();
+    first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
 
   const moods: { bars: number; labelAr: string; labelEn: string; val: number }[] = [
     { bars: 1, labelAr: 'مستنزف جداً', labelEn: 'Drained', val: 1 },

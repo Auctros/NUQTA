@@ -221,6 +221,12 @@ export interface LearningSection {
 
 export interface FaithSection {
   hasData: boolean;
+  /**
+   * Ayahs recorded on the local current day. Kept separate from `ayahsInRange`
+   * because a quota is a daily question: a range total would make a 30-day
+   * window look like 30x the daily target.
+   */
+  todayAyahs: number;
   ayahsInRange: Measured;
   sessionsCount: number;
   totalMinutes: number;
@@ -1127,6 +1133,9 @@ export function computeInsightsReport(
 
   const faith: FaithSection = {
     hasData: anyQuran,
+    todayAyahs: quranSessionsAll
+      .filter((s) => s.date === todayKey)
+      .reduce((sum, s) => sum + Math.max(0, s.ayahCount || 0), 0),
     ayahsInRange: measureSection(spec, days, (a) => a.quranSessions > 0, (a) => a.quranAyahs, anyQuran),
     sessionsCount: quranInRange.length,
     totalMinutes: quranMinutes,

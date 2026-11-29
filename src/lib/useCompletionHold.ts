@@ -18,15 +18,16 @@ export interface CompletionHoldResult<T> {
 /**
  * Let a row finish its exit animation before it is unmounted.
  *
- * Completing a task removes it from every active view immediately — that is the intended
- * behaviour and the store must not be delayed for a visual effect. But it also means React
- * unmounts the row on the same tick as the click, so the checkmark never gets to draw.
+ * Finishing a task can remove it from the current view immediately, and React unmounts the
+ * row on the same tick as the click, so the checkmark never gets to draw.
  *
- * This keeps the just-completed row mounted for a short, fixed window while the rest of the
- * list closes over it. The row renders from the *current* store record, so it shows the real
- * completed state; the hold only affects when it is removed from the DOM, never what is
- * persisted. Re-opening the task inside that window simply puts it back in `derived` and it
- * stops being an extra.
+ * This keeps such a row mounted for a short, fixed window while the rest of the list closes
+ * over it. The row renders from the *current* store record, so it shows the real completed
+ * state; the hold only affects when it is removed from the DOM, never what is persisted.
+ *
+ * A view may also *keep* the row — Today holds work finished today in place until the day
+ * rolls over. In that case the row is already in `derived` and the hold must add nothing:
+ * appending it again would render the same task twice.
  */
 export function useCompletionHold<T extends { id: string }>(
   derived: T[],

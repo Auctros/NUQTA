@@ -22,11 +22,19 @@ import { useEffect, useState } from 'react';
  * `snappy` — menus and popovers: settles before the eye tracks it.
  * `soft`   — dialogs and sheets: visible travel, no wobble.
  * `bouncy` — thumb and highlight movement, where overshoot is the point.
+ *
+ * The damping ratio, not the duration, decides how long a highlight *feels*
+ * slow: the spring's tail decays as e^(-dzeta*omega*t), so a low ratio keeps
+ * creeping towards the target long after the eye has given up on it. At the old
+ * `bouncy: 0.42` a one-row move still had visible motion half a second later.
+ * These values keep an overshoot you can see (about 5%) but close the tail in
+ * roughly 250ms, which is what makes the row change feel like a response rather
+ * than a journey.
  */
 export const SPRING_RECT = {
-  snappy: { visualDuration: 0.28, bounce: 0.18 },
-  soft: { visualDuration: 0.42, bounce: 0.12 },
-  bouncy: { visualDuration: 0.34, bounce: 0.42 }
+  snappy: { visualDuration: 0.2, bounce: 0.18 },
+  soft: { visualDuration: 0.3, bounce: 0.12 },
+  bouncy: { visualDuration: 0.18, bounce: 0.4 }
 } as const;
 
 export type SpringPreset = keyof typeof SPRING_RECT;

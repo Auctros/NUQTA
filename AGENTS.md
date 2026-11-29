@@ -208,11 +208,23 @@ declarative state flag, CSS transitions that flag, and nothing else.
     Escape to the wrong surface. After the path: the surface rendered inside another one, then
     the most recently opened. Do not rank by registration order — React runs child effects
     before their parent's, so a nested surface registers first while painting on top.
-  - **A surface with no element still joins the stack.** The older views close on Escape
-    through `src/lib/useEscapeKey.ts` and render their own `.modal-backdrop`, so they have no
-    panel to rank by. That hook registers anyway: it defers to any surface that does have
-    one, and among themselves the newest answers. Do not add a bare `document` keydown
+  - **Legacy markup goes through `LegacyModal`, not a second shell.** Eight older screens
+    were written against the raw `.modal-backdrop` / `.modal` pair, which only had an
+    entrance. `LegacyModal` (`src/components/ui/overlays.tsx`) keeps that markup and class
+    name and supplies the missing half — presence, `data-state`, Escape, scroll lock, focus
+    return — from the same hooks `Modal` uses. Views own only their form body; they must not
+    re-add `useEscapeKey` or their own backdrop. `useEscapeKey` remains for surfaces with no
+    panel to rank by, and registers on the stack even then: it defers to any surface that has
+    an element, and among themselves the newest answers. Do not add a bare `document` keydown
     listener for Escape — invariant 29 scans the whole tree for one.
+  - **A keyframe on the animated class silently wins over the transition.** The theme sheet
+    styles `.modal` and `.modal-backdrop` with `animation: modal-in` / `fade-in`, and a
+    keyframe's final fill pins `opacity` and `transform` at their end values — the exit
+    transition starts, then resolves to the pinned value and never visibly moves. Both
+    classes therefore carry `animation: none` in `src/index.css`, and the entrance is
+    expressed as the transition's start value via `data-entering` instead. If you add a
+    surface that animates in from a keyframe and out from a transition, the exit will look
+    broken for exactly this reason.
   - **Registration ends when the exit begins.** A fading-out surface must stop answering
     Escape immediately, even though it stays mounted for the animation; otherwise it swallows
     the press and nothing underneath reacts. Registration keys on "accepting input", the

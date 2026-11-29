@@ -209,3 +209,39 @@ describe('submenu stepping out', () => {
     expect(menus()).toHaveLength(1);
   });
 });
+
+describe('submenu containment', () => {
+  /* The root panel carries `transform: scale(1)` for its open animation, which
+     makes it the containing block for any `position: fixed` descendant. A
+     submenu left inside it therefore clamps against the panel box instead of the
+     viewport and can land off-screen. It must live in the portal instead. */
+  it('renders the submenu outside the transformed root panel', () => {
+    const menuItems: ContextMenuItem[] = [
+      {
+        kind: 'submenu',
+        id: 'status',
+        label: 'Change status',
+        items: [
+          { kind: 'item', id: 'done', label: 'Completed', onSelect: () => {} }
+        ]
+      }
+    ];
+    render(
+      <ContextMenu ariaLabel="Row actions" items={menuItems}>
+        <div>Row</div>
+      </ContextMenu>
+    );
+
+    fireEvent.contextMenu(screen.getByText('Row'), { clientX: 20, clientY: 20 });
+    fireEvent.click(screen.getByText('Change status'));
+
+    const panels = document.querySelectorAll('[role="menu"]');
+    expect(panels).toHaveLength(2);
+    const [root, submenu] = [panels[0], panels[1]];
+    expect(root.contains(submenu)).toBe(false);
+    // The submenu is portalled straight into body, while the root panel sits
+    // inside its own portal wrapper — so the submenu is not nested in the panel.
+    expect(submenu.parentElement).toBe(document.body);
+    expect(root.parentElement).not.toBe(document.body);
+  });
+});

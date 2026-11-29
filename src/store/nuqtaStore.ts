@@ -149,6 +149,16 @@ const clearNestedGoalLinks = (habits: Habit[], goalId: string): Habit[] =>
  * `linkedArtProjectIds` live on the goal itself, so deleting a book or project must
  * remove its id here as well, or the goal keeps a link to a record that is gone.
  */
+/**
+ * Everything `deleteHabit` removes. Taken *before* the delete so undo can put the
+ * habit back exactly where it was, including the goal links the delete prunes.
+ */
+export interface HabitDeleteSnapshot {
+  habit: Habit;
+  /** Goals as they were before pruning, restored only where a link was dropped. */
+  goals: Goal[];
+}
+
 const pruneGoalRelationIds = (
   goals: Goal[],
   removed: { taskIds?: string[]; habitIds?: string[]; bookIds?: string[]; artProjectIds?: string[] }
@@ -297,6 +307,12 @@ interface NuqtaStoreState {
   createHabit: (habit: Partial<Habit>) => void;
   updateHabit: (id: string, updates: Partial<Habit>) => void;
   deleteHabit: (id: string) => void;
+  /**
+   * Put a deleted habit back, with the goal links `deleteHabit` pruned.
+   * Returns the number of goals whose links were restored, so the caller can
+   * say what actually came back instead of claiming a bare undo.
+   */
+  undoDeleteHabit: (snapshot: HabitDeleteSnapshot) => number;
 
   // Dedicated Habit App Actions (Reading, Workout, Drawing, Quran)
   logReadingSession: (habitId: string, session: Omit<import('../types').ReadingSessionLog, 'id' | 'date'>) => void;
@@ -1131,6 +1147,41 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     const updatedGoals = pruneGoalRelationIds(get().goals, { habitIds: [id], bookIds, artProjectIds });
     NuqtaStorageEngine.saveGoals(updatedGoals);
     set({ goals: updatedGoals });
+  },
+
+  undoDeleteHabit: (snapshot) => {
+    // A re-created habit with the same id must not be duplicated, and neither
+    // must a goal link that survived some other edit in between.
+    if (get().habits.some((h) => h.id === snapshot.habit.id)) return 0;
+
+    const habits = [...get().habits, snapshot.habit];
+    NuqtaStorageEngine.saveHabits(habits);
+    set({ habits });
+
+    const byId = new Map(get().goals.map((g) => [g.id, g]));
+    let restored = 0;
+    const goals = snapshot.goals.map((before) => {
+      const current = byId.get(before.id);
+      if (!current) return before;
+      const merge = <T,>(now: T[] | undefined, was: T[] | undefined): T[] | undefined => {
+        if (!was || was.length === 0) return now;
+        const have = new Set(now ?? []);
+        const missing = was.filter((id) => !have.has(id));
+        if (missing.length === 0) return now;
+        restored += 1;
+        return [...(now ?? []), ...missing];
+      };
+      const next: Goal = {
+        ...current,
+        linkedHabitIds: merge(current.linkedHabitIds, before.linkedHabitIds),
+        linkedBookIds: merge(current.linkedBookIds, before.linkedBookIds),
+        linkedArtProjectIds: merge(current.linkedArtProjectIds, before.linkedArtProjectIds)
+      };
+      return next;
+    });
+    NuqtaStorageEngine.saveGoals(goals);
+    set({ goals });
+    return restored;
   },
 
   // Dedicated Reading App Actions

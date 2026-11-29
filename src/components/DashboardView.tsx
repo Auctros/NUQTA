@@ -18,7 +18,7 @@ import {
   TrendRangeId
 } from '../lib/dashboardAnalytics';
 import { NuqtaNotificationEngine } from '../lib/notifications';
-import { SpringCheck } from './ui';
+import { LegacyModal, SpringCheck } from './ui';
 import { NuqtaIcon } from './NuqtaIcon';
 import { QuickCaptureBar } from './QuickCaptureBar';
 import { ReadingAppModal } from './ReadingAppModal';
@@ -31,7 +31,6 @@ import { SecondaryAnalyticsSection } from './dashboard/SecondaryAnalyticsSection
 import { LifeDomainsGrid } from './dashboard/LifeDomainsGrid';
 import { GoalsMilestonesSection } from './dashboard/GoalsMilestonesSection';
 import { LifeConnectionsSection } from './dashboard/LifeConnectionsSection';
-import { useEscapeKey } from '../lib/useEscapeKey';
 
 export const DashboardView: React.FC = () => {
   const {
@@ -65,7 +64,6 @@ export const DashboardView: React.FC = () => {
 
   // Daily Focus Selector Modal State
   const [isTaskPickerOpen, setIsTaskPickerOpen] = useState(false);
-  useEscapeKey(isTaskPickerOpen, () => setIsTaskPickerOpen(false));
 
   // Focus Launcher State
   const [focusingTask, setFocusingTask] = useState<Task | null>(null);
@@ -73,7 +71,6 @@ export const DashboardView: React.FC = () => {
   const [focusPreset, setFocusPreset] = useState<number>(25);
   const [focusRemaining, setFocusRemaining] = useState<number>(25 * 60);
   const [focusRunning, setFocusRunning] = useState<boolean>(false);
-  useEscapeKey(isFocusModalOpen, () => { if (!focusRunning) setIsFocusModalOpen(false); });
   const [focusDistractions, setFocusDistractions] = useState<number>(0);
 
   // Daily Command Center Agenda Filter
@@ -900,18 +897,12 @@ export const DashboardView: React.FC = () => {
          =================================================================== */}
 
       {/* A. Task Picker Modal for Top 3 Priorities */}
-      {isTaskPickerOpen && (
-        <div
-          className="modal-backdrop fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm"
-          onClick={() => setIsTaskPickerOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="modal glass-surface w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-            dir={isAr ? 'rtl' : 'ltr'}
-          >
+      <LegacyModal
+        open={isTaskPickerOpen}
+        onClose={() => setIsTaskPickerOpen(false)}
+        label={isAr ? 'اختيار أولويات اليوم (Top 3)' : 'Select Top 3 Priorities'}
+        className="glass-surface w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4"
+      >
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
               <div>
                 <h2 className="text-base font-bold text-[var(--text-primary)] m-0">
@@ -994,25 +985,19 @@ export const DashboardView: React.FC = () => {
                 {isAr ? 'تم وحفظ' : 'Done'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </LegacyModal>
 
       {/* B. Focus Launcher Modal */}
-      {isFocusModalOpen && (
-        <div
-          className="modal-backdrop fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 backdrop-blur-md"
-          onClick={() => {
-            if (!focusRunning) setIsFocusModalOpen(false);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="modal glass-surface w-full max-w-md rounded-2xl p-6 shadow-2xl text-center space-y-5"
-            onClick={(e) => e.stopPropagation()}
-            dir={isAr ? 'rtl' : 'ltr'}
-          >
+      <LegacyModal
+        open={isFocusModalOpen}
+        onClose={() => {
+          // A running session must be paused or finished explicitly; the shell
+          // still owns Escape and the backdrop, so both routes honour that.
+          if (!focusRunning) setIsFocusModalOpen(false);
+        }}
+        label={isAr ? 'جلسة تركيز مباشر' : 'Focus Session Launcher'}
+        className="glass-surface w-full max-w-md rounded-2xl p-6 shadow-2xl text-center space-y-5"
+      >
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
               <span className="text-xs font-bold font-mono uppercase tracking-wider text-[var(--brand-strong)]">
                 {isAr ? 'جلسة تركيز مباشر' : 'Focus Session Launcher'}
@@ -1126,9 +1111,7 @@ export const DashboardView: React.FC = () => {
                 {isAr ? 'إلغاء' : 'Cancel'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </LegacyModal>
 
       {/* C. Specialized Habit Modals */}
       {activeReadingModalHabit && (

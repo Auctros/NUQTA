@@ -278,3 +278,67 @@ export const Sheet: React.FC<SheetProps> = ({
     </>
   );
 };
+
+/* ============================================================
+   LegacyModal — the `.modal-backdrop` / `.modal` pair, animated
+   ------------------------------------------------------------
+   Eight real surfaces (goal, habit, task, finance, archive, rescue, ritual)
+   were written against the older `.modal` markup, which mounts and unmounts
+   abruptly: the enter keyframes fire but nothing holds the node for an exit.
+
+   Rather than rewrite each screen's form, this shell keeps their existing
+   markup and class names and supplies the missing half of the lifecycle —
+   presence, exit state, Escape, scroll lock and focus return — from the same
+   hooks Modal uses. The CSS is what animates; this only decides when the node
+   is mounted and what `data-state` says.
+   ============================================================ */
+
+export interface LegacyModalProps {
+  open: boolean;
+  onClose: () => void;
+  /** Accessible name; required, since these dialogs have a visible heading. */
+  label: string;
+  /** Extra classes for the panel, e.g. `max-w-xl`. */
+  className?: string;
+  children: React.ReactNode;
+}
+
+export const LegacyModal: React.FC<LegacyModalProps> = ({
+  open,
+  onClose,
+  label,
+  className = '',
+  children
+}) => {
+  const presence = usePresence(open, OVERLAY_TIMING.panelOut);
+  const panelRef = useOverlayBehaviour(presence.mounted, !presence.exiting, onClose);
+  const entering = useEntering(presence.mounted);
+  const state = presence.exiting ? 'closed' : 'open';
+
+  if (!presence.mounted) return null;
+
+  return (
+    <div
+      className="modal-backdrop"
+      data-state={state}
+      data-entering={entering || undefined}
+      onMouseDown={onClose}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        data-state={state}
+        data-entering={entering || undefined}
+        className={`modal ${className}`.trim()}
+        aria-hidden={presence.exiting || undefined}
+        inert={presence.exiting || undefined}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {children}
+      </div>
+    </div>
+  );
+};

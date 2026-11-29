@@ -74,6 +74,13 @@ interface PanelProps {
   ariaLabel?: string;
   /** True while the panel is visually leaving; it must already be non-interactive. */
   exiting?: boolean;
+  /**
+   * Writing direction, resolved by the owner from the trigger element.
+   * Portalled panels cannot read it themselves: `dir` is set on the app wrapper
+   * inside the portal root, not on `<body>`, so `getComputedStyle` on the panel
+   * would report `ltr` in an Arabic UI and flip the submenu the wrong way.
+   */
+  rtl?: boolean;
 }
 
 const enabledIndexesOf = (items: ContextMenuItem[]): number[] =>
@@ -91,7 +98,8 @@ const Panel: React.FC<PanelProps> = ({
   anchorRect,
   reduced,
   ariaLabel,
-  exiting = false
+  exiting = false,
+  rtl: rtlProp
 }) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const entering = useEntering(!exiting);
@@ -109,7 +117,7 @@ const Panel: React.FC<PanelProps> = ({
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
     const pad = 8;
-    const rtl = isRtlElement(el);
+    const rtl = rtlProp ?? isRtlElement(el);
     let left = x;
     let top = y;
 
@@ -130,7 +138,7 @@ const Panel: React.FC<PanelProps> = ({
     left = Math.max(pad, Math.min(left, window.innerWidth - width - pad));
     top = Math.max(pad, Math.min(top, window.innerHeight - height - pad));
     setStyle({ position: 'fixed', left, top, zIndex: 'var(--z-dropdown)' as unknown as number });
-  }, [x, y, variant, anchorRect]);
+  }, [x, y, variant, anchorRect, rtlProp]);
 
   const enabledIndexes = enabledIndexesOf(items);
 
@@ -287,17 +295,24 @@ const Panel: React.FC<PanelProps> = ({
                 <span className="flex-1 truncate">{item.label}</span>
                 <NuqtaIcon name="chevronRight" className="w-3.5 h-3.5 shrink-0 opacity-60 rtl:rotate-180" />
               </button>
-              {openSubmenu === item.id && submenuAnchor && (
-                <Panel
-                  items={item.items}
-                  x={submenuAnchor.right}
-                  y={submenuAnchor.top}
-                  variant="submenu"
-                  onClose={() => setOpenSubmenu(null)}
-                  anchorRect={submenuAnchor}
-                  reduced={reduced}
-                />
-              )}
+              {openSubmenu === item.id &&
+                submenuAnchor &&
+                // Portalled: the root panel is transformed (`scale(1)`), which makes
+                // it the containing block for `position: fixed`, so a submenu rendered
+                // inside it would be clamped against the panel box and land off-screen.
+                createPortal(
+                  <Panel
+                    items={item.items}
+                    x={submenuAnchor.right}
+                    y={submenuAnchor.top}
+                    variant="submenu"
+                    onClose={() => setOpenSubmenu(null)}
+                    anchorRect={submenuAnchor}
+                    reduced={reduced}
+                    rtl={rtlProp}
+                  />,
+                  document.body
+                )}
             </div>
           );
         }
@@ -386,6 +401,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   className = ''
 }) => {
   const [open, setOpen] = useState(false);
+  const [rtl, setRtl] = useState(false);
   const [point, setPoint] = useState<ContextMenuPoint>({ x: 0, y: 0 });
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const focusBefore = useRef<HTMLElement | null>(null);
@@ -403,6 +419,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   }, []);
 
   const openAt = useCallback((p: ContextMenuPoint) => {
+    // Resolved here, from the trigger, because the portalled panels are outside
+    // the element that carries `dir`.
+    setRtl(isRtlElement(wrapRef.current));
     focusBefore.current = (document.activeElement as HTMLElement) ?? null;
     setPoint(p);
     setOpen(true);
@@ -507,6 +526,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               reduced={reduced}
               ariaLabel={ariaLabel}
               exiting={presence.exiting}
+              rtl={rtl}
             />
           </div>
         ) : null,

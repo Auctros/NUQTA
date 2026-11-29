@@ -91,9 +91,18 @@ export function useMovingHighlight(options: {
     document.fonts?.ready?.then(() => {
       if (!cancelled) measure();
     });
+
+    // Scrolling moves the rows but not their offsets, so an unobserved scroll
+    // leaves the highlight pinned over whatever now occupies the old slot.
+    // Listening in the capture phase also catches scrolling on an inner
+    // scrollable list, which does not bubble.
+    const onScroll = () => measure();
+    window.addEventListener('scroll', onScroll, true);
+
     return () => {
       cancelled = true;
       observer.disconnect();
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [containerRef, measure, enabled]);
 

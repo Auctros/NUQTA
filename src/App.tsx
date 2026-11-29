@@ -49,6 +49,7 @@ import { listenForNotificationRoutes } from './lib/notifications';
 import { unreadCount } from './lib/notificationEngine';
 import { NotificationCenter } from './components/NotificationCenter';
 import { DialogHost } from './components/ui/DialogHost';
+import { CreateMenu, CreateMenuOption, requestCreate, CreateKind } from './components/ui/CreateMenu';
 
 export default function App() {
   useNuqtaReminders();
@@ -61,7 +62,6 @@ export default function App() {
     profile,
     setLanguage,
     setTheme,
-    setRescueModeOpen,
     requestFocus,
     tasks
   } = useNuqtaStore();
@@ -332,6 +332,68 @@ export default function App() {
     { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' }
   ];
 
+  /**
+   * The real creation flows. Each item only exists because a view actually
+   * listens for that kind — see `requestCreate` in ui/CreateMenu.
+   */
+  const createOptions: CreateMenuOption[] = [
+    {
+      kind: 'task',
+      label: isAr ? 'مهمة' : 'Task',
+      hint: isAr ? 'شيء يجب إنجازه اليوم' : 'Something to get done',
+      icon: <NuqtaIcon name="check-square" className="w-4 h-4" />
+    },
+    {
+      kind: 'habit',
+      label: isAr ? 'عادة' : 'Habit',
+      hint: isAr ? 'إيقاع يومي متكرر' : 'A repeating daily rhythm',
+      icon: <NuqtaIcon name="repeat" className="w-4 h-4" />
+    },
+    {
+      kind: 'goal',
+      label: isAr ? 'هدف' : 'Goal',
+      hint: isAr ? 'نتيجة أبعد مدى' : 'A longer-horizon outcome',
+      icon: <NuqtaIcon name="target" className="w-4 h-4" />
+    },
+    {
+      kind: 'project',
+      label: isAr ? 'مشروع' : 'Project',
+      hint: isAr ? 'عمل متعدد الخطوات' : 'Multi-step work',
+      icon: <NuqtaIcon name="blocks" className="w-4 h-4" />
+    },
+    {
+      kind: 'expense',
+      label: isAr ? 'مصروف' : 'Expense',
+      hint: isAr ? 'تسجيل حركة مالية' : 'Log money going out',
+      icon: <NuqtaIcon name="wallet" className="w-4 h-4" />
+    },
+    {
+      kind: 'journal',
+      label: isAr ? 'تدوينة' : 'Journal entry',
+      hint: isAr ? 'تفريغ الفكرة الحالية' : 'Write today down',
+      icon: <NuqtaIcon name="notebook" className="w-4 h-4" />
+    }
+  ];
+
+  /**
+   * Send the person to the screen that owns this kind, then ask that screen to
+   * open its form. Navigation is synchronous in the store, but the view has to
+   * mount before it can hear the event, so the dispatch waits one frame.
+   */
+  const handleCreate = (kind: CreateKind) => {
+    const destination: Record<CreateKind, typeof activeNavTab> = {
+      task: 'tasks',
+      habit: 'habits',
+      goal: 'goals',
+      project: 'projects',
+      expense: 'finance',
+      journal: 'journal'
+    };
+    navigate(destination[kind]);
+    if (window.innerWidth <= 900) setSidebarOpen(false);
+    window.setTimeout(() => requestCreate(kind), 0);
+  };
+
   const paletteItems: CommandItem[] = [
     ...[...workspaceNav, ...studiosNav, ...lifeNav].map((item) => ({
       id: `nav-${item.id}`,
@@ -531,31 +593,16 @@ export default function App() {
           </button>
         </div>
 
-        {/* Quick Capture Shortcut Button */}
-        <button
-          type="button"
-          data-sidebar-nav="true"
-          aria-label={isAr ? 'التقاط فوري (Q)' : 'Quick Capture (Q)'}
-          aria-describedby={sidebarTooltip?.id === 'capture' ? 'sidebar-tip-capture' : undefined}
-          onClick={() => {
-            hideCollapsedTooltip();
-            navigate('tasks');
-            if (window.innerWidth <= 900) setSidebarOpen(false);
-          }}
-          onMouseEnter={(e) =>
-            showCollapsedTooltip(e, 'capture', isAr ? 'التقاط فوري' : 'Quick Capture', 'Q')
-          }
-          onMouseLeave={hideCollapsedTooltip}
-          onFocus={(e) =>
-            showCollapsedTooltip(e, 'capture', isAr ? 'التقاط فوري' : 'Quick Capture', 'Q')
-          }
-          onBlur={hideCollapsedTooltip}
-          className="capture-shortcut"
-        >
-          <span className="capture-plus" aria-hidden="true">+</span>
-          <span className="capture-text truncate">{isAr ? 'التقاط فوري' : 'Quick Capture'}</span>
-          <kbd className="capture-kbd">Q</kbd>
-        </button>
+        {/* Create menu — every entry runs a real creation flow. */}
+        <div className="capture-shortcut" data-sidebar-nav="true">
+          <CreateMenu
+            isAr={isAr}
+            label={isAr ? 'إنشاء عنصر جديد' : 'Create something'}
+            triggerText={isAr ? 'إنشاء' : 'Create'}
+            options={createOptions}
+            onSelect={handleCreate}
+          />
+        </div>
 
         <SidebarNavGroup
           label={isAr ? 'مساحة العمل' : 'Workspace'}
@@ -590,25 +637,6 @@ export default function App() {
         />
 
         <div className="sidebar-spacer"></div>
-
-        {/* Sidebar Footer Advice Card */}
-        <div className="sidebar-footer-card" aria-hidden={sidebarCollapsed}>
-          <NuqtaIcon name="sparkle" className="w-4 h-4 footer-spark" />
-          <p>
-            {isAr
-              ? 'ليس مطلوبًا أن تفعل كل شيء؛ ركّز على نقطة واحدة واضحة لليوم.'
-              : 'You do not have to do everything. Choose strictly 1 clear anchor.'}
-          </p>
-          <button
-            type="button"
-            tabIndex={sidebarCollapsed ? -1 : 0}
-            onClick={() => setRescueModeOpen(true)}
-            className="text-link"
-          >
-            <span>{isAr ? 'وضع الإنقاذ' : 'Rescue Mode'}</span>
-            <NuqtaIcon name="arrow" className="w-3.5 h-3.5" />
-          </button>
-        </div>
 
       </aside>
 

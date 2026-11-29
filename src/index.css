@@ -2219,23 +2219,50 @@ html::-webkit-scrollbar-corner {
 
 /* Quick capture aligned with the 42px icon centerline */
 .sidebar .capture-shortcut {
-  padding-block: 9px;
-  padding-inline-start: 18px;
-  padding-inline-end: 12px;
+  /* Wrapper around the create menu: holds the sidebar's spacing and lets the
+     trigger fill the rail instead of hugging its label. */
   margin: 0 0 18px;
-  gap: 11px;
-  min-height: 42px;
-  overflow: hidden;
-  transition:
-    background-color 180ms ease,
-    border-color 180ms ease,
-    transform 180ms var(--ease-spring);
+  padding: 0;
+  display: block;
+  /* The sidebar is a flex column that scrolls; without this the wrapper is
+     squeezed to a sliver and the nav labels overlap the trigger. */
+  flex: 0 0 auto;
+  overflow: visible;
 }
 
 .sidebar .capture-plus {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
+}
+
+/* The create trigger fills the rail; its label belongs to the same collapse
+   animation the old Quick Capture button used. */
+.sidebar .create-menu-trigger {
+  padding-block: 9px;
+  padding-inline-start: 18px;
+  padding-inline-end: 12px;
+  min-height: 42px;
+  gap: 11px;
+  overflow: hidden;
+}
+
+.sidebar .create-menu-trigger-text {
+  transition: opacity 200ms var(--ease-standard), transform var(--dur-sidebar) var(--ease-spring);
+  white-space: nowrap;
+}
+
+.app-shell.sidebar-collapsed .create-menu-trigger-text {
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+}
+
+[dir='rtl'] .app-shell.sidebar-collapsed .create-menu-trigger-text { transform: translateX(6px); }
+
+.app-shell.sidebar-collapsed .sidebar .create-menu-trigger {
+  justify-content: center;
+  padding-inline: 0;
 }
 
 .sidebar .capture-text,
@@ -3047,6 +3074,333 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
 
 @media (prefers-reduced-motion: reduce) {
   .liquid-tabs-indicator { will-change: auto; }
+}
+
+/* ---------- segmented control ----------
+   The plain glide: the thumb keeps its shape and only its position is
+   animated. `LiquidTabs` stretches along travel and `RubberSegment` adds drag
+   physics, so this one must not borrow either — otherwise the three read as the
+   same component with different settings. */
+.segmented-control {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--surface-deep);
+  border: 1px solid var(--border-default);
+  isolation: isolate;
+}
+
+.segmented-control.is-block { display: flex; width: 100%; }
+.segmented-control.is-block .segmented-option { flex: 1 1 0; }
+
+.segmented-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  /* Physical offsets: the spring writes measured pixels from the left edge, so
+     this must not flip with the writing direction. */
+  left: 0;
+  z-index: 0;
+  border-radius: calc(var(--r-md) - 3px);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-1);
+  pointer-events: none;
+  transition: none;
+  will-change: transform, width;
+}
+
+.segmented-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  border-radius: calc(var(--r-md) - 3px);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.segmented-option:hover:not(:disabled) { color: var(--text-primary); }
+.segmented-option[data-active='true'] { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.segmented-option:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 2px; }
+.segmented-option:disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-thumb { will-change: auto; }
+}
+
+/* ---------- rubber segment ----------
+   The high-salience switcher. The thumb stretches because its two edges are
+   animated by separate springs (see RubberSegment.tsx); the CSS only has to
+   give it a shape and keep it under the labels. It is not the segmented
+   control: that one never changes width. */
+.rubber-segment {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--r-full);
+  background: var(--surface-deep);
+  border: 1px solid var(--border-default);
+  isolation: isolate;
+  touch-action: pan-y;
+}
+
+.rubber-segment.is-equal .rubber-segment-option { flex: 1 1 0; }
+.rubber-segment.is-hug .rubber-segment-option { flex: 0 0 auto; }
+
+.rubber-segment-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  /* Physical offsets: measured pixels from the left edge, so no RTL flip. */
+  left: 0;
+  z-index: 0;
+  border-radius: var(--r-full);
+  background: var(--brand);
+  box-shadow: var(--elev-1);
+  /* The thumb is the drag handle, so it takes pointer events; the labels above
+     it stay clickable because they sit on a higher layer. */
+  pointer-events: auto;
+  cursor: grab;
+  transition: none;
+  will-change: transform, width;
+  touch-action: none;
+}
+
+.rubber-segment[data-dragging='true'] .rubber-segment-thumb { cursor: grabbing; }
+
+.rubber-segment-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--r-full);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  /* Colour follows the thumb, not the button: while dragging, the label the
+     thumb is over is the one that reads as selected. */
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.rubber-segment-option:hover:not(:disabled) { color: var(--text-primary); }
+.rubber-segment-option[data-active='true'] { color: var(--accent-ink); }
+.rubber-segment-option:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 3px; }
+.rubber-segment-option:disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rubber-segment-thumb { will-change: auto; cursor: default; }
+}
+
+/* ---------- slider with detents ----------
+   The native input keeps its semantics; the wrapper only draws the marks and
+   the value labels. Marks are positioned with `inset-inline-start`, so they
+   follow the text direction while the input itself stays a real range. */
+.slider-detents { position: relative; width: 100%; padding-block-start: 2px; }
+
+.slider-detents-track { position: relative; height: 22px; display: flex; align-items: center; }
+
+.slider-detents-input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--brand-strong);
+  cursor: pointer;
+  /* The magnetic pull writes a transform; the transition is what makes the
+     release read as a settle rather than a jump. */
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.slider-detents[data-dragging='true'] .slider-detents-input { transition: none; }
+
+.slider-detents-input:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 4px; }
+
+/* Marks ride above the native track but never intercept the drag. */
+.slider-detents-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.slider-detents-mark {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 7px;
+  margin-block-start: -3.5px;
+  margin-inline-start: -1px;
+  border-radius: 1px;
+  background: var(--border-strong);
+  transition: background var(--dur-fast) var(--ease-standard),
+    height var(--dur-fast) var(--ease-standard);
+}
+
+.slider-detents-mark[data-reached='true'] { background: var(--brand-strong); }
+.slider-detents-mark[data-accent='true'] { height: 11px; margin-block-start: -5.5px; }
+
+.slider-detents-labels { position: relative; height: 16px; margin-block-start: 2px; }
+
+.slider-detents-label {
+  position: absolute;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  /* Centre the caption on its mark; the end marks would otherwise overflow. */
+  transform: translateX(-50%);
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+[dir='rtl'] .slider-detents-label { transform: translateX(50%); }
+
+.slider-detents-label:hover,
+.slider-detents-label[data-near='true'] { color: var(--text-secondary); }
+.slider-detents-label[data-active='true'] { color: var(--brand-strong); font-weight: var(--fw-bold); }
+.slider-detents-label:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 2px; border-radius: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .slider-detents-input { transition: none; }
+}
+
+/* ---------- create menu ----------
+   Anchored popover over the real creation flows. It sits to the side of the
+   sidebar trigger and flips above it when the viewport is short. */
+.create-menu { position: relative; }
+
+.create-menu-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-default);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
+}
+
+.create-menu-trigger:hover { border-color: var(--brand-soft-border); background: var(--surface-active); }
+.create-menu-trigger:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 2px; }
+
+.create-menu-plus {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border-radius: var(--r-sm);
+  background: var(--brand-strong);
+  color: var(--accent-ink);
+  font-size: 13px;
+  line-height: 1;
+  font-weight: var(--fw-bold);
+}
+
+.create-menu-trigger-text { flex: 1 1 auto; text-align: start; }
+
+/* Fixed, not absolute: the sidebar clips overflow, so the popover is positioned
+   from the trigger's measured box (see CreateMenu.tsx). */
+.create-menu-popover {
+  position: fixed;
+  z-index: 60;
+  width: 240px;
+  max-height: min(70vh, 420px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: var(--r-lg);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--elev-3);
+  transform-origin: top center;
+  animation: create-menu-in var(--dur-fast) var(--ease-out);
+}
+
+.create-menu-popover[data-flip='up'] { transform-origin: bottom center; }
+
+.create-menu-popover[data-reduced='true'] { animation: none; }
+
+@keyframes create-menu-in {
+  from { opacity: 0; transform: scale(0.97) translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+.create-menu-heading {
+  padding: 4px 8px 6px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.create-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.create-menu-item:hover,
+.create-menu-item[data-active='true'] { background: var(--surface-active); }
+.create-menu-item:focus-visible { outline: 2px solid var(--ring-color); outline-offset: -2px; }
+
+.create-menu-item-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+  color: var(--brand-strong);
+}
+
+.create-menu-item-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.create-menu-item-label { font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.create-menu-item-hint { font-size: 10.5px; color: var(--text-tertiary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .create-menu-popover { animation: none; }
 }
 
 /* ---------- studio rails ---------- */
@@ -3861,21 +4215,33 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
   flex-direction: column;
   justify-content: flex-end;
   gap: 2px;
+  /* Contrast only. The softening is the job of `.course-blur`, so this layer
+     must not blur a second time: two stacked backdrop-filters multiply, and the
+     cover loses the artwork the card is selling. The gradient is lighter than a
+     plain scrim because it now sits on an already-blurred image. */
   background: linear-gradient(
     to top,
-    rgba(4, 8, 12, 0.95) 0%,
-    rgba(4, 8, 12, 0.9) 22%,
-    rgba(4, 8, 12, 0.72) 42%,
-    rgba(4, 8, 12, 0.44) 60%,
-    rgba(4, 8, 12, 0.16) 80%,
+    rgba(4, 8, 12, 0.86) 0%,
+    rgba(4, 8, 12, 0.7) 30%,
+    rgba(4, 8, 12, 0.34) 62%,
     rgba(4, 8, 12, 0) 100%
   );
-  /* A light blur dissolves the cover into the text. The mask fades the blur
-     itself out, so its top edge is never a visible line. */
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-  -webkit-mask-image: linear-gradient(to top, #000 45%, transparent 100%);
-  mask-image: linear-gradient(to top, #000 45%, transparent 100%);
+}
+
+/* Progressive blur: one band per step of blur, each fading in from the band
+   below it. The stack covers the lower half where the title sits; the top band
+   is nearly clear so the artwork stays readable. */
+.course-blur {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 58%;
+  pointer-events: none;
+}
+
+.course-blur-band {
+  position: absolute;
+  inset: 0;
 }
 
 .course-card-title {
@@ -5286,6 +5652,66 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
   }
 }
 
+/* ------------------------------------------------------------
+   Legacy dialog shell (`.modal-backdrop` / `.modal`)
+
+   These screens predate `Modal`, so the enter animation was the
+   only half they had. `LegacyModal` keeps the node mounted while it
+   leaves and flips `data-state`; these rules supply the matching
+   exit, and the entry is re-expressed as a transition so both
+   directions share one curve instead of a keyframe that only runs
+   on mount.
+   ------------------------------------------------------------ */
+.modal-backdrop {
+  opacity: 1;
+  transition: opacity 180ms var(--ease-standard), backdrop-filter 180ms var(--ease-standard);
+  animation: none;
+}
+.modal-backdrop[data-state='closed'] {
+  opacity: 0;
+  backdrop-filter: blur(0px);
+  transition-duration: 120ms;
+}
+
+.modal {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 200ms var(--ease-standard),
+    transform 200ms var(--ease-spring);
+  /* The theme stylesheet animates this class in with `modal-in`, whose `both`
+     fill mode pins opacity/transform after it finishes and would override the
+     exit transition above. The enter is expressed as the transition's start
+     state instead, so the two directions share one curve. */
+  animation: none;
+}
+.modal[data-state='closed'] {
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+  transition-duration: 140ms;
+}
+
+/* Start value for the entrance. Applied for the first frame only, so the
+   transition above travels from here to the resting state. */
+.modal[data-entering] {
+  opacity: 0;
+  transform: translateY(8px) scale(0.985);
+}
+.modal-backdrop[data-entering] {
+  opacity: 0;
+  backdrop-filter: blur(0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal,
+  .modal-backdrop[data-state='closed'],
+  .modal[data-state='closed'] {
+    transition: none;
+    transform: none;
+  }
+}
+
 /* A selected value swaps with a short vertical blur rather than cutting. */
 .nq-value-swap {
   animation: nq-value-swap 160ms var(--ease-standard) both;
@@ -5325,5 +5751,201 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
   .nq-value-swap,
   .nq-row-in {
     animation: none;
+  }
+}
+
+/* Expanding search.
+   Collapsed it is a single icon button; open it grows into a field. The width
+   transition is on a wrapper with a fixed max so the toolbar does not reflow in
+   steps, and it is skipped under reduced motion. */
+.expanding-search {
+  display: inline-flex;
+  align-items: center;
+}
+
+.expanding-search-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--r-sm);
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+
+.expanding-search-trigger:hover {
+  background: var(--surface-track);
+  color: var(--text-primary);
+}
+
+.expanding-search-trigger:focus-visible {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 1px;
+}
+
+.expanding-search-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  width: min(20rem, 60vw);
+  padding-inline: 0.625rem;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-raised);
+  animation: expanding-search-in var(--dur-base) var(--ease-standard) both;
+}
+
+.expanding-search-field:focus-within {
+  border-color: var(--brand-strong);
+  box-shadow: 0 0 0 2px var(--ring-color);
+}
+
+.expanding-search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+}
+
+.expanding-search-field input::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* The browser's own search clear affordance would sit next to ours. */
+.expanding-search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.expanding-search-count {
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.expanding-search-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--r-full);
+  color: var(--text-tertiary);
+}
+
+.expanding-search-clear:hover {
+  background: var(--surface-track);
+  color: var(--text-primary);
+}
+
+@keyframes expanding-search-in {
+  from { opacity: 0; transform: scaleX(0.72); transform-origin: inline-end center; }
+  to   { opacity: 1; transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expanding-search-field {
+    animation: none;
+  }
+}
+
+/* Floating label.
+   The label sits centred over the control while empty and unfocused, then
+   shrinks into the reserved top gutter. `:focus-within` on the wrapper keeps
+   the raised position while the field is focused even when it is still empty,
+   and `data-filled` keeps it raised once there is a value. */
+/* Geometry is owned here rather than by utilities because the label must be
+   centred on the *control*, not on the wrapper: the wrapper also holds the hint
+   line, and centring on it would drop the label below the input.
+   The raised state sets its own font-size instead of scaling, so its box is
+   real: a scaled box keeps its layout height and its visual top drifts into the
+   input's text line. */
+.floating-field-label {
+  top: 1.75rem; /* centre of the 3.5rem single-line control */
+  transform: translateY(-50%);
+  font-size: var(--fs-sm);
+  line-height: 1.2;
+  transition:
+    top var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard),
+    font-size var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.floating-field:focus-within .floating-field-label,
+.floating-field [data-filled='true'] ~ .floating-field-label {
+  top: 0.45rem;
+  transform: none;
+  font-size: 0.72rem;
+  color: var(--brand-strong);
+  letter-spacing: 0.01em;
+}
+
+/* A textarea has no single centre line; anchor near its first line. */
+.floating-field[data-multiline='true'] .floating-field-label {
+  top: 1.15rem;
+  transform: none;
+}
+
+.floating-field[data-multiline='true']:focus-within .floating-field-label,
+.floating-field[data-multiline='true'] [data-filled='true'] ~ .floating-field-label {
+  top: 0.45rem;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-field-label {
+    transition: none;
+  }
+}
+
+/* Commitment heat cells.
+   The cell is a focusable button, so it needs a visible keyboard affordance and
+   a hover response that does not depend on the browser tooltip. Scale stays
+   tiny: the grid is dense, and a large zoom would make neighbours look like
+   they shifted. */
+.commitment-cell {
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard);
+}
+
+.commitment-cell:hover {
+  transform: scale(1.25);
+  box-shadow: inset 0 0 0 1px var(--text-primary);
+  z-index: 1;
+}
+
+.commitment-cell:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand-strong));
+  outline-offset: 1px;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .commitment-cell,
+  .commitment-cell:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* Spark bars grow from the baseline. Kept as a keyframe rather than a
+   transition so the staggered delay can live in the inline animation shorthand
+   and the bars re-run it when the series identity changes. */
+@keyframes spark-rise {
+  from { transform: scaleY(0.02); opacity: 0.4; }
+  to   { transform: scaleY(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spark-rise,
+  [style*="spark-rise"] {
+    animation: none !important;
   }
 }
