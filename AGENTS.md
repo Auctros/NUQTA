@@ -15,6 +15,10 @@ with an IndexedDB mirror for recovery.
   - `scripts/e2e/views.py` — every view renders, 4 responsive widths have no horizontal
     overflow, mobile nav open→navigate→close, and an Arabic/RTL pass.
   Requires `pip install playwright && playwright install chromium`.
+  A local `.env.local` with `VITE_NUQTA_SYNC_URL` (gitignored) bakes a `ws://`
+  endpoint into the build. With no sync server listening, every script fails on a
+  CSP-blocked socket (`connect-src 'self'`) rather than on the thing under test —
+  move the file aside when running e2e locally.
 - `npm run verify:full` — `verify` + `test:e2e`.
 
 ## Invariants

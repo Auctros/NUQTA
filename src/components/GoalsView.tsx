@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { Goal, GoalPriority, KeyResult, KeyResultDataSource } from '../types';
 import { NuqtaIcon, IconName } from './NuqtaIcon';
-import { EmptyState, ExpandingSearch, LegacyModal, NuqtaDatePicker, NuqtaSelect, PageHeader } from './ui';
+import { EmptyState, ExpandingSearch, FloatingField, LegacyModal, NuqtaDatePicker, NuqtaSelect, PageHeader } from './ui';
 import { ContextMenu } from './motion/ContextMenu';
 import { buildGoalMenu } from './motion/entityMenus';
 import { GoalDetailModal } from './GoalDetailModal';
@@ -554,30 +554,25 @@ export const GoalsView: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveGoal} className="space-y-4">
-              <div className="field">
-                <label className="text-xs text-muted mb-1 block">{isAr ? 'عنوان الهدف' : 'Objective Title'} *</label>
-                <input
-                  className="input w-full text-xs font-semibold"
-                  value={formTitle}
-                  onChange={(e) => setFormTitle(e.target.value)}
-                  placeholder={isAr ? 'مثال: إطلاق المنتج التقني الجديد، قراءة 20 كتاباً، تحسين اللياقة' : 'e.g. Ship Flagship Product'}
-                  required
-                  autoFocus
-                />
-              </div>
+              <FloatingField
+                label={isAr ? 'عنوان الهدف' : 'Objective Title'}
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+                placeholder={isAr ? 'مثال: إطلاق المنتج التقني الجديد، قراءة 20 كتاباً، تحسين اللياقة' : 'e.g. Ship Flagship Product'}
+                required
+                autoFocus
+                className="text-xs font-semibold"
+              />
 
-              <div className="field">
-                <label className="text-xs text-muted mb-1 block">
-                  {isAr ? 'لماذا هذا الهدف مهم؟ (الدافع والوصف)' : 'Core Motivation & Description'}
-                </label>
-                <textarea
-                  className="textarea w-full text-xs"
-                  value={formDescription}
-                  onChange={(e) => setFormDescription(e.target.value)}
-                  placeholder={isAr ? 'ما الذي سيحققه هذا في مسار حياتك وعملك؟' : 'Why does achieving this matter to you?'}
-                  rows={2}
-                />
-              </div>
+              <FloatingField
+                label={isAr ? 'لماذا هذا الهدف مهم؟ (الدافع والوصف)' : 'Core Motivation & Description'}
+                multiline
+                rows={2}
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+                placeholder={isAr ? 'ما الذي سيحققه هذا في مسار حياتك وعملك؟' : 'Why does achieving this matter to you?'}
+                className="text-xs"
+              />
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div className="field">

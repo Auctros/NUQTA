@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { HabitDeleteSnapshot, useNuqtaStore } from '../store/nuqtaStore';
 import { Habit, RecurrenceRule, SpecializedHabitType } from '../types';
 import { NuqtaIcon } from './NuqtaIcon';
-import { EmptyState, LegacyModal, NuqtaSelect, PageHeader, SpringCheck, TabBar } from './ui';
+import { EmptyState, FloatingField, LegacyModal, NuqtaSelect, PageHeader, SpringCheck, TabBar } from './ui';
 import { ContextMenu } from './motion/ContextMenu';
 import { buildBasicMenu } from './motion/entityMenus';
 import { dialogs, feedback } from './ui/dialogController';
@@ -769,27 +769,21 @@ export const HabitsView: React.FC = () => {
             </div>
 
             <form onSubmit={handleSave} className="space-y-4">
-              <div className="field">
-                <label>{isAr ? 'اسم العادة' : 'Habit Name'} *</label>
-                <input
-                  className="input"
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder={isAr ? 'مثال: القراءة اليومية، شرب 2 لتر ماء، المشي...' : 'e.g. Read 10 pages, morning walk...'}
-                  autoFocus
-                  required
-                />
-              </div>
+              <FloatingField
+                label={isAr ? 'اسم العادة' : 'Habit Name'}
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder={isAr ? 'مثال: القراءة اليومية، شرب 2 لتر ماء، المشي...' : 'e.g. Read 10 pages, morning walk'}
+                autoFocus
+                required
+              />
 
-              <div className="field">
-                <label>{isAr ? 'المحفز (رابط العادة)' : 'Anchor Trigger (Habit Stacking)'}</label>
-                <input
-                  className="input"
-                  value={formAnchor}
-                  onChange={(e) => setFormAnchor(e.target.value)}
-                  placeholder={isAr ? 'بعد أن [أصب القهوة] -> سأفعل [العادة]' : 'After I [pour coffee] -> I will [habit]'}
-                />
-              </div>
+              <FloatingField
+                label={isAr ? 'المحفز (رابط العادة)' : 'Anchor Trigger (Habit Stacking)'}
+                value={formAnchor}
+                onChange={(e) => setFormAnchor(e.target.value)}
+                placeholder={isAr ? 'بعد أن [أصب القهوة] -> سأفعل [العادة]' : 'After I [pour coffee] -> I will [habit]'}
+              />
 
               <div className="form-grid">
                 <div className="field">
