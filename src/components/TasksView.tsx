@@ -105,7 +105,8 @@ export const TasksView: React.FC = () => {
     linkActivityToGoal,
     unlinkActivityFromGoal,
     focusRequest,
-    consumeFocus
+    consumeFocus,
+    setRescueModeOpen
   } = useNuqtaStore();
 
   const isAr = profile.language === 'ar';
@@ -199,6 +200,12 @@ export const TasksView: React.FC = () => {
     (t) => isTaskPending(t) && t.scheduledDate && t.scheduledDate < todayStr
   );
   const smartSuggestions = suggestSmartReschedule(overdueTasks, energyScore);
+
+  // Rescue Mode is the anti-overwhelm triage flow. Its only entry point used to be
+  // the dashboard's overload banner, so it appears here under the same trigger:
+  // exactly when the workload justifies it, never as permanent chrome.
+  const pendingTodayCount = tasks.filter((t) => isTaskPending(t) && t.scheduledDate === todayStr).length;
+  const showRescueEntry = overdueTasks.length >= 2 || pendingTodayCount >= 5;
 
   const handleApplyReschedule = () => {
     const formatted = smartSuggestions.map((s) => ({ taskId: s.taskId, date: s.proposedDate }));
@@ -401,6 +408,16 @@ export const TasksView: React.FC = () => {
         }
         actions={
           <>
+            {showRescueEntry && (
+              <button
+                className="btn subtle small"
+                onClick={() => setRescueModeOpen(true)}
+                title={isAr ? 'إعادة ضبط اليوم عند الإرهاق' : 'Reset today when the load is too much'}
+              >
+                <NuqtaIcon name="alert" className="w-3.5 h-3.5 text-[var(--tone-warning)]" />
+                <span>{isAr ? 'وضع الإنقاذ' : 'Rescue Mode'}</span>
+              </button>
+            )}
             {overdueTasks.length > 0 && (
               <button className="btn subtle small" onClick={handleApplyReschedule} title={isAr ? 'إعادة جدولة المهام المتأخرة ذكياً' : 'Smart reschedule overdue tasks'}>
                 <NuqtaIcon name="repeat" className="w-3.5 h-3.5 text-accent" />
