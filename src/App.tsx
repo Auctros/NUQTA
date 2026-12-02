@@ -12,7 +12,7 @@ import { NuqtaIcon } from './components/NuqtaIcon';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { SidebarNavGroup, SidebarNavItem } from './components/sidebar/SidebarNavGroup';
 import { applyThemeClass } from './lib/themeTransition';
-import { readSidebarCollapsed, writeSidebarCollapsed } from './lib/uiPrefs';
+import { readSidebarCollapsed, readSidebarGroups, writeSidebarCollapsed, writeSidebarGroups } from './lib/uiPrefs';
 import { initNavigationSync, isNavTab } from './lib/navigation';
 import { useNavigation } from './lib/useNavigation';
 
@@ -76,6 +76,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarTokenRef = React.useRef<object | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(readSidebarGroups);
   const [sidebarHasMore, setSidebarHasMore] = useState(false);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
@@ -237,6 +238,17 @@ export default function App() {
     setSidebarTooltip(null);
   };
 
+  // A group with no stored preference is open: the tree never hides a
+  // destination the person has not deliberately folded away.
+  const isGroupExpanded = (id: string) => expandedGroups[id] !== false;
+
+  const toggleGroup = (id: string) =>
+    setExpandedGroups((prev) => ({ ...prev, [id]: prev[id] === false }));
+
+  useEffect(() => {
+    writeSidebarGroups(expandedGroups);
+  }, [expandedGroups]);
+
   const handleNavSelect = (tab: typeof activeNavTab) => {
     navigate(tab);
     if (window.innerWidth <= 900) setSidebarOpen(false);
@@ -304,18 +316,30 @@ export default function App() {
 
   type NavDef = SidebarNavItem<typeof activeNavTab>;
 
+  // The home destination stands on its own: it is the app's landing page, so it
+  // must stay reachable even when every group is collapsed.
+  const homeNav: NavDef[] = [
+    { id: 'today', label: isAr ? 'نظرة عامة' : 'Overview', icon: 'grid', count: todayDueCount }
+  ];
+
   const workspaceNav: NavDef[] = [
-    { id: 'today', label: isAr ? 'نظرة عامة' : 'Overview', icon: 'grid', count: todayDueCount },
     { id: 'tasks', label: isAr ? 'المهام' : 'Tasks', icon: 'check-square' },
-    { id: 'habits', label: isAr ? 'العادات' : 'Habits', icon: 'repeat' },
-    { id: 'goals', label: isAr ? 'الأهداف' : 'Goals', icon: 'target' },
     { id: 'projects', label: isAr ? 'المشاريع' : 'Projects', icon: 'blocks' },
-    { id: 'focus', label: isAr ? 'التركيز' : 'Focus', icon: 'timer' },
+    { id: 'goals', label: isAr ? 'الأهداف' : 'Goals', icon: 'target' },
+    { id: 'focus', label: isAr ? 'التركيز' : 'Focus', icon: 'timer' }
+  ];
+
+  // Calendar and Timeline are the two ways NUQTA looks at time, so they read as
+  // one planning branch rather than as two unrelated pages.
+  const planningNav: NavDef[] = [
     { id: 'calendar', label: isAr ? 'التقويم' : 'Calendar', icon: 'calendar' },
     { id: 'timeline', label: isAr ? 'الجدول الزمني' : 'Timeline', icon: 'history' }
   ];
 
+  // Habits is the general tracker; the studios are its specialised rooms, which
+  // is why they belong under the same branch.
   const studiosNav: NavDef[] = [
+    { id: 'habits', label: isAr ? 'العادات' : 'Habits', icon: 'repeat' },
     { id: 'quran', label: isAr ? 'حفظ القرآن' : 'Quran Studio', shortLabel: isAr ? 'القرآن' : 'Quran', icon: 'mosque' },
     { id: 'reading', label: isAr ? 'استوديو القراءة' : 'Reading Vault', shortLabel: isAr ? 'القراءة' : 'Reading', icon: 'book-open' },
     { id: 'workout', label: isAr ? 'اللياقة البدنية' : 'Home Workout', shortLabel: isAr ? 'اللياقة' : 'Workout', icon: 'dumbbell' },
@@ -325,11 +349,27 @@ export default function App() {
   ];
 
   const lifeNav: NavDef[] = [
-    { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', shortLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' },
-    { id: 'finance', label: isAr ? 'المال' : 'Money', icon: 'wallet' },
     { id: 'health', label: isAr ? 'الصحة' : 'Health', icon: 'activity' },
+    { id: 'finance', label: isAr ? 'المال' : 'Money', icon: 'wallet' },
     { id: 'journal', label: isAr ? 'اليوميات' : 'Journal', icon: 'notebook' },
-    { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' }
+    { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' },
+    { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', shortLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' }
+  ];
+
+  /** The tree the rail renders: one disclosure level, no invented containers. */
+  const navGroups: { id: string; label: string; items: NavDef[] }[] = [
+    { id: 'workspace', label: isAr ? 'مساحة العمل' : 'Workspace', items: workspaceNav },
+    { id: 'planning', label: isAr ? 'التخطيط' : 'Planning', items: planningNav },
+    { id: 'studios', label: isAr ? 'استوديوهات الإتقان' : 'Habit Studios', items: studiosNav },
+    { id: 'life', label: isAr ? 'الحياة والذات' : 'Life & Self', items: lifeNav }
+  ];
+
+  const allNavItems: NavDef[] = [
+    ...homeNav,
+    ...workspaceNav,
+    ...planningNav,
+    ...studiosNav,
+    ...lifeNav
   ];
 
   /**
@@ -395,7 +435,7 @@ export default function App() {
   };
 
   const paletteItems: CommandItem[] = [
-    ...[...workspaceNav, ...studiosNav, ...lifeNav].map((item) => ({
+    ...allNavItems.map((item) => ({
       id: `nav-${item.id}`,
       label: item.label,
       hint: isAr ? 'صفحة' : 'Page',
@@ -605,36 +645,31 @@ export default function App() {
         </div>
 
         <SidebarNavGroup
-          label={isAr ? 'مساحة العمل' : 'Workspace'}
-          items={workspaceNav}
+          items={homeNav}
           activeId={activeNavTab}
           onNavigate={handleNavSelect}
           tooltipId={sidebarTooltip?.id ?? null}
           onShowTooltip={showCollapsedTooltip}
           onHideTooltip={hideCollapsedTooltip}
+          collapsed={sidebarCollapsed}
         />
 
-        <SidebarNavGroup
-          spaced
-          label={isAr ? 'استوديوهات الإتقان' : 'Habit Studios'}
-          items={studiosNav}
-          activeId={activeNavTab}
-          onNavigate={handleNavSelect}
-          tooltipId={sidebarTooltip?.id ?? null}
-          onShowTooltip={showCollapsedTooltip}
-          onHideTooltip={hideCollapsedTooltip}
-        />
-
-        <SidebarNavGroup
-          spaced
-          label={isAr ? 'الحياة والذات' : 'Life & Self'}
-          items={lifeNav}
-          activeId={activeNavTab}
-          onNavigate={handleNavSelect}
-          tooltipId={sidebarTooltip?.id ?? null}
-          onShowTooltip={showCollapsedTooltip}
-          onHideTooltip={hideCollapsedTooltip}
-        />
+        {navGroups.map((group) => (
+          <SidebarNavGroup
+            key={group.id}
+            groupId={group.id}
+            label={group.label}
+            items={group.items}
+            activeId={activeNavTab}
+            onNavigate={handleNavSelect}
+            tooltipId={sidebarTooltip?.id ?? null}
+            onShowTooltip={showCollapsedTooltip}
+            onHideTooltip={hideCollapsedTooltip}
+            expanded={isGroupExpanded(group.id)}
+            onToggleExpanded={() => toggleGroup(group.id)}
+            collapsed={sidebarCollapsed}
+          />
+        ))}
 
         <div className="sidebar-spacer"></div>
 

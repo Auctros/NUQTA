@@ -383,6 +383,23 @@ declarative state flag, CSS transitions that flag, and nothing else.
 - Persisted workflow state is validated on read (`oneOf`, `isString`); a stored value that
   no longer names a real filter falls back to the default instead of rendering an empty
   view. Writes are debounced and flushed on unmount.
+- **The sidebar is a two-level tree over the same destinations, not a new model.**
+  `App` owns `navGroups` (Workspace: Tasks/Projects/Goals/Focus; Planning: Calendar/Timeline;
+  Habit Studios: Habits + the six studios; Life & Self: Health/Money/Journal/Insights/Archive)
+  plus a headerless home group for Overview, which stays outside every disclosure so it is
+  always reachable. `SidebarNavGroup` renders one group: a heading button with
+  `aria-expanded`/`aria-controls` and a chevron that points inline-end when closed and down
+  when open (mirrored in RTL by a `--nav-chevron-*` rotation, never a second icon). The tree
+  never contains tasks, habits, projects or folders — those are records, not navigation.
+- **Group state is UI state.** `nuqta.ui.sidebarGroups` holds `{ [groupId]: boolean }`;
+  absent means expanded, so a new group is visible until someone folds it. Navigating into a
+  folded group re-opens it, but never on mount — a choice made last session stays made.
+- **A folded group still says where you are.** If the active destination is inside it, the
+  heading takes `.is-active-branch` (accent ink + dot); the destination itself keeps
+  `aria-current="page"` whenever it is rendered. Never hide the active page without a trace.
+- **The icon rail has no headings.** When the sidebar is collapsed to icons, every
+  destination renders flat at full width with its tooltip; group headings are not rendered
+  at all, so no destination can become unreachable.
 
 ## Time display
 
