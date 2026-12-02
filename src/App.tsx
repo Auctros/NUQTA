@@ -505,7 +505,7 @@ export default function App() {
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${sidebarOpen ? 'drawer-open' : ''}`}
     >
       <AmbientBackdrop />
       <StorageIssueBanner isAr={isAr} />

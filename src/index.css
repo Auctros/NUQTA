@@ -2809,6 +2809,26 @@ html::-webkit-scrollbar-corner {
   }
 }
 
+/* The mobile drawer owns the screen while it is open: the dock steps out of the
+   way instead of showing through the scrim, and leaves the tab order with it. */
+.app-dock {
+  transition:
+    opacity 160ms var(--ease-standard),
+    visibility 160ms;
+}
+
+.app-shell.drawer-open .app-dock {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dock {
+    transition-duration: 1ms;
+  }
+}
+
 /* Narrow screens: the three targets stay comfortably tappable, the surface
    loses a little padding, and the dock sits on the safe-area inset. */
 @media (max-width: 900px) {
