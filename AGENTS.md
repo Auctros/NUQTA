@@ -154,11 +154,11 @@ with an IndexedDB mirror for recovery.
   notifications, backup/data tools and privacy. There is no separate Settings page or
   `settings` nav tab — do not reintroduce one; extend the Profile page instead. The store's
   `profile` record and its `nuqta_profile_v1` key are unchanged.
-- **A first run has no invented identity.** `profile.name` starts as `''`. The interface never
-  greets a person that was not entered: the dashboard greeting stays nameless ("Good morning")
-  and the Profile dock shows its destination label ("Local profile") until a name is set. The
-  Profile page's identity card shows the generic "User" / "المستخدم" as a label, not a persona.
-  Never invent a name like "Ali"/"علي".
+- **A first run has no invented identity.** `profile.name` starts as `''`. No screen greets a
+  person that was not entered (the temporary dashboard has a plain "To-do" heading, not a
+  greeting) and the Profile dock shows its destination label ("Local profile") until a name
+  is set. The Profile page's identity card shows the generic "User" / "المستخدم" as a label,
+  not a persona. Never invent a name like "Ali"/"علي".
 - **The Profile entry is a standalone dock, not a sidebar row.** It lives in a `.profile-dock`
   element that is a fixed sibling of `<aside class="sidebar">` (so it never scrolls with the
   nav list and stays pinned at the rail's foot). It still carries `data-sidebar-nav="true"` for
@@ -464,6 +464,25 @@ declarative state flag, CSS transitions that flag, and nothing else.
   `year`/`all-time` → months. Read the weekday through `week.ts`; never `Date.getDay()`.
 - `src/components/charts/InsightsCharts.tsx` holds the visual primitives (trend chart,
   domain bars, weekday-rhythm strip) on the `--tone-*` / `--heat-*` tokens.
+
+## Dashboard vs Insights split
+
+- **`DashboardView` is a temporary holding surface, not an analytics page.** It renders one
+  narrow to-do panel (`max-w-md`): today's tasks (scheduled today, or completed today), a
+  `QuickCaptureBar compact` to add one, and `SpringCheck` rows to complete them. The greeting,
+  command center, focus launcher, habit/agenda surfaces and every chart were removed on
+  purpose — the real dashboard design lands in a later step. Do not add statistics,
+  summaries or extra widgets back into it.
+- **All analytics live in Insights.** `src/components/dashboard/DashboardAnalyticsSection.tsx`
+  composes the panels that used to sit on the dashboard (KPI strip, life performance trend,
+  activity allocation, consistency heatmap + correlation scatter, life domains, goals &
+  milestones, life connections) and renders them as the `life` / "Life Map" section of
+  `InsightsView`. It reads the same stores and calls the same `lib/dashboardAnalytics`
+  builders, so moving the surface moved no numbers. Keep new analytics on Insights.
+- Rescue Mode's only trigger was the dashboard's overload banner; the modal and store action
+  are intact but currently have no opener. Top-3 marking (`toggleTopThree`) likewise has no
+  surface until the Step-2 dashboard exists — the data and the analytics that read
+  `isTopThree` are untouched.
 
 ## Service worker
 

@@ -3,7 +3,15 @@ import { useNuqtaStore } from '../store/nuqtaStore';
 import { NuqtaIcon } from './NuqtaIcon';
 import { parseNaturalLanguageTask } from '../lib/nlpParser';
 
-export const QuickCaptureBar: React.FC = () => {
+interface QuickCaptureBarProps {
+  /**
+   * Narrow containers (the temporary dashboard to-do panel) get a short placeholder
+   * and no keyboard hint, so the field is never visually clipped.
+   */
+  compact?: boolean;
+}
+
+export const QuickCaptureBar: React.FC<QuickCaptureBarProps> = ({ compact = false }) => {
   const { addTaskFromNLP, profile } = useNuqtaStore();
   const [input, setInput] = useState('');
 
@@ -33,15 +41,21 @@ export const QuickCaptureBar: React.FC = () => {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={
-            isAr
+            compact
+              ? isAr
+                ? 'أضف مهمة…'
+                : 'Add a task…'
+              : isAr
               ? 'ما الذي يحتاج انتباهك؟ جرّب: "قراءة 10 صفحات بكرة الساعة 6 مساءً" أو "!p1 #work"'
               : 'What needs your attention? Try: "Read 10 pages tomorrow at 6 PM" or "!p1 #work"'
           }
         />
 
-        <span className="capture-hint hidden sm:inline-block">
-          {isAr ? 'Enter للالتقاط' : 'Enter to capture'}
-        </span>
+        {!compact && (
+          <span className="capture-hint hidden sm:inline-block">
+            {isAr ? 'Enter للالتقاط' : 'Enter to capture'}
+          </span>
+        )}
 
         <button
           type="submit"
