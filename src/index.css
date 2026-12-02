@@ -138,6 +138,9 @@
   /* Z-index layers */
   --z-base: 0;
   --z-sticky: 20;
+  /* Above page content and the topbar, below the mobile scrim (25) and the rail
+     (30): an open drawer owns the screen, so the dock dims with the page. */
+  --z-dock: 24;
   --z-sidebar: 30;
   --z-dropdown: 40;
   --z-modal: 60;
@@ -2670,6 +2673,187 @@ html::-webkit-scrollbar-corner {
 .profile-dock .more-dots {
   white-space: nowrap;
   transition: opacity 180ms ease, transform var(--dur-sidebar) var(--ease-spring);
+}
+
+/* ============================================================
+   FLOATING NAVIGATION DOCK
+   ------------------------------------------------------------
+   A shortcut layer at the foot of the viewport: three destinations
+   that also live in the rail. It is content-sized and centred, so
+   it reads as chrome rather than as a second layout column, and it
+   floats over the page instead of reserving a strip of it.
+
+   The surface is the same glass family as the rail and the profile
+   dock — one translucent fill, one hairline border, one soft
+   shadow — kept a little more opaque than a decorative panel
+   because 11px labels have to stay legible over arbitrary content.
+   ============================================================ */
+:root {
+  /* Room the page keeps clear at its foot so the last row can scroll
+     above the dock instead of ending underneath it. */
+  --dock-clearance: 104px;
+}
+
+.app-dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: var(--z-dock);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--blur-float)) saturate(135%);
+  backdrop-filter: blur(var(--blur-float)) saturate(135%);
+}
+
+.app-dock .dock-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  /* Equal widths keep the whole dock symmetric around the viewport centre, and
+     leave the longest label ("Overview") room without truncating. */
+  min-width: 72px;
+  min-height: 54px;
+  padding: 6px 10px 10px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.15;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 160ms var(--ease-standard),
+    color 160ms var(--ease-standard);
+}
+
+.app-dock .dock-item:hover {
+  background: var(--surface-faint);
+  color: var(--text-primary);
+}
+
+.app-dock .dock-item:active {
+  background: var(--surface-active);
+}
+
+.app-dock .dock-item.is-active {
+  background: color-mix(in srgb, var(--brand-strong) 15%, transparent);
+  /* `--brand` rather than `--brand-strong`: the stronger mint is tuned for dark
+     surfaces and drops under 3:1 on the light theme's pale wash. */
+  color: var(--brand);
+}
+
+/* Inset so the ring can never be clipped by the dock's own padding. */
+.app-dock .dock-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.app-dock .dock-icon {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.app-dock .dock-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.app-dock .dock-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The indicator is a small mark under the label, not a second highlight: the
+   background already says "here", this only sharpens it. */
+.app-dock .dock-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 16px;
+  height: 2.5px;
+  border-radius: var(--r-full);
+  background: currentColor;
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.35);
+  transition:
+    opacity 160ms var(--ease-standard),
+    transform 180ms var(--ease-standard);
+}
+
+.app-dock .dock-item.is-active .dock-indicator {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dock .dock-item,
+  .app-dock .dock-indicator {
+    transition-duration: 1ms;
+  }
+}
+
+/* Narrow screens: the three targets stay comfortably tappable, the surface
+   loses a little padding, and the dock sits on the safe-area inset. */
+@media (max-width: 900px) {
+  :root {
+    --dock-clearance: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-dock {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    padding: 5px;
+    border-radius: 16px;
+    gap: 1px;
+  }
+
+  .app-dock .dock-item {
+    min-width: 68px;
+    min-height: 52px;
+    padding: 6px 8px 10px;
+    border-radius: 12px;
+    font-size: 10.5px;
+  }
+}
+
+/* The document keeps clear of the dock: the footer grows by the dock's height
+   plus its offset, so the last row of content can always scroll above it. */
+.app-footer {
+  padding-bottom: calc(22px + var(--dock-clearance));
+}
+
+/* Feedback must never land behind the dock. Below ~1020px the toast column is
+   wide enough to reach the dock's right corner, so it steps up over it. */
+@media (max-width: 1020px) {
+  .toast-region {
+    bottom: calc(var(--dock-clearance) + 6px);
+  }
+}
+
+@media print {
+  .app-dock {
+    display: none !important;
+  }
+
+  .app-footer {
+    padding-bottom: 22px !important;
+  }
 }
 
 /* Desktop Floating Glass Rail + Coordinated Spring Expand/Collapse */

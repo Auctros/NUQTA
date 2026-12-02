@@ -11,6 +11,7 @@ import { useNuqtaStore } from './store/nuqtaStore';
 import { NuqtaIcon } from './components/NuqtaIcon';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { SidebarNavGroup, SidebarNavItem } from './components/sidebar/SidebarNavGroup';
+import { AppDock } from './components/dock/AppDock';
 import { applyThemeClass } from './lib/themeTransition';
 import { readSidebarCollapsed, readSidebarGroups, writeSidebarCollapsed, writeSidebarGroups } from './lib/uiPrefs';
 import { initNavigationSync, isNavTab } from './lib/navigation';
@@ -371,6 +372,12 @@ export default function App() {
     ...studiosNav,
     ...lifeNav
   ];
+
+  // The dock is a shortcut layer over the rail, so its three destinations are
+  // picked from the same definitions instead of being described a second time.
+  const dockItems: NavDef[] = allNavItems.filter((item) =>
+    (['today', 'tasks', 'goals'] as NavDef['id'][]).includes(item.id)
+  );
 
   /**
    * The real creation flows. Each item only exists because a view actually
@@ -869,6 +876,10 @@ export default function App() {
           </span>
         </footer>
       </div>
+
+      {/* Shortcut layer: three destinations that also live in the rail, kept
+          within reach while the rail is folded or parked behind the drawer. */}
+      <AppDock items={dockItems} activeId={activeNavTab} onNavigate={handleNavSelect} isAr={isAr} />
     </div>
   );
 }

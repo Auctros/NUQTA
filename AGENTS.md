@@ -400,6 +400,19 @@ declarative state flag, CSS transitions that flag, and nothing else.
 - **The icon rail has no headings.** When the sidebar is collapsed to icons, every
   destination renders flat at full width with its tooltip; group headings are not rendered
   at all, so no destination can become unreachable.
+- **The dock is a shortcut layer, not a second navigation model.** `AppDock`
+  (`src/components/dock/AppDock.tsx`) repeats three destinations — Overview (`today`),
+  Tasks, Goals — at the foot of the viewport, drawn from the same `navDefs` the rail uses,
+  so a rename or icon change lands in both places at once. It owns no state: the active item
+  is `activeNavTab`, and it renders no mark when the current page is outside its three
+  (`aria-current="page"` on the dock and the rail always name the same destination).
+  Do not add drag-reorder, magnification, badges, running indicators or a settings surface —
+  the rail is where navigation is organised; the dock is only a reachability shortcut.
+- **The dock never covers content or feedback.** `--dock-clearance` is reserved at the foot
+  of `.app-footer` so the last row can scroll above the dock, toasts step up over it below
+  1020px, and the dock sits at `--z-dock` (24): under the mobile scrim (25) and rail (30), so
+  an open drawer dims it instead of competing with it. Mobile keeps 52px targets and adds
+  `env(safe-area-inset-bottom)` to both its offset and the clearance.
 
 ## Time display
 
