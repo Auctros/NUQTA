@@ -1,6 +1,7 @@
 import type { PrebuiltExercise } from '../lib/exerciseTypes';
 
 export type { PrebuiltExercise } from '../lib/exerciseTypes';
+export * from './projects';
 
 export type PriorityLevel = 1 | 2 | 3 | 4; // 1: Urgent & Important, 2: Important, 3: Urgent, 4: Neither (Eisenhower)
 
@@ -50,6 +51,16 @@ export interface Task {
   subtasks: Subtask[];
   blockedBy?: string[]; // IDs of tasks this depends on
   linkedGoalId?: string;
+  /**
+   * The project this task executes for, if any.
+   *
+   * A task lives in exactly one list (`nuqta_tasks_v1`) and is *referenced* from a
+   * project; this field is the reference, not a copy. `projectStepId` optionally
+   * names the step the task executes, which is how step and phase progress are
+   * computed without duplicating the task anywhere.
+   */
+  projectId?: string;
+  projectStepId?: string;
   energyLevelRequired?: 'low' | 'medium' | 'high';
   completedAt?: string;
   isArchived?: boolean;
@@ -69,7 +80,7 @@ export interface Task {
   occurrenceIndex?: number;
 }
 
-export type SpecializedHabitType = 'standard' | 'reading' | 'workout' | 'drawing' | 'quran';
+export type SpecializedHabitType = 'standard' | 'reading' | 'workout' | 'drawing' | 'quran' | 'walking';
 
 // ==========================================
 // 0. Quran Memorization & Revision Studio Model
@@ -177,6 +188,44 @@ export interface DrawingHabitData {
 }
 
 // ==========================================
+// 1b. Specialized Walking Studio Model
+// ==========================================
+/**
+ * One completed walk. `durationSeconds` is always measured by the session timer, so it is
+ * the only figure the studio can state without asking. Distance and steps are optional
+ * MANUAL input — NUQTA has no GPS, pedometer or health-sensor access, so an absent value
+ * stays absent (rendered as "—") rather than being estimated from the duration.
+ */
+export interface WalkingSessionLog {
+  id: string;
+  date: string; // YYYY-MM-DD, local
+  durationSeconds: number;
+  startedAt: string; // ISO
+  endedAt: string; // ISO
+  /** Manual entry only. Never derived from duration. */
+  distanceKm?: number;
+  /** Manual entry only. Never derived from duration. */
+  steps?: number;
+  /** Seconds spent paused, measured by the session timer. */
+  pausedSeconds?: number;
+  notes?: string;
+  linkedGoalId?: string;
+}
+
+export interface WalkingHabitData {
+  sessions: WalkingSessionLog[];
+  /** Weekly target in minutes; drives the progress ring. */
+  weeklyTargetMinutes?: number;
+  totalWalkMinutes: number;
+  totalWalkSeconds?: number;
+  totalWalks: number;
+  /** Sum of MANUAL distance entries only. Absent when nothing was ever entered. */
+  totalDistanceKm?: number;
+  /** Sum of MANUAL step entries only. Absent when nothing was ever entered. */
+  totalSteps?: number;
+}
+
+// ==========================================
 // 2. Specialized Reading App Model
 // ==========================================
 export type BookCategory = 'mind' | 'philosophy' | 'productivity' | 'science' | 'literature' | 'biography' | 'business' | 'other';
@@ -189,6 +238,48 @@ export interface BookQuote {
   author?: string;
   page?: number;
   date: string;
+}
+
+/**
+ * Bibliographic metadata imported from an external catalogue.
+ *
+ * This is deliberately a nested record rather than a pile of loose fields: it marks
+ * the boundary between what a provider may populate and what only the reader may
+ * write. Nothing in here is ever personal (no status, no progress, no rating), so a
+ * refresh from the catalogue can replace the whole object without touching the
+ * reader's own data.
+ */
+export interface BookCatalogMeta {
+  /** Which provider the metadata came from. */
+  source: 'google_books' | 'open_library';
+  /** The provider's own id, kept so the same edition can be re-fetched. */
+  sourceId: string;
+  subtitle?: string;
+  /** Every author the catalogue lists, in its own order. */
+  authors?: string[];
+  publisher?: string;
+  /** As published by the provider: may be `2020`, `2020-05`, or `2020-05-01`. */
+  publishedDate?: string;
+  language?: string;
+  isbn10?: string;
+  isbn13?: string;
+  description?: string;
+  /** Catalogue subject labels, not NUQTA's own `BookCategory`. */
+  categories?: string[];
+  pageCount?: number;
+  /** Edition/printing statement when the provider supplies one. */
+  edition?: string;
+  /**
+   * Remote cover URL as returned by the provider.
+   *
+   * Kept as a *reference*, never as the rendered image: the app's CSP allows no
+   * third-party image host, and a remote URL can rot. `coverDataUrl` is the offline
+   * copy that the UI actually paints.
+   */
+  coverUrl?: string;
+  /** The provider's canonical page for this edition, shown as the source credit. */
+  infoUrl?: string;
+  fetchedAt: string;
 }
 
 export interface BookItem {
@@ -206,6 +297,13 @@ export interface BookItem {
   completedDate?: string;
   linkedGoalId?: string;
   archivedAt?: string;
+  /** Imported bibliographic metadata. Absent on manually entered books. */
+  catalog?: BookCatalogMeta;
+  /**
+   * The cover as a local `data:` image, so the book still shows its cover offline
+   * and under a CSP that permits no remote image host.
+   */
+  coverDataUrl?: string;
 }
 
 export interface ReadingSessionLog {
@@ -471,6 +569,7 @@ export interface Habit {
   workoutData?: WorkoutHabitData;
   drawingData?: DrawingHabitData;
   quranData?: QuranHabitData;
+  walkingData?: WalkingHabitData;
 }
 
 export type KeyResultDataSource =
@@ -633,7 +732,9 @@ export type UniversalHistoryDomain =
   | 'reading'
   | 'workout'
   | 'drawing'
+  | 'walking'
   | 'goals'
+  | 'projects'
   | 'focus'
   | 'health'
   | 'finance'
@@ -660,7 +761,19 @@ export interface UniversalHistoryItem {
   title: string;
   description?: string;
   entityId: string;
-  entityType: 'task' | 'habit' | 'book' | 'workout_routine' | 'art_project' | 'goal' | 'focus_session' | 'journal' | 'finance' | 'quran_session';
+  entityType:
+    | 'task'
+    | 'habit'
+    | 'book'
+    | 'workout_routine'
+    | 'art_project'
+    | 'goal'
+    | 'project'
+    | 'focus_session'
+    | 'journal'
+    | 'finance'
+    | 'quran_session'
+    | 'walk_session';
   badge?: string;
   metricsSummary?: string;
   iconName?: string;
@@ -700,4 +813,129 @@ export interface ArchivedItemSummary {
   metricsSummary?: string;
   raw: any;
   parentHabitId?: string;
+}
+
+// ==========================================
+// 5. Notification & Messaging System
+// ==========================================
+/**
+ * What a notification is about. Mirrors the application's own areas so a
+ * notification is always traceable to the domain that produced it.
+ */
+export type NotificationCategory =
+  | 'task'
+  | 'habit'
+  | 'goal'
+  | 'focus'
+  | 'health'
+  | 'finance'
+  | 'system'
+  | 'reminder';
+
+/** Urgency, not importance: drives ordering and how loud the row reads. */
+export type NotificationPriority = 'low' | 'normal' | 'high' | 'critical';
+
+/** Where clicking a notification should take the user. */
+export interface NotificationRoute {
+  nav: string;
+  entityId?: string;
+}
+
+/**
+ * One in-app notification record.
+ *
+ * Timestamps are ISO-8601 UTC instants (`createdAt`, `readAt`, `expiresAt`); grouping
+ * by day happens at render time through `localDateKey`, never by slicing a UTC string.
+ *
+ * `dedupeKey` is the identity that prevents the same event from notifying twice
+ * (e.g. `task:<id>:due:2026-11-12:09:00`). It is stable across reloads, which is what
+ * lets a reminder that already fired stay silent after a restart.
+ */
+export interface AppNotification {
+  id: string;
+  category: NotificationCategory;
+  priority: NotificationPriority;
+  title: string;
+  body?: string;
+  /** Actionable notifications carry a destination; informational ones omit it. */
+  route?: NotificationRoute;
+  /** Label for the primary action when it is not simply "open". */
+  actionLabel?: string;
+  createdAt: string;
+  readAt?: string;
+  /** Set when the user dismisses it. Dismissed rows are hidden but kept for dedupe. */
+  dismissedAt?: string;
+  /** After this instant the notification is stale and pruned by the engine. */
+  expiresAt?: string;
+  dedupeKey: string;
+  /** Category-specific payload for rendering context (never required to display). */
+  meta?: Record<string, string | number | boolean>;
+}
+
+/** A delivery channel the user can switch on. In-app is always on. */
+export type NotificationChannel = 'browser';
+
+/**
+ * Notification preferences. Deliberately small: category switches plus one optional
+ * delivery channel. `inApp` exists so the shape is honest about the always-on channel
+ * rather than implying it can be turned off.
+ */
+export interface NotificationPreferences {
+  inApp: true;
+  browser: boolean;
+  /** Per-category switches. Absent key = enabled (sensible default). */
+  categories: Partial<Record<NotificationCategory, boolean>>;
+  /** Suppress browser delivery outside these hours ("HH:mm"), local time. */
+  quietHours?: { enabled: boolean; start: string; end: string };
+}
+
+// ==========================================
+// 6. YouTube Courses (imported playlists)
+// ==========================================
+/**
+ * One video inside an imported playlist, in the playlist's own order.
+ *
+ * `position` is the index YouTube reports, and it is the only ordering the course
+ * view uses — the list must read exactly as it does on YouTube. A video that has
+ * since been deleted or made private keeps its slot with `unavailable: true`
+ * rather than disappearing, so the rest of the course never shifts under the user.
+ */
+export interface CourseVideo {
+  videoId: string;
+  title: string;
+  position: number;
+  durationSeconds?: number;
+  thumbnailUrl?: string;
+  channelTitle?: string;
+  /** True when YouTube no longer returns data for this item. */
+  unavailable?: boolean;
+  publishedAt?: string;
+}
+
+/**
+ * An imported YouTube playlist.
+ *
+ * This is a local cache of what YouTube returned, not a second source of truth:
+ * NUQTA owns nothing here except the user's choice to keep it. `fetchedAt` records
+ * when the snapshot was taken so a stale course can say so instead of pretending
+ * to be live.
+ */
+export interface YoutubeCourse {
+  id: string;
+  playlistId: string;
+  title: string;
+  description?: string;
+  channelTitle?: string;
+  /** The cover the course page shows. Never invented when YouTube gives none. */
+  thumbnailUrl?: string;
+  videos: CourseVideo[];
+  /** How many items YouTube reported, which can exceed `videos.length` if truncated. */
+  itemCount: number;
+  canonicalUrl: string;
+  fetchedAt: string;
+  createdAt: string;
+  updatedAt: string;
+  /** True when the import hit the per-playlist cap and the list is partial. */
+  truncated?: boolean;
+  linkedGoalId?: string;
 }

@@ -4,9 +4,36 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { NuqtaIcon } from './NuqtaIcon';
 import { NuqtaStorageEngine } from '../lib/storage';
-import { resetSyncState } from '../lib/sync/lifecycle';
+import { resetSyncState, deleteEverywhere, isSyncEnabled } from '../lib/sync/lifecycle';
 import { NuqtaNotificationEngine, nuqtaAudio } from '../lib/notifications';
-import { NuqtaSelect } from './ui';
+import { NuqtaSelect, NuqtaTimePicker } from './ui';
+import { useTimeFormat, writeTimeFormat } from '../lib/timeFormat';
+import { dialogs } from './ui/dialogController';
+import { isCategoryEnabled } from '../lib/notificationEngine';
+import { renderNotificationText } from '../lib/notificationMessages';
+import type { NotificationCategory } from '../types';
+
+/** The categories a user can switch. `reminder` is a system alias, not a choice. */
+const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
+  'task',
+  'habit',
+  'goal',
+  'focus',
+  'health',
+  'finance',
+  'system'
+];
+
+const CATEGORY_LABEL: Record<NotificationCategory, { ar: string; en: string }> = {
+  task: { ar: 'المهام', en: 'Tasks' },
+  habit: { ar: 'العادات', en: 'Habits' },
+  goal: { ar: 'الأهداف', en: 'Goals' },
+  focus: { ar: 'التركيز', en: 'Focus sessions' },
+  health: { ar: 'الصحة', en: 'Health' },
+  finance: { ar: 'المال', en: 'Money' },
+  system: { ar: 'النظام', en: 'System' },
+  reminder: { ar: 'تذكير', en: 'Reminder' }
+};
 
 export const ProfileView: React.FC = () => {
   const {
@@ -18,14 +45,19 @@ export const ProfileView: React.FC = () => {
     habits,
     goals,
     journalEntries,
-    savingsGoals
+    savingsGoals,
+    notificationPreferences,
+    setNotificationPreferences,
+    notify
   } = useNuqtaStore();
   const [importStatus, setImportStatus] = useState<string>('');
   const [notifPermission, setNotifPermission] = useState<NotificationPermission>('default');
+  const [notifSupported, setNotifSupported] = useState(true);
   const [nameInput, setNameInput] = useState(profile.name);
   const [nameSaved, setNameSaved] = useState(false);
 
   useEffect(() => {
+    setNotifSupported(NuqtaNotificationEngine.isSupported());
     setNotifPermission(NuqtaNotificationEngine.getPermission());
   }, []);
 
@@ -34,9 +66,15 @@ export const ProfileView: React.FC = () => {
   const handleRequestPermission = async () => {
     const res = await NuqtaNotificationEngine.requestPermission();
     setNotifPermission(res);
+    // Granting permission is the user's intent to use the channel, so switch it on here
+    // rather than making them grant and then toggle a second control.
+    if (res === 'granted') {
+      setNotificationPreferences({ ...notificationPreferences, browser: true });
+    }
   };
 
   const isAr = profile.language === 'ar';
+  const timeFormat = useTimeFormat();
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,29 +118,91 @@ export const ProfileView: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const result = await restoreBackupFromFile(file, isAr, setImportStatus);
+    const result = await restoreBackupFromFile(file, isAr, setImportStatus, () =>
+      dialogs.confirm({
+        tone: 'warning',
+        icon: 'restore',
+        title: isAr ? 'استبدال كل بياناتك؟' : 'Replace all your data?',
+        description: isAr
+          ? 'سيتم استبدال كل بياناتك الحالية بمحتوى هذا الملف. سننزّل أولاً نسخة أمان من بياناتك الحالية.'
+          : 'This replaces ALL of your current data with the contents of this file. A safety copy of your current data will be downloaded first.',
+        confirmLabel: isAr ? 'استعادة' : 'Restore',
+        cancelLabel: isAr ? 'إلغاء' : 'Cancel'
+      })
+    );
     if (result && result.ok) setTimeout(() => window.location.reload(), 1000);
   };
 
-  const handleWipeData = async () => {
-    const ok = window.confirm(
-      isAr
-        ? 'سيتم حذف كل بيانات نقطة من هذا المتصفح نهائياً (التخزين الأساسي والنسخة الاحتياطية الداخلية). صدّر نسخة احتياطية أولاً إن أردت الاحتفاظ بها. متابعة؟'
-        : 'This permanently deletes ALL NUQTA data from this browser (primary storage and its internal mirror). Export a backup first if you want to keep it. Continue?'
-    );
+  /*
+   * Two genuinely different deletions, kept apart on purpose.
+   *
+   * "Clear this device" removes the data from this browser only and stops syncing so
+   * the device is not silently refilled from the server. "Delete everywhere" is the
+   * destructive one: it asks the server to start a new workspace generation, which is
+   * the only way other devices can be made to drop their copies too.
+   *
+   * Merging them into one button would be a lie either way round — one label would
+   * promise a global delete it cannot perform, or a local delete that then quietly
+   * returns from the server.
+   */
+  const handleClearThisDevice = async () => {
+    const ok = await dialogs.confirm({
+      tone: 'danger',
+      icon: 'trash',
+      title: isAr ? 'مسح بيانات هذا الجهاز؟' : 'Clear data on this device?',
+      description: isAr
+        ? 'سيتم حذف بيانات نقطة من هذا المتصفح فقط، وستتوقف المزامنة هنا حتى لا تعود البيانات من الخادم. الأجهزة الأخرى لن تتأثر. صدّر نسخة احتياطية أولاً إن أردت الاحتفاظ بها.'
+        : 'Deletes NUQTA data from this browser only, and turns sync off here so the data is not pulled back from the server. Other devices are not affected. Export a backup first if you want to keep it.',
+      confirmLabel: isAr ? 'امسح هذا الجهاز' : 'Clear this device',
+      cancelLabel: isAr ? 'إلغاء' : 'Cancel'
+    });
     if (!ok) return;
     const wiped = await NuqtaStorageEngine.wipeAll();
     if (!wiped) {
-      window.alert(
-        isAr
+      await dialogs.alert({
+        tone: 'danger',
+        title: isAr ? 'لم يتم حذف أي شيء' : 'Nothing was deleted',
+        description: isAr
           ? 'تعذّر مسح كل البيانات، ولم يتم حذف شيء. جرّب مجدداً أو امسح بيانات الموقع من إعدادات المتصفح.'
           : 'Not everything could be deleted, so nothing was removed. Try again or clear site data from your browser settings.'
-      );
+      });
       return;
     }
-    // Drop queued/pulled sync state too. Otherwise a reconnect would either replay
-    // changes for deleted records or pull the whole history back into a wiped device.
+    // Latch the sync gate: without it this device would reconnect with a zero cursor and
+    // pull the whole history back, which is the exact resurrection this feature fixes.
     resetSyncState();
+    window.location.reload();
+  };
+
+  const handleDeleteEverywhere = async () => {
+    const ok = await dialogs.confirm({
+      tone: 'danger',
+      icon: 'trash',
+      title: isAr ? 'حذف البيانات من كل الأجهزة؟' : 'Delete data on every device?',
+      description: isAr
+        ? 'سيتم حذف كل بيانات نقطة من هذا الجهاز ومن كل جهاز متزامن معه، ولن تعود حتى لو كان أحد الأجهزة غير متصل الآن. لا يمكن التراجع. صدّر نسخة احتياطية أولاً.'
+        : 'Deletes all NUQTA data here and on every synced device, and prevents it from coming back even if a device was offline. This cannot be undone. Export a backup first.',
+      confirmLabel: isAr ? 'احذف من كل الأجهزة' : 'Delete everywhere',
+      cancelLabel: isAr ? 'إلغاء' : 'Cancel'
+    });
+    if (!ok) return;
+
+    const result = await deleteEverywhere();
+    if (!result.ok) {
+      await dialogs.alert({
+        tone: 'danger',
+        title: isAr ? 'لم يُحذف شيء' : 'Nothing was deleted',
+        description:
+          result.reason === 'sync_not_configured'
+            ? isAr
+              ? 'المزامنة غير مفعّلة، فلا توجد أجهزة أخرى. استخدم «امسح هذا الجهاز» بدلاً من ذلك.'
+              : 'Sync is not enabled, so there are no other devices. Use "Clear this device" instead.'
+            : isAr
+              ? 'تعذّر الوصول إلى الخادم، فلم يُحذف أي شيء. تحقّق من الاتصال وحاول مجدداً.'
+              : 'The server could not be reached, so nothing was deleted. Check the connection and try again.'
+      });
+      return;
+    }
     window.location.reload();
   };
 
@@ -219,6 +319,22 @@ export const ProfileView: React.FC = () => {
               </NuqtaSelect>
             </div>
 
+            <div className="field">
+              <label>{isAr ? 'تنسيق الوقت' : 'Time format'}</label>
+              <NuqtaSelect
+                value={timeFormat}
+                onChange={(e) => writeTimeFormat(e.target.value as '12h' | '24h')}
+              >
+                <option value="24h">{isAr ? '٢٤ ساعة (٢١:٤٥)' : '24-hour (21:45)'}</option>
+                <option value="12h">{isAr ? '١٢ ساعة (٩:٤٥ م)' : '12-hour (9:45 PM)'}</option>
+              </NuqtaSelect>
+              <small className="mt-1 block text-[var(--fs-micro)] text-[var(--text-tertiary)]">
+                {isAr
+                  ? 'يغيّر طريقة عرض الوقت واختياره في كل التطبيق.'
+                  : 'Changes how times are shown and picked everywhere.'}
+              </small>
+            </div>
+
             <div className="toggle-row">
               <div className="toggle-copy">
                 <strong>{isAr ? 'المظهر الداكن' : 'Dark Mode'}</strong>
@@ -240,48 +356,167 @@ export const ProfileView: React.FC = () => {
           {/* Notifications & Audio System */}
           <div className="panel settings-section">
             <h2>{isAr ? 'الإشعارات والتنبيهات الصوتية' : 'Notifications & Audio Alerts'}</h2>
-            <p>{isAr ? 'تنبيهات المتصفح والنظام الصوتي التخليقي المحلي عند حلول مواعيد المهام والعادات وانتهاء التركيز.' : 'Browser notifications and synthesized harmonic chimes for tasks, habits, and focus sessions.'}</p>
+            <p>
+              {isAr
+                ? 'الإشعارات تظهر داخل نقطة دائماً. يمكنك اختيار ما يصلك، وتفعيل تنبيهات الجهاز عند إغلاق التطبيق.'
+                : 'Notifications always appear inside NUQTA. Choose what reaches you, and optionally mirror them to the device.'}
+            </p>
 
             <div className="space-y-3 pt-2">
               <div className="toggle-row">
                 <div className="toggle-copy">
-                  <strong>{isAr ? 'إذن إشعارات المتصفح' : 'Browser Notification Permission'}</strong>
+                  <strong>{isAr ? 'تنبيهات الجهاز' : 'Device alerts'}</strong>
                   <small>
-                    {notifPermission === 'granted'
-                      ? (isAr ? 'الإشعارات مفعّلة في المتصفح' : 'Notifications granted')
+                    {!notifSupported
+                      ? isAr
+                        ? 'هذا المتصفح لا يدعم تنبيهات الجهاز.'
+                        : 'This browser does not support device alerts.'
+                      : notifPermission === 'granted'
+                      ? isAr
+                        ? 'مسموح. تُعرض التنبيهات أيضاً خارج التطبيق.'
+                        : 'Allowed. Alerts also appear outside the app.'
                       : notifPermission === 'denied'
-                      ? (isAr ? 'تم رفض الإذن من إعدادات المتصفح' : 'Permission blocked by browser')
-                      : (isAr ? 'لم يتم تفعيل الإذن بعد' : 'Permission not requested yet')}
+                      ? isAr
+                        ? 'محظور من إعدادات المتصفح. الإشعارات داخل التطبيق تعمل كالمعتاد.'
+                        : 'Blocked in browser settings. In-app notifications still work.'
+                      : isAr
+                        ? 'يتطلب إذن المتصفح. الإشعارات داخل التطبيق تعمل بالفعل.'
+                        : 'Needs browser permission. In-app notifications already work.'}
                   </small>
                 </div>
-                <button
-                  type="button"
-                  className={`btn small ${notifPermission === 'granted' ? 'subtle' : 'primary'}`}
-                  onClick={handleRequestPermission}
-                >
-                  {notifPermission === 'granted'
-                    ? (isAr ? 'مفعّل' : 'Granted')
-                    : (isAr ? 'تفعيل الإشعارات' : 'Enable Notifications')}
-                </button>
+                {notifPermission === 'granted' ? (
+                  <input
+                    type="checkbox"
+                    className="toggle"
+                    checked={notificationPreferences.browser}
+                    onChange={(e) =>
+                      setNotificationPreferences({ ...notificationPreferences, browser: e.target.checked })
+                    }
+                    aria-label={isAr ? 'تنبيهات الجهاز' : 'Device alerts'}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="btn small primary"
+                    disabled={!notifSupported || notifPermission === 'denied'}
+                    onClick={handleRequestPermission}
+                  >
+                    {isAr ? 'تفعيل' : 'Enable'}
+                  </button>
+                )}
               </div>
+
+              <div className="pt-1">
+                <strong className="text-[var(--fs-xs)] text-[var(--text-primary)]">
+                  {isAr ? 'أنواع الإشعارات' : 'What you get notified about'}
+                </strong>
+                <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {NOTIFICATION_CATEGORIES.map((category) => (
+                    <label
+                      key={category}
+                      className="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--border-subtle)] px-2.5 py-2"
+                    >
+                      <span className="text-[var(--fs-xs)] text-[var(--text-secondary)]">
+                        {CATEGORY_LABEL[category][isAr ? 'ar' : 'en']}
+                      </span>
+                      <input
+                        type="checkbox"
+                        className="toggle"
+                        checked={isCategoryEnabled(notificationPreferences, category)}
+                        onChange={(e) =>
+                          setNotificationPreferences({
+                            ...notificationPreferences,
+                            categories: {
+                              ...notificationPreferences.categories,
+                              [category]: e.target.checked
+                            }
+                          })
+                        }
+                        aria-label={CATEGORY_LABEL[category][isAr ? 'ar' : 'en']}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="toggle-row">
+                <div className="toggle-copy">
+                  <strong>{isAr ? 'ساعات الهدوء' : 'Quiet hours'}</strong>
+                  <small>
+                    {isAr
+                      ? 'لا تُرسل تنبيهات الجهاز خلال هذه الفترة، لكن الإشعارات تبقى محفوظة في مركز الإشعارات.'
+                      : 'Device alerts are not sent during this window. Notifications are still saved in the Notification Center.'}
+                  </small>
+                </div>
+                <input
+                  type="checkbox"
+                  className="toggle"
+                  checked={notificationPreferences.quietHours?.enabled === true}
+                  onChange={(e) =>
+                    setNotificationPreferences({
+                      ...notificationPreferences,
+                      quietHours: {
+                        enabled: e.target.checked,
+                        start: notificationPreferences.quietHours?.start ?? '22:00',
+                        end: notificationPreferences.quietHours?.end ?? '07:00'
+                      }
+                    })
+                  }
+                  aria-label={isAr ? 'ساعات الهدوء' : 'Quiet hours'}
+                />
+              </div>
+
+              {notificationPreferences.quietHours?.enabled && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <NuqtaTimePicker
+                    value={notificationPreferences.quietHours.start}
+                    onChange={(e) =>
+                      setNotificationPreferences({
+                        ...notificationPreferences,
+                        quietHours: { ...notificationPreferences.quietHours!, start: e.target.value }
+                      })
+                    }
+                    isAr={isAr}
+                    ariaLabel={isAr ? 'بداية ساعات الهدوء' : 'Quiet hours start'}
+                    minuteStep={30}
+                  />
+                  <span className="text-[var(--fs-xs)] text-[var(--text-tertiary)]">
+                    {isAr ? 'إلى' : 'to'}
+                  </span>
+                  <NuqtaTimePicker
+                    value={notificationPreferences.quietHours.end}
+                    onChange={(e) =>
+                      setNotificationPreferences({
+                        ...notificationPreferences,
+                        quietHours: { ...notificationPreferences.quietHours!, end: e.target.value }
+                      })
+                    }
+                    isAr={isAr}
+                    ariaLabel={isAr ? 'نهاية ساعات الهدوء' : 'Quiet hours end'}
+                    minuteStep={30}
+                  />
+                </div>
+              )}
 
               <div className="pt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
                   className="btn"
                   onClick={() => {
-                    NuqtaNotificationEngine.notify({
-                      title: isAr ? 'تنبيه تجريبي من نقطة' : 'Nuqta Test Alert',
-                      body: isAr
-                        ? 'النظام الصوتي التخليقي وإشعارات المتصفح تعمل محلياً بكفاءة 100%!'
-                        : 'Local synthesized audio and notifications are operating at 100%!',
-                      tag: 'test-chime',
-                      chime: 'focus-complete'
+                    const text = renderNotificationText('system.test', {}, { title: '' }, isAr);
+                    notify({
+                      category: 'system',
+                      priority: 'normal',
+                      title: text.title,
+                      body: text.body,
+                      route: { nav: 'profile' },
+                      dedupeKey: `system:test:${crypto.randomUUID().slice(0, 8)}`,
+                      messageId: 'system.test'
                     });
                   }}
                 >
                   <NuqtaIcon name="bell" className="w-3.5 h-3.5 text-accent" />
-                  <span>{isAr ? 'تجربة نغمة التركيز والإشعار' : 'Test Focus Chime & Alert'}</span>
+                  <span>{isAr ? 'إشعار تجريبي' : 'Send a test notification'}</span>
                 </button>
 
                 <button
@@ -292,7 +527,7 @@ export const ProfileView: React.FC = () => {
                   }}
                 >
                   <NuqtaIcon name="timer" className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'نغمة المهمة' : 'Task Tone'}</span>
+                  <span>{isAr ? 'نغمة المهمة' : 'Task tone'}</span>
                 </button>
 
                 <button
@@ -303,9 +538,15 @@ export const ProfileView: React.FC = () => {
                   }}
                 >
                   <NuqtaIcon name="repeat" className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'نغمة العادة' : 'Habit Tone'}</span>
+                  <span>{isAr ? 'نغمة العادة' : 'Habit tone'}</span>
                 </button>
               </div>
+
+              <p className="text-[var(--fs-micro)] leading-[var(--lh-snug)] text-[var(--text-tertiary)]">
+                {isAr
+                  ? 'تُحفظ الإشعارات على هذا الجهاز فقط ولا تُزامن، لأن حالة القراءة تخصك أنت على هذا الجهاز.'
+                  : 'Notifications are stored on this device only and are not synced, because read state is yours on this device.'}
+              </p>
             </div>
           </div>
 
@@ -354,13 +595,35 @@ export const ProfileView: React.FC = () => {
 
             <div className="subtle-line"></div>
 
-            <button
-              onClick={handleWipeData}
-              className="btn danger w-full justify-center"
-            >
-              <NuqtaIcon name="trash" className="w-3.5 h-3.5" />
-              <span>{isAr ? 'مسح كافة البيانات وإعادة الضبط' : 'Wipe all local data & Reset'}</span>
-            </button>
+            <div className="data-actions">
+              <button onClick={handleClearThisDevice} className="btn danger w-full justify-center">
+                <NuqtaIcon name="trash" className="w-3.5 h-3.5" />
+                <span>{isAr ? 'امسح بيانات هذا الجهاز' : 'Clear data on this device'}</span>
+              </button>
+              <p className="small-muted">
+                {isAr
+                  ? 'يحذف من هذا المتصفح فقط ويوقف المزامنة هنا. الأجهزة الأخرى تحتفظ ببياناتها.'
+                  : 'Removes data from this browser only and stops syncing here. Other devices keep their data.'}
+              </p>
+
+              {isSyncEnabled() && (
+                <>
+                  <div className="subtle-line"></div>
+                  <button
+                    onClick={handleDeleteEverywhere}
+                    className="btn danger w-full justify-center"
+                  >
+                    <NuqtaIcon name="trash" className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'احذف البيانات من كل الأجهزة' : 'Delete data on every device'}</span>
+                  </button>
+                  <p className="small-muted">
+                    {isAr
+                      ? 'يحذف من هذا الجهاز ومن كل جهاز متزامن، ويمنع عودة البيانات من أي جهاز كان غير متصل. لا يمكن التراجع.'
+                      : 'Deletes here and on every synced device, and stops an offline device from bringing it back. Cannot be undone.'}
+                  </p>
+                </>
+              )}
+            </div>
           </div>
         </section>
 

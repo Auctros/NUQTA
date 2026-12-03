@@ -4,14 +4,18 @@ import { StorageIssueBanner } from './components/StorageIssueBanner';
 import { UpdateBanner } from './components/UpdateBanner';
 import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { localDateKey } from './lib/dateKey';
+import { isTopmostOverlay, popOverlay, pushOverlay } from './lib/overlayStack';
 import { isTaskPending } from './lib/taskStatus';
 import React, { useEffect, useState } from 'react';
 import { useNuqtaStore } from './store/nuqtaStore';
 import { NuqtaIcon } from './components/NuqtaIcon';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { SidebarNavGroup, SidebarNavItem } from './components/sidebar/SidebarNavGroup';
+import { AppDock } from './components/dock/AppDock';
 import { applyThemeClass } from './lib/themeTransition';
-import { readSidebarCollapsed, writeSidebarCollapsed } from './lib/uiPrefs';
+import { readSidebarCollapsed, readSidebarGroups, writeSidebarCollapsed, writeSidebarGroups } from './lib/uiPrefs';
+import { initNavigationSync, isNavTab } from './lib/navigation';
+import { useNavigation } from './lib/useNavigation';
 
 // Modals
 import { RescueModal } from './components/RescueModal';
@@ -22,6 +26,7 @@ import { DashboardView } from './components/DashboardView';
 import { TasksView } from './components/TasksView';
 import { HabitsView } from './components/HabitsView';
 import { GoalsView } from './components/GoalsView';
+import { ProjectsView } from './components/ProjectsView';
 import { FocusView } from './components/FocusView';
 import { CalendarView } from './components/CalendarView';
 import { HealthView } from './components/HealthView';
@@ -34,11 +39,18 @@ import { QuranView } from './components/QuranView';
 import { ReadingView } from './components/ReadingView';
 import { WorkoutView } from './components/WorkoutView';
 import { DrawingView } from './components/DrawingView';
+import { WalkingView } from './components/WalkingView';
+import { CoursesView } from './components/CoursesView';
 import { ArchiveHistoryView } from './components/ArchiveHistoryView';
+import { TimelineWorkspace } from './components/timeline/TimelineWorkspace';
 import { useNuqtaReminders } from './lib/useNuqtaReminders';
 import { CommandPalette, CommandItem } from './components/CommandPalette';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
-import { NuqtaNotificationEngine, listenForNotificationRoutes } from './lib/notifications';
+import { listenForNotificationRoutes } from './lib/notifications';
+import { unreadCount } from './lib/notificationEngine';
+import { NotificationCenter } from './components/NotificationCenter';
+import { DialogHost } from './components/ui/DialogHost';
+import { CreateMenu, CreateMenuOption, requestCreate, CreateKind } from './components/ui/CreateMenu';
 
 export default function App() {
   useNuqtaReminders();
@@ -47,19 +59,25 @@ export default function App() {
 
   const {
     activeNavTab,
-    setActiveNavTab,
     initializeStore,
     profile,
     setLanguage,
     setTheme,
-    setRescueModeOpen,
     requestFocus,
-    tasks,
-    habits
+    tasks
   } = useNuqtaStore();
 
+  // A selector rather than a whole-store subscription: the badge must update on every
+  // read/dismiss, and deriving it here keeps that dependency explicit.
+  const unreadNotifications = useNuqtaStore((s) => unreadCount(s.notifications));
+
+  // One path for every destination change: the URL and the store move together.
+  const { navigate } = useNavigation();
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarTokenRef = React.useRef<object | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(readSidebarGroups);
   const [sidebarHasMore, setSidebarHasMore] = useState(false);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
@@ -87,6 +105,17 @@ export default function App() {
     };
   }, [initializeStore]);
 
+  // Keep the address bar and the screen in step: Back/Forward re-enter the app
+  // through here, and a deep link sets the section on first paint. Mounted once.
+  useEffect(
+    () =>
+      initNavigationSync((route) => {
+        const store = useNuqtaStore.getState();
+        if (store.activeNavTab !== route.tab) store.setActiveNavTab(route.tab);
+      }, useNuqtaStore.getState().activeNavTab),
+    []
+  );
+
   // Starts only when VITE_NUQTA_SYNC_URL is configured; otherwise this hook is inert
   // and the app stays purely local-first. The returned status is rendered in the
   // header so "paused", "offline" and "rejected" are visible rather than silent.
@@ -96,6 +125,22 @@ export default function App() {
   useEffect(() => {
     applyThemeClass(profile.theme);
   }, [profile.theme]);
+
+  // The narrow-screen sidebar behaves as a drawer over the page, so it takes a
+  // place on the overlay stack. Its own z-index decides the ranking, which is
+  // what makes an open dialog outrank it.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const token = pushOverlay(() => {
+      const el = document.querySelector('.sidebar');
+      return el instanceof HTMLElement ? el : null;
+    });
+    sidebarTokenRef.current = token;
+    return () => {
+      popOverlay(token);
+      sidebarTokenRef.current = null;
+    };
+  }, [sidebarOpen]);
 
   // Global hotkeys (Q for new task, Escape to close sidebar)
   useEffect(() => {
@@ -111,7 +156,15 @@ export default function App() {
         return;
       }
       if (e.key === 'Escape') {
-        setSidebarOpen(false);
+        // The drawer answers Escape only while it is the topmost surface, so a
+        // dialog opened over it keeps the key.
+        if (sidebarOpen) {
+          const token = sidebarTokenRef.current;
+          const drawer = document.querySelector('.sidebar');
+          if (token && isTopmostOverlay(token, drawer instanceof HTMLElement ? drawer : null)) {
+            setSidebarOpen(false);
+          }
+        }
         return;
       }
 
@@ -138,7 +191,7 @@ export default function App() {
       };
 
       if (!focusInput()) {
-        setActiveNavTab('today');
+        navigate('today');
         window.setTimeout(focusInput, 80);
       }
     };
@@ -152,7 +205,7 @@ export default function App() {
       window.removeEventListener('nuqta:open-search', handleOpenSearch);
       window.removeEventListener('nuqta:open-palette', handleOpenPalette);
     };
-  }, [setActiveNavTab]);
+  }, [navigate]);
 
   const isAr = profile.language === 'ar';
   const todayStr = localDateKey();
@@ -186,8 +239,19 @@ export default function App() {
     setSidebarTooltip(null);
   };
 
+  // A group with no stored preference is open: the tree never hides a
+  // destination the person has not deliberately folded away.
+  const isGroupExpanded = (id: string) => expandedGroups[id] !== false;
+
+  const toggleGroup = (id: string) =>
+    setExpandedGroups((prev) => ({ ...prev, [id]: prev[id] === false }));
+
+  useEffect(() => {
+    writeSidebarGroups(expandedGroups);
+  }, [expandedGroups]);
+
   const handleNavSelect = (tab: typeof activeNavTab) => {
-    setActiveNavTab(tab);
+    navigate(tab);
     if (window.innerWidth <= 900) setSidebarOpen(false);
   };
 
@@ -253,38 +317,138 @@ export default function App() {
 
   type NavDef = SidebarNavItem<typeof activeNavTab>;
 
-  const workspaceNav: NavDef[] = [
-    { id: 'today', label: isAr ? 'نظرة عامة' : 'Overview', icon: 'grid', count: todayDueCount },
-    { id: 'tasks', label: isAr ? 'المهام' : 'Tasks', icon: 'check-square' },
-    { id: 'habits', label: isAr ? 'العادات' : 'Habits', icon: 'repeat' },
-    { id: 'goals', label: isAr ? 'الأهداف' : 'Goals', icon: 'target' },
-    { id: 'focus', label: isAr ? 'التركيز' : 'Focus', icon: 'timer' },
-    { id: 'calendar', label: isAr ? 'التقويم' : 'Calendar', icon: 'calendar' }
+  // The home destination stands on its own: it is the app's landing page, so it
+  // must stay reachable even when every group is collapsed.
+  const homeNav: NavDef[] = [
+    { id: 'today', label: isAr ? 'نظرة عامة' : 'Overview', icon: 'grid', count: todayDueCount }
   ];
 
+  const workspaceNav: NavDef[] = [
+    { id: 'tasks', label: isAr ? 'المهام' : 'Tasks', icon: 'check-square' },
+    { id: 'projects', label: isAr ? 'المشاريع' : 'Projects', icon: 'blocks' },
+    { id: 'goals', label: isAr ? 'الأهداف' : 'Goals', icon: 'target' },
+    { id: 'focus', label: isAr ? 'التركيز' : 'Focus', icon: 'timer' }
+  ];
+
+  // Calendar and Timeline are the two ways NUQTA looks at time, so they read as
+  // one planning branch rather than as two unrelated pages.
+  const planningNav: NavDef[] = [
+    { id: 'calendar', label: isAr ? 'التقويم' : 'Calendar', icon: 'calendar' },
+    { id: 'timeline', label: isAr ? 'الجدول الزمني' : 'Timeline', icon: 'history' }
+  ];
+
+  // Habits is the general tracker; the studios are its specialised rooms, which
+  // is why they belong under the same branch.
   const studiosNav: NavDef[] = [
+    { id: 'habits', label: isAr ? 'العادات' : 'Habits', icon: 'repeat' },
     { id: 'quran', label: isAr ? 'حفظ القرآن' : 'Quran Studio', shortLabel: isAr ? 'القرآن' : 'Quran', icon: 'mosque' },
     { id: 'reading', label: isAr ? 'استوديو القراءة' : 'Reading Vault', shortLabel: isAr ? 'القراءة' : 'Reading', icon: 'book-open' },
     { id: 'workout', label: isAr ? 'اللياقة البدنية' : 'Home Workout', shortLabel: isAr ? 'اللياقة' : 'Workout', icon: 'dumbbell' },
-    { id: 'drawing', label: isAr ? 'مرسم الإبداع' : 'Art Studio', shortLabel: isAr ? 'المرسم' : 'Studio', icon: 'brush' }
+    { id: 'drawing', label: isAr ? 'مرسم الإبداع' : 'Art Studio', shortLabel: isAr ? 'المرسم' : 'Studio', icon: 'brush' },
+    { id: 'walking', label: isAr ? 'استوديو المشي' : 'Walking Studio', shortLabel: isAr ? 'المشي' : 'Walking', icon: 'footprints' },
+    { id: 'courses', label: isAr ? 'استوديو الدورات' : 'Courses Studio', shortLabel: isAr ? 'الدورات' : 'Courses', icon: 'play' }
   ];
 
   const lifeNav: NavDef[] = [
-    { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', shortLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' },
-    { id: 'finance', label: isAr ? 'المال' : 'Money', icon: 'wallet' },
     { id: 'health', label: isAr ? 'الصحة' : 'Health', icon: 'activity' },
+    { id: 'finance', label: isAr ? 'المال' : 'Money', icon: 'wallet' },
     { id: 'journal', label: isAr ? 'اليوميات' : 'Journal', icon: 'notebook' },
-    { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' }
+    { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' },
+    { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', shortLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' }
   ];
 
+  /** The tree the rail renders: one disclosure level, no invented containers. */
+  const navGroups: { id: string; label: string; items: NavDef[] }[] = [
+    { id: 'workspace', label: isAr ? 'مساحة العمل' : 'Workspace', items: workspaceNav },
+    { id: 'planning', label: isAr ? 'التخطيط' : 'Planning', items: planningNav },
+    { id: 'studios', label: isAr ? 'استوديوهات الإتقان' : 'Habit Studios', items: studiosNav },
+    { id: 'life', label: isAr ? 'الحياة والذات' : 'Life & Self', items: lifeNav }
+  ];
+
+  const allNavItems: NavDef[] = [
+    ...homeNav,
+    ...workspaceNav,
+    ...planningNav,
+    ...studiosNav,
+    ...lifeNav
+  ];
+
+  // The dock is a shortcut layer over the rail, so its three destinations are
+  // picked from the same definitions instead of being described a second time.
+  const dockItems: NavDef[] = allNavItems.filter((item) =>
+    (['today', 'tasks', 'goals'] as NavDef['id'][]).includes(item.id)
+  );
+
+  /**
+   * The real creation flows. Each item only exists because a view actually
+   * listens for that kind — see `requestCreate` in ui/CreateMenu.
+   */
+  const createOptions: CreateMenuOption[] = [
+    {
+      kind: 'task',
+      label: isAr ? 'مهمة' : 'Task',
+      hint: isAr ? 'شيء يجب إنجازه اليوم' : 'Something to get done',
+      icon: <NuqtaIcon name="check-square" className="w-4 h-4" />
+    },
+    {
+      kind: 'habit',
+      label: isAr ? 'عادة' : 'Habit',
+      hint: isAr ? 'إيقاع يومي متكرر' : 'A repeating daily rhythm',
+      icon: <NuqtaIcon name="repeat" className="w-4 h-4" />
+    },
+    {
+      kind: 'goal',
+      label: isAr ? 'هدف' : 'Goal',
+      hint: isAr ? 'نتيجة أبعد مدى' : 'A longer-horizon outcome',
+      icon: <NuqtaIcon name="target" className="w-4 h-4" />
+    },
+    {
+      kind: 'project',
+      label: isAr ? 'مشروع' : 'Project',
+      hint: isAr ? 'عمل متعدد الخطوات' : 'Multi-step work',
+      icon: <NuqtaIcon name="blocks" className="w-4 h-4" />
+    },
+    {
+      kind: 'expense',
+      label: isAr ? 'مصروف' : 'Expense',
+      hint: isAr ? 'تسجيل حركة مالية' : 'Log money going out',
+      icon: <NuqtaIcon name="wallet" className="w-4 h-4" />
+    },
+    {
+      kind: 'journal',
+      label: isAr ? 'تدوينة' : 'Journal entry',
+      hint: isAr ? 'تفريغ الفكرة الحالية' : 'Write today down',
+      icon: <NuqtaIcon name="notebook" className="w-4 h-4" />
+    }
+  ];
+
+  /**
+   * Send the person to the screen that owns this kind, then ask that screen to
+   * open its form. Navigation is synchronous in the store, but the view has to
+   * mount before it can hear the event, so the dispatch waits one frame.
+   */
+  const handleCreate = (kind: CreateKind) => {
+    const destination: Record<CreateKind, typeof activeNavTab> = {
+      task: 'tasks',
+      habit: 'habits',
+      goal: 'goals',
+      project: 'projects',
+      expense: 'finance',
+      journal: 'journal'
+    };
+    navigate(destination[kind]);
+    if (window.innerWidth <= 900) setSidebarOpen(false);
+    window.setTimeout(() => requestCreate(kind), 0);
+  };
+
   const paletteItems: CommandItem[] = [
-    ...[...workspaceNav, ...studiosNav, ...lifeNav].map((item) => ({
+    ...allNavItems.map((item) => ({
       id: `nav-${item.id}`,
       label: item.label,
       hint: isAr ? 'صفحة' : 'Page',
       group: isAr ? 'التنقل' : 'Navigate',
       keywords: [String(item.id)],
-      run: () => setActiveNavTab(item.id)
+      run: () => navigate(item.id)
     })),
     {
       id: 'act-profile',
@@ -292,7 +456,7 @@ export default function App() {
       hint: isAr ? 'إجراء' : 'Action',
       group: isAr ? 'إجراءات' : 'Actions',
       keywords: ['profile', 'settings', 'preferences', 'data', 'backup'],
-      run: () => setActiveNavTab('profile')
+      run: () => navigate('profile')
     },
     {
       id: 'act-simulator',
@@ -300,7 +464,7 @@ export default function App() {
       hint: isAr ? 'إجراء' : 'Action',
       group: isAr ? 'إجراءات' : 'Actions',
       keywords: ['simulator', 'what if'],
-      run: () => setActiveNavTab('simulator')
+      run: () => navigate('simulator')
     },
     {
       id: 'act-focus',
@@ -308,7 +472,7 @@ export default function App() {
       hint: isAr ? 'إجراء' : 'Action',
       group: isAr ? 'إجراءات' : 'Actions',
       keywords: ['focus', 'timer', 'pomodoro'],
-      run: () => setActiveNavTab('focus')
+      run: () => navigate('focus')
     }
   ];
 
@@ -321,9 +485,12 @@ export default function App() {
       case 'reading': return isAr ? 'استوديو وخزانة القراءة' : 'Reading Vault';
       case 'workout': return isAr ? 'استوديو اللياقة المنزلية' : 'Home Workout';
       case 'drawing': return isAr ? 'مرسم الإبداع والفن' : 'Creative Art Studio';
+      case 'walking': return isAr ? 'استوديو المشي' : 'Walking Studio';
+      case 'courses': return isAr ? 'استوديو الدورات' : 'Courses Studio';
       case 'goals': return isAr ? 'الأهداف' : 'Goals';
       case 'focus': return isAr ? 'التركيز' : 'Focus';
       case 'calendar': return isAr ? 'التقويم' : 'Calendar';
+      case 'timeline': return isAr ? 'مساحة الجدول الزمني' : 'Timeline Workspace';
       case 'finance': return isAr ? 'المال' : 'Money';
       case 'health': return isAr ? 'الصحة' : 'Health';
       case 'journal': return isAr ? 'اليوميات' : 'Journal';
@@ -338,7 +505,7 @@ export default function App() {
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${sidebarOpen ? 'drawer-open' : ''}`}
     >
       <AmbientBackdrop />
       <StorageIssueBanner isAr={isAr} />
@@ -346,6 +513,8 @@ export default function App() {
       {/* Global Modals */}
       <RescueModal />
       <SundayRitualModal />
+      {/* Interaction layer: every in-app confirm/alert/prompt and toast */}
+      <DialogHost />
       <CommandPalette
         open={isPaletteOpen}
         onClose={() => setIsPaletteOpen(false)}
@@ -358,7 +527,9 @@ export default function App() {
         isAr={isAr}
         onOpenResult={(result) => {
           requestFocus(result.domain, result.recordId);
-          setActiveNavTab(result.domain as any);
+          // History domains are not all sections ('review' has no screen of its own),
+          // so only follow the ones that actually navigate.
+          if (isNavTab(result.domain)) navigate(result.domain);
         }}
       />
 
@@ -422,7 +593,7 @@ export default function App() {
                 setSidebarCollapsed(false);
                 hideCollapsedTooltip();
               } else {
-                setActiveNavTab('today');
+                navigate('today');
                 if (window.innerWidth <= 900) setSidebarOpen(false);
               }
             }}
@@ -469,84 +640,45 @@ export default function App() {
           </button>
         </div>
 
-        {/* Quick Capture Shortcut Button */}
-        <button
-          type="button"
-          data-sidebar-nav="true"
-          aria-label={isAr ? 'التقاط فوري (Q)' : 'Quick Capture (Q)'}
-          aria-describedby={sidebarTooltip?.id === 'capture' ? 'sidebar-tip-capture' : undefined}
-          onClick={() => {
-            hideCollapsedTooltip();
-            setActiveNavTab('tasks');
-            if (window.innerWidth <= 900) setSidebarOpen(false);
-          }}
-          onMouseEnter={(e) =>
-            showCollapsedTooltip(e, 'capture', isAr ? 'التقاط فوري' : 'Quick Capture', 'Q')
-          }
-          onMouseLeave={hideCollapsedTooltip}
-          onFocus={(e) =>
-            showCollapsedTooltip(e, 'capture', isAr ? 'التقاط فوري' : 'Quick Capture', 'Q')
-          }
-          onBlur={hideCollapsedTooltip}
-          className="capture-shortcut"
-        >
-          <span className="capture-plus" aria-hidden="true">+</span>
-          <span className="capture-text truncate">{isAr ? 'التقاط فوري' : 'Quick Capture'}</span>
-          <kbd className="capture-kbd">Q</kbd>
-        </button>
+        {/* Create menu — every entry runs a real creation flow. */}
+        <div className="capture-shortcut" data-sidebar-nav="true">
+          <CreateMenu
+            isAr={isAr}
+            label={isAr ? 'إنشاء عنصر جديد' : 'Create something'}
+            triggerText={isAr ? 'إنشاء' : 'Create'}
+            options={createOptions}
+            onSelect={handleCreate}
+          />
+        </div>
 
         <SidebarNavGroup
-          label={isAr ? 'مساحة العمل' : 'Workspace'}
-          items={workspaceNav}
+          items={homeNav}
           activeId={activeNavTab}
           onNavigate={handleNavSelect}
           tooltipId={sidebarTooltip?.id ?? null}
           onShowTooltip={showCollapsedTooltip}
           onHideTooltip={hideCollapsedTooltip}
+          collapsed={sidebarCollapsed}
         />
 
-        <SidebarNavGroup
-          spaced
-          label={isAr ? 'استوديوهات الإتقان' : 'Habit Studios'}
-          items={studiosNav}
-          activeId={activeNavTab}
-          onNavigate={handleNavSelect}
-          tooltipId={sidebarTooltip?.id ?? null}
-          onShowTooltip={showCollapsedTooltip}
-          onHideTooltip={hideCollapsedTooltip}
-        />
-
-        <SidebarNavGroup
-          spaced
-          label={isAr ? 'الحياة والذات' : 'Life & Self'}
-          items={lifeNav}
-          activeId={activeNavTab}
-          onNavigate={handleNavSelect}
-          tooltipId={sidebarTooltip?.id ?? null}
-          onShowTooltip={showCollapsedTooltip}
-          onHideTooltip={hideCollapsedTooltip}
-        />
+        {navGroups.map((group) => (
+          <SidebarNavGroup
+            key={group.id}
+            groupId={group.id}
+            label={group.label}
+            items={group.items}
+            activeId={activeNavTab}
+            onNavigate={handleNavSelect}
+            tooltipId={sidebarTooltip?.id ?? null}
+            onShowTooltip={showCollapsedTooltip}
+            onHideTooltip={hideCollapsedTooltip}
+            expanded={isGroupExpanded(group.id)}
+            onToggleExpanded={() => toggleGroup(group.id)}
+            collapsed={sidebarCollapsed}
+          />
+        ))}
 
         <div className="sidebar-spacer"></div>
-
-        {/* Sidebar Footer Advice Card */}
-        <div className="sidebar-footer-card" aria-hidden={sidebarCollapsed}>
-          <NuqtaIcon name="sparkle" className="w-4 h-4 footer-spark" />
-          <p>
-            {isAr
-              ? 'ليس مطلوبًا أن تفعل كل شيء؛ ركّز على نقطة واحدة واضحة لليوم.'
-              : 'You do not have to do everything. Choose strictly 1 clear anchor.'}
-          </p>
-          <button
-            type="button"
-            tabIndex={sidebarCollapsed ? -1 : 0}
-            onClick={() => setRescueModeOpen(true)}
-            className="text-link"
-          >
-            <span>{isAr ? 'وضع الإنقاذ' : 'Rescue Mode'}</span>
-            <NuqtaIcon name="arrow" className="w-3.5 h-3.5" />
-          </button>
-        </div>
 
       </aside>
 
@@ -561,7 +693,7 @@ export default function App() {
           aria-describedby={sidebarTooltip?.id === 'profile' ? 'sidebar-tip-profile' : undefined}
           onClick={() => {
             hideCollapsedTooltip();
-            setActiveNavTab('profile');
+            navigate('profile');
             if (window.innerWidth <= 900) setSidebarOpen(false);
           }}
           onMouseEnter={(e) =>
@@ -679,101 +811,36 @@ export default function App() {
                 onClick={() => setShowNotificationModal(!showNotificationModal)}
                 className="icon-btn"
                 title={isAr ? 'مركز الإشعارات والتنبيهات' : 'Notification Center'}
+                aria-expanded={showNotificationModal}
+                aria-haspopup="dialog"
               >
                 <NuqtaIcon name="bell" className="w-4 h-4" />
-                {todayDueCount > 0 && (
-                  <span className="absolute top-1 end-1 w-2 h-2 rounded-full bg-accent-strong animate-pulse"></span>
+                {unreadNotifications > 0 && (
+                  <span
+                    className="absolute -top-0.5 -end-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--brand-strong)] px-1 text-[9px] font-bold text-[var(--text-on-accent)]"
+                    aria-hidden="true"
+                  >
+                    {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                  </span>
                 )}
+                <span className="sr-only">
+                  {isAr
+                    ? `مركز الإشعارات، ${unreadNotifications} غير مقروء`
+                    : `Notification Center, ${unreadNotifications} unread`}
+                </span>
               </button>
 
-              {/* Notification Center Dropdown */}
-              {showNotificationModal && (
-                <div
-                  className="absolute top-full mt-2 end-0 w-80 panel p-4 z-50 shadow-2xl space-y-3"
-                  dir={isAr ? 'rtl' : 'ltr'}
-                >
-                  <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2">
-                    <strong className="text-xs font-mono uppercase tracking-wider text-accent">
-                      {isAr ? 'مركز التنبيهات المحلي' : 'Local Alert Center'}
-                    </strong>
-                    <button
-                      onClick={() => setShowNotificationModal(false)}
-                      aria-label={isAr ? 'إغلاق' : 'Close'}
-                      className="text-muted hover:text-[var(--text-primary)]"
-                    >
-                      <NuqtaIcon name="close" className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-2 text-xs">
-                    <div className="p-2.5 rounded bg-[var(--surface-faint)] border border-[var(--hairline)]">
-                      <div className="flex items-center gap-2 mb-1">
-                        <NuqtaIcon name="timer" className="w-3.5 h-3.5 text-accent" />
-                        <strong>{isAr ? 'مهام اليوم المجدولة' : "Today's Schedule"}</strong>
-                      </div>
-                      <p className="text-[11px] text-muted">
-                        {todayDueCount > 0
-                          ? isAr
-                            ? `لديك ${todayDueCount} مهمة بانتظار إنجازك اليوم.`
-                            : `You have ${todayDueCount} tasks pending today.`
-                          : isAr
-                          ? 'لا توجد مهام متأخرة أو معلقة.'
-                          : 'All clean. No overdue items.'}
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 rounded bg-[var(--surface-faint)] border border-[var(--hairline)]">
-                      <div className="flex items-center gap-2 mb-1">
-                        <NuqtaIcon name="repeat" className="w-3.5 h-3.5 text-accent" />
-                        <strong>{isAr ? 'طقوس العادات اليومية' : 'Daily Habits'}</strong>
-                      </div>
-                      <p className="text-[11px] text-muted">
-                        {habits.length > 0
-                          ? isAr
-                            ? `متابعة ${habits.length} عادات مستمرة بدون كسر السلسلة.`
-                            : `Tracking ${habits.length} active daily habits.`
-                          : isAr
-                          ? 'لم تسجل عادات بعد.'
-                          : 'No habits logged.'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-[var(--hairline)] flex items-center justify-between">
-                    <button
-                      onClick={async () => {
-                        await NuqtaNotificationEngine.requestPermission();
-                        NuqtaNotificationEngine.notify({
-                          title: isAr ? 'نظام الإشعارات نشط' : 'Notifications Active',
-                          body: isAr ? 'ستصلك التنبيهات في أوقات المهام المحددة.' : 'You will receive timely cues on due times.',
-                          tag: 'bell-activate',
-                          chime: 'gentle-bell'
-                        });
-                        setShowNotificationModal(false);
-                      }}
-                      className="btn subtle text-[11px] py-1 px-2.5"
-                    >
-                      {isAr ? 'تفعيل إشعارات المتصفح' : 'Enable Device Alerts'}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setActiveNavTab('profile');
-                        setShowNotificationModal(false);
-                      }}
-                      className="text-[11px] text-accent hover:underline"
-                    >
-                      {isAr ? 'الملف الشخصي' : 'Profile'}
-                      <NuqtaIcon name="arrow" className="w-3 h-3 inline-block" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              <NotificationCenter
+                open={showNotificationModal}
+                onClose={() => setShowNotificationModal(false)}
+                isAr={isAr}
+              />
             </div>
           </div>
         </header>
 
         {/* Page Content */}
-        <main className={`page-content ${activeNavTab === 'today' ? 'dashboard-wide' : ''}`}>
+        <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-todo-centered' : ''}`}>
           {activeNavTab === 'today' && <DashboardView />}
           {activeNavTab === 'tasks' && <TasksView />}
           {activeNavTab === 'habits' && <HabitsView />}
@@ -781,13 +848,17 @@ export default function App() {
           {activeNavTab === 'reading' && <ReadingView />}
           {activeNavTab === 'workout' && <WorkoutView />}
           {activeNavTab === 'drawing' && <DrawingView />}
+          {activeNavTab === 'walking' && <WalkingView />}
+          {activeNavTab === 'courses' && <CoursesView isAr={isAr} />}
           {activeNavTab === 'goals' && <GoalsView />}
+          {activeNavTab === 'projects' && <ProjectsView />}
           {activeNavTab === 'focus' && <FocusView />}
           {activeNavTab === 'calendar' && <CalendarView />}
           {activeNavTab === 'finance' && <FinanceView />}
           {activeNavTab === 'health' && <HealthView />}
           {activeNavTab === 'journal' && <JournalView />}
           {activeNavTab === 'insights' && <InsightsView />}
+          {activeNavTab === 'timeline' && <TimelineWorkspace />}
           {activeNavTab === 'archive' && <ArchiveHistoryView />}
           {activeNavTab === 'profile' && <ProfileView />}
           {activeNavTab === 'simulator' && <WhatIfSimulator />}
@@ -805,6 +876,10 @@ export default function App() {
           </span>
         </footer>
       </div>
+
+      {/* Shortcut layer: three destinations that also live in the rail, kept
+          within reach while the rail is folded or parked behind the drawer. */}
+      <AppDock items={dockItems} activeId={activeNavTab} onNavigate={handleNavSelect} isAr={isAr} />
     </div>
   );
 }

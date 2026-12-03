@@ -65,15 +65,19 @@ describe('Profile is the single destination for identity and application setting
     expect(within(dock).queryByText('Ali')).toBeNull();
   });
 
-  it('greets without a name until one is set', async () => {
+  // The dashboard is temporarily a plain, panel-free to-do list (all analytics moved to Insights).
+  // The invariant this test protects is unchanged: no invented persona is greeted.
+  it('shows no invented persona on the temporary dashboard', async () => {
     NuqtaStorageEngine.saveProfile({ ...defaultProfile(), name: '', language: 'en' });
     useNuqtaStore.getState().setActiveNavTab('today');
     render(<App />);
     await settle();
 
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading.textContent).toMatch(/Good (morning|afternoon|evening)/);
-    expect(heading.textContent).not.toMatch(/,/);
+    expect(heading.textContent).toBe('To-do list');
+    const panel = screen.getByRole('region', { name: /Today's to-do list/i });
+    expect(within(panel).queryByText(/Sir|Ali|User/)).toBeNull();
+    expect(within(panel).queryByText(/Good (morning|afternoon|evening)/)).toBeNull();
   });
 
   it('uses the generic profile label and the destination label in Arabic when no name is set', async () => {

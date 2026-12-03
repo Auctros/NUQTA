@@ -1,12 +1,36 @@
-import { localDateKey, parseDateKey } from '../lib/dateKey';
+import { parseDateKey } from '../lib/dateKey';
+import { useLocalToday } from '../lib/useLocalToday';
 import { isTaskDone, isTaskPending } from '../lib/taskStatus';
 import { dayOfWeek, WEEK_DAY_ORDER, weekDayLabel } from '../lib/week';
 import React, { useEffect, useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
+import {
+  isString,
+  oneOf,
+  usePersistedWorkflowState
+} from '../lib/usePersistedWorkflowState';
 import { PriorityLevel, RecurrenceFrequency, RecurrenceRule, Task, TaskStatus } from '../types';
 import { NuqtaIcon } from './NuqtaIcon';
-import { EmptyState, NuqtaDatePicker, NuqtaSelect, NuqtaTimePicker, PageHeader, Surface, TabBar } from './ui';
+import { Combobox } from './motion/Combobox';
+import { Dropdown } from './motion/Dropdown';
+import { EmptyState, ExpandingSearch, LegacyModal, NuqtaDatePicker, NuqtaSelect, NuqtaTimePicker, PageHeader, Surface, TabBar } from './ui';
 import { suggestSmartReschedule } from '../lib/energyAlgorithm';
+import { useCompletionHold } from '../lib/useCompletionHold';
+import { usePrefersReducedMotion } from '../lib/useSpringValue';
+import { feedback } from './ui/dialogController';
+import { SpringCheck } from './ui/SpringCheck';
+import { ContextMenu } from './motion/ContextMenu';
+import { useCreateIntent } from './ui/CreateMenu';
+import { buildTaskMenu } from './motion/entityMenus';
+import {
+  asTaskView,
+  countTasksForViews,
+  describeTaskView,
+  groupCompletedByDay,
+  selectTasksForView,
+  TASK_VIEWS,
+  type TaskView
+} from '../lib/taskViews';
 
 /**
  * Turn the repeat picker into a recurrence rule. `weekdays` maps to NUQTA's
@@ -74,22 +98,47 @@ export const TasksView: React.FC = () => {
     smartBatchReschedule,
     profile,
     goals,
+    projects,
     archiveTask,
     restoreTask,
     setActiveNavTab,
+    linkActivityToGoal,
+    unlinkActivityFromGoal,
     focusRequest,
-    consumeFocus
+    consumeFocus,
+    setRescueModeOpen
   } = useNuqtaStore();
 
   const isAr = profile.language === 'ar';
-  const [viewMode, setViewMode] = useState<'list' | 'board' | 'matrix'>('list');
+  const SORT_LABELS = {
+    due: isAr ? 'حسب التاريخ' : 'Sort by Due',
+    priority: isAr ? 'حسب الأولوية' : 'Sort by Priority'
+  };
+  const prefersReducedMotion = usePrefersReducedMotion();
+  // Filters and the chosen view are working positions, not destinations: they are
+  // restored on reload but deliberately kept out of the URL (see usePersistedWorkflowState).
+  const [viewMode, setViewMode] = usePersistedWorkflowState<'list' | 'board' | 'matrix'>(
+    'tasks',
+    'viewMode',
+    'list',
+    oneOf(['list', 'board', 'matrix'])
+  );
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!focusRequest || focusRequest.domain !== 'tasks') return;
     const id = focusRequest.entityId;
     setViewMode('list');
-    setStatusFilter('all');
+    // Jump to the view that actually contains the task: forcing a single view would
+    // scroll to nothing whenever the task lives in another one (a completed task is not
+    // in Today, an undated task is not in Upcoming).
+    const target = tasks.find((t) => t.id === id);
+    if (target) {
+      const home = TASK_VIEWS.find((view) =>
+        selectTasksForView([target], view, todayStr).length > 0
+      );
+      if (home) setTaskView(home);
+    }
     setFocusedTaskId(id);
     consumeFocus();
     window.setTimeout(() => {
@@ -99,9 +148,29 @@ export const TasksView: React.FC = () => {
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed' | 'archived'>('all');
-  const [sortBy, setSortBy] = useState<'due' | 'priority'>('due');
+  const [searchQuery, setSearchQuery] = usePersistedWorkflowState('tasks', 'search', '', isString);
+  // '' means "every task". A project filter is a working position, not a destination,
+  // so it is remembered per section like the other filters and kept out of the URL.
+  const [projectFilter, setProjectFilter] = usePersistedWorkflowState('tasks', 'project', '', isString);
+  /*
+   * The default view is `today`, not "everything".
+   *
+   * A single flat list that mixed finished work with live work was the original
+   * complaint: the reader had to re-filter it mentally on every visit. Each view now
+   * answers one question, and finished work has its own home.
+   */
+  const [taskView, setTaskView] = usePersistedWorkflowState<TaskView>(
+    'tasks',
+    'view',
+    'today',
+    (value): value is TaskView => typeof value === 'string' && (TASK_VIEWS as string[]).includes(value)
+  );
+  const [sortBy, setSortBy] = usePersistedWorkflowState<'due' | 'priority'>(
+    'tasks',
+    'sort',
+    'due',
+    oneOf(['due', 'priority'])
+  );
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
 
@@ -117,18 +186,26 @@ export const TasksView: React.FC = () => {
   const [formIsTopThree, setFormIsTopThree] = useState(false);
   const [formTags, setFormTags] = useState('');
   const [formLinkedGoalId, setFormLinkedGoalId] = useState<string>('');
+  const [formProjectId, setFormProjectId] = useState<string>('');
   const [formRepeat, setFormRepeat] = useState<'none' | RecurrenceFrequency>('none');
   const [formRepeatDays, setFormRepeatDays] = useState<number[]>([]);
   // When editing a recurring task: rewrite only this occurrence, or the whole series.
   const [editScope, setEditScope] = useState<'occurrence' | 'series'>('occurrence');
 
-  const todayStr = localDateKey();
+  // Live, so a list left open past midnight regroups instead of showing yesterday.
+  const todayStr = useLocalToday();
 
   // Overdue detection
   const overdueTasks = tasks.filter(
     (t) => isTaskPending(t) && t.scheduledDate && t.scheduledDate < todayStr
   );
   const smartSuggestions = suggestSmartReschedule(overdueTasks, energyScore);
+
+  // Rescue Mode is the anti-overwhelm triage flow. Its only entry point used to be
+  // the dashboard's overload banner, so it appears here under the same trigger:
+  // exactly when the workload justifies it, never as permanent chrome.
+  const pendingTodayCount = tasks.filter((t) => isTaskPending(t) && t.scheduledDate === todayStr).length;
+  const showRescueEntry = overdueTasks.length >= 2 || pendingTodayCount >= 5;
 
   const handleApplyReschedule = () => {
     const formatted = smartSuggestions.map((s) => ({ taskId: s.taskId, date: s.proposedDate }));
@@ -146,10 +223,13 @@ export const TasksView: React.FC = () => {
     setFormIsTopThree(false);
     setFormTags('');
     setFormLinkedGoalId('');
+    setFormProjectId('');
     setFormRepeat('none');
     setFormRepeatDays([]);
     setIsModalOpen(true);
   };
+
+  useCreateIntent('task', openNewTaskModal);
 
   const openEditModal = (task: Task) => {
     setEditingTask(task);
@@ -162,6 +242,7 @@ export const TasksView: React.FC = () => {
     setFormIsTopThree(task.isTopThree);
     setFormTags((task.tags || []).join(', '));
     setFormLinkedGoalId(task.linkedGoalId || '');
+    setFormProjectId(task.projectId || '');
     const seeded = ruleToForm(task.recurrence);
     setFormRepeat(seeded.repeat);
     setFormRepeatDays(seeded.days);
@@ -184,7 +265,11 @@ export const TasksView: React.FC = () => {
       estimatedMinutes: formMinutes,
       isTopThree: formIsTopThree,
       tags: tagsArray,
-      linkedGoalId: formLinkedGoalId || undefined
+      linkedGoalId: formLinkedGoalId || undefined,
+      projectId: formProjectId || undefined,
+      // Detaching from the project also drops the step pointer: a step only means
+      // something inside its project.
+      ...(formProjectId ? {} : { projectStepId: undefined })
     };
 
     if (editingTask) {
@@ -206,21 +291,55 @@ export const TasksView: React.FC = () => {
   };
 
   // Filter & sort tasks
-  const filtered = tasks.filter((t) => {
-    const isArch = t.isArchived || t.status === 'archived' || t.status === 'skipped';
-    if (statusFilter === 'archived') {
-      if (!isArch) return false;
-    } else {
-      if (isArch) return false;
-      if (statusFilter === 'active' && t.status === 'completed') return false;
-      if (statusFilter === 'completed' && t.status !== 'completed') return false;
-    }
-    if (searchQuery.trim()) {
-      const matchText = `${t.title} ${t.notes || ''} ${(t.tags || []).join(' ')}`.toLowerCase();
-      if (!matchText.includes(searchQuery.toLowerCase())) return false;
-    }
-    return true;
+  const viewTasks = selectTasksForView(tasks, taskView, todayStr);
+  const viewCounts = countTasksForViews(tasks, todayStr);
+  const filtered = viewTasks.filter((t) => {
+    if (projectFilter && t.projectId !== projectFilter) return false;
+    if (!searchQuery.trim()) return true;
+    const matchText = `${t.title} ${t.notes || ''} ${(t.tags || []).join(' ')}`.toLowerCase();
+    return matchText.includes(searchQuery.toLowerCase());
   });
+
+  /**
+   * Complete or re-open a task, with an immediate undo.
+   *
+   * The undo toast is the reason completing can feel safe: the task leaves the active
+   * list instantly (that is the point of the change), and the one action that reverses
+   * it is offered while the disappearance is still on screen.
+   */
+  /** Empty-state wording per view: "nothing due" and "nothing finished" are different facts. */
+  const emptyCopy = {
+    today: {
+      titleEn: 'Nothing due today',
+      titleAr: 'لا شيء مستحق اليوم',
+      bodyEn: 'No tasks are scheduled for today or overdue. Check Upcoming, or add something new.',
+      bodyAr: 'لا توجد مهام مجدولة لليوم أو متأخرة. راجع «قادم» أو أضف مهمة جديدة.'
+    },
+    upcoming: {
+      titleEn: 'Nothing scheduled ahead',
+      titleAr: 'لا شيء مجدول قادماً',
+      bodyEn: 'Tasks you date for a future day will appear here.',
+      bodyAr: 'ستظهر هنا المهام التي تحدد لها موعداً في يوم قادم.'
+    },
+    inbox: {
+      titleEn: 'Inbox is empty',
+      titleAr: 'لا مهام بدون موعد',
+      bodyEn: 'Every task has a date. Add one without a date to capture it first and plan later.',
+      bodyAr: 'كل المهام لها مواعيد. أضف مهمة بدون موعد لالتقاطها أولاً والتخطيط لاحقاً.'
+    },
+    completed: {
+      titleEn: 'Nothing completed yet',
+      titleAr: 'لم تُنجز مهام بعد',
+      bodyEn: 'Tasks you finish will be recorded here, grouped by the day you finished them.',
+      bodyAr: 'ستُسجَّل هنا المهام التي تنجزها، مجمّعة حسب يوم الإنجاز.'
+    },
+    archived: {
+      titleEn: 'Nothing set aside',
+      titleAr: 'لا شيء مؤرشف',
+      bodyEn: 'Archived, cancelled and skipped tasks are kept here so nothing is lost.',
+      bodyAr: 'تُحفظ هنا المهام المؤرشفة والملغاة والمتخطّاة حتى لا يضيع شيء.'
+    }
+  }[taskView];
 
   const sorted = [...filtered].sort((a, b) => {
     if (sortBy === 'priority') {
@@ -230,6 +349,37 @@ export const TasksView: React.FC = () => {
     const bDate = b.scheduledDate || '9999-99-99';
     return aDate.localeCompare(bDate) || (a.scheduledTime || '99:99').localeCompare(b.scheduledTime || '99:99');
   });
+
+  /**
+   * Completing a task removes it from every active view at once. The row is held on screen
+   * for one beat so the checkmark can draw before the list closes over it; the store write
+   * has already happened, so nothing here delays persistence. Under reduced motion the
+   * state change is instant, so the hold only needs to be long enough to be seen.
+   */
+  const holdMs = prefersReducedMotion ? 200 : 620;
+  const { rows: heldTasks, hold, isExiting } = useCompletionHold(sorted, tasks, holdMs);
+
+  const handleToggleTask = (task: Task) => {
+    const wasCompleted = isTaskDone(task);
+    if (!wasCompleted) hold(task.id, sorted.findIndex((t) => t.id === task.id));
+    toggleTaskStatus(task.id);
+    feedback.success(
+      wasCompleted
+        ? isAr
+          ? 'أُعيدت المهمة إلى النشطة'
+          : 'Task reopened'
+        : isAr
+          ? 'أُنجزت المهمة'
+          : 'Task completed',
+      {
+        duration: 5000,
+        action: {
+          label: isAr ? 'تراجع' : 'Undo',
+          onClick: () => toggleTaskStatus(task.id)
+        }
+      }
+    );
+  };
 
   const priorityMeta = (priority: PriorityLevel) => {
     switch (priority) {
@@ -258,6 +408,16 @@ export const TasksView: React.FC = () => {
         }
         actions={
           <>
+            {showRescueEntry && (
+              <button
+                className="btn subtle small"
+                onClick={() => setRescueModeOpen(true)}
+                title={isAr ? 'إعادة ضبط اليوم عند الإرهاق' : 'Reset today when the load is too much'}
+              >
+                <NuqtaIcon name="alert" className="w-3.5 h-3.5 text-[var(--tone-warning)]" />
+                <span>{isAr ? 'وضع الإنقاذ' : 'Rescue Mode'}</span>
+              </button>
+            )}
             {overdueTasks.length > 0 && (
               <button className="btn subtle small" onClick={handleApplyReschedule} title={isAr ? 'إعادة جدولة المهام المتأخرة ذكياً' : 'Smart reschedule overdue tasks'}>
                 <NuqtaIcon name="repeat" className="w-3.5 h-3.5 text-accent" />
@@ -274,32 +434,23 @@ export const TasksView: React.FC = () => {
 
       {/* Toolbar */}
       <Surface variant="panel" padding="sm" className="toolbar">
-        <div className="filter-input">
-          <input
-            className="input"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={isAr ? 'ابحث في المهام...' : 'Search tasks...'}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="mini-icon"
-              data-clear-search
-              style={{ position: 'absolute', insetInlineEnd: '4px', top: '5px' }}
-              onClick={() => setSearchQuery('')}
-            >
-              ×
-            </button>
-          )}
-        </div>
+        <ExpandingSearch
+          value={searchQuery}
+          onChange={setSearchQuery}
+          label={isAr ? 'بحث في المهام' : 'Search tasks'}
+          placeholder={isAr ? 'ابحث في المهام...' : 'Search tasks...'}
+        />
 
-        <NuqtaSelect style={{ width: 'auto' }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)}>
-          <option value="all">{isAr ? 'الكل (غير المؤرشفة)' : 'All Active'}</option>
-          <option value="active">{isAr ? 'النشطة' : 'Active'}</option>
-          <option value="completed">{isAr ? 'المكتملة' : 'Completed'}</option>
-          <option value="archived">{isAr ? 'المؤرشفة' : 'Archived'}</option>
-        </NuqtaSelect>
+        <TabBar
+          items={TASK_VIEWS.map((view) => {
+            const count = viewCounts[view];
+            const label = describeTaskView(view, isAr).label;
+            return { id: view, label: count > 0 ? `${label} (${count})` : label };
+          })}
+          value={taskView}
+          onChange={(id) => setTaskView(asTaskView(id))}
+          ariaLabel={isAr ? 'أقسام المهام' : 'Task views'}
+        />
 
         <button
           onClick={() => setActiveNavTab('archive')}
@@ -310,10 +461,33 @@ export const TasksView: React.FC = () => {
           <span>{isAr ? 'الذاكرة والأرشيف' : 'Archive'}</span>
         </button>
 
-        <NuqtaSelect style={{ width: 'auto' }} value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}>
-          <option value="due">{isAr ? 'حسب التاريخ' : 'Sort by Due'}</option>
-          <option value="priority">{isAr ? 'حسب الأولوية' : 'Sort by Priority'}</option>
-        </NuqtaSelect>
+        {projects.length > 0 && (
+          <NuqtaSelect
+            style={{ width: 'auto' }}
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            aria-label={isAr ? 'تصفية حسب المشروع' : 'Filter by project'}
+          >
+            <option value="">{isAr ? 'كل المشاريع' : 'All projects'}</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </NuqtaSelect>
+        )}
+
+        {/* A two-item menu rather than a select: the rows share one travelling
+            highlight, so switching sort reads as a single object moving. */}
+        <Dropdown
+          ariaLabel={isAr ? 'ترتيب المهام' : 'Sort tasks'}
+          trigger={<span>{sortBy === 'due' ? SORT_LABELS.due : SORT_LABELS.priority}</span>}
+          items={[
+            { id: 'due', label: SORT_LABELS.due, icon: 'calendar' },
+            { id: 'priority', label: SORT_LABELS.priority, icon: 'flag' }
+          ]}
+          onSelect={(id) => setSortBy(id as 'due' | 'priority')}
+        />
 
         <TabBar
           items={[
@@ -340,38 +514,46 @@ export const TasksView: React.FC = () => {
                 : isAr ? 'قائمة المهام' : 'Task List'}
             </h2>
             <p>
-              {sorted.length} · {isAr ? 'مهام مطابقة' : 'tasks'}
+              {sorted.length} · {describeTaskView(taskView, isAr).hint}
             </p>
           </div>
-          <span className="tag green">
-            {statusFilter === 'completed'
-              ? isAr ? 'مكتملة' : 'Completed'
-              : statusFilter === 'active'
-              ? isAr ? 'نشطة' : 'Active'
-              : isAr ? 'الكل' : 'All'}
-          </span>
+          <span className="tag green">{describeTaskView(taskView, isAr).label}</span>
         </div>
 
         {/* View Mode: List */}
         {viewMode === 'list' && (
           <div className="task-list">
-            {sorted.length === 0 ? (
+            {sorted.length === 0 && heldTasks.length === 0 ? (
               <EmptyState
                 icon="check-square"
-                title={isAr ? 'لا توجد مهام هنا' : 'No tasks here'}
-                description={
+                title={
                   isAr
-                    ? 'كل شيء نظيف ومنجز! أضف مهمة جديدة للبدء.'
-                    : 'Everything is clear! Add a new task to get started.'
+                    ? emptyCopy.titleAr
+                    : emptyCopy.titleEn
                 }
+                description={isAr ? emptyCopy.bodyAr : emptyCopy.bodyEn}
                 action={
-                  <button className="btn primary" onClick={openNewTaskModal}>
-                    + {isAr ? 'مهمة جديدة' : 'Add Task'}
-                  </button>
+                  // Completed and Archived are records, not backlogs: offering "Add Task"
+                  // there would suggest the view is empty because work is missing.
+                  taskView === 'completed' || taskView === 'archived' ? undefined : (
+                    <button className="btn primary" onClick={openNewTaskModal}>
+                      + {isAr ? 'مهمة جديدة' : 'Add Task'}
+                    </button>
+                  )
                 }
               />
             ) : (
-              sorted.map((task) => {
+              heldTasks.map((task, index) => {
+                // Completed work is a record, so it is grouped by the day it was finished.
+                // `sorted` is already newest-first for this view, so a day header is shown
+                // whenever the day changes from the previous row.
+                const completionDay =
+                  taskView === 'completed' && task.completedAt ? task.completedAt.slice(0, 10) : null;
+                const previousDay =
+                  taskView === 'completed' && index > 0 && heldTasks[index - 1].completedAt
+                    ? heldTasks[index - 1].completedAt!.slice(0, 10)
+                    : null;
+                const showDayHeader = completionDay !== null && completionDay !== previousDay;
                 const pInfo = priorityMeta(task.priority);
                 const isCompleted = isTaskDone(task);
                 const subtasks = task.subtasks || [];
@@ -379,12 +561,49 @@ export const TasksView: React.FC = () => {
                 const isExpanded = expandedTaskId === task.id;
 
                 return (
-                  <div key={task.id} className="space-y-2" id={'task-' + task.id}>
+                  <React.Fragment key={task.id}>
+                  {showDayHeader && (
+                    <div className="completed-day-header">
+                      <span>{completionDay}</span>
+                      <span>{sorted.filter((t) => t.completedAt?.slice(0, 10) === completionDay).length}</span>
+                    </div>
+                  )}
+                  <div
+                    className={`space-y-2${isExiting(task.id) ? ' task-row-exiting' : ''}`}
+                    id={'task-' + task.id}
+                  >
+                    <ContextMenu
+                      ariaLabel={isAr ? 'خيارات المهمة' : 'Task actions'}
+                      items={buildTaskMenu({
+                        task,
+                        isAr,
+                        onOpen: () => openEditModal(task),
+                        onToggle: () => handleToggleTask(task),
+                        onArchive: () => archiveTask(task.id),
+                        onRestore: task.isArchived ? () => restoreTask(task.id) : undefined,
+                        onDelete: () =>
+                          task.seriesId ? deleteTaskSeries(task.seriesId) : deleteTask(task.id),
+                        onOpenProject: task.projectId ? () => setActiveNavTab('projects') : undefined,
+                        // Linking reuses the store's own goal↔activity relation, so no
+                        // second copy of the task is created and unlink stays symmetrical.
+                        goals: goals.map((g) => ({
+                          id: g.id,
+                          title: g.title,
+                          linked: g.linkedTaskIds?.includes(task.id) ?? false
+                        })),
+                        onToggleGoalLink: (goalId, linked) =>
+                          linked
+                            ? unlinkActivityFromGoal(goalId, 'task', task.id)
+                            : linkActivityToGoal(goalId, 'task', task.id)
+                      })}
+                    >
                     <div className={`task-row ${isCompleted ? 'done' : ''} ${focusedTaskId === task.id ? 'focus-flash' : ''}`}>
-                      <button
-                        className={`check-circle ${isCompleted ? 'checked' : ''}`}
-                        onClick={() => toggleTaskStatus(task.id)}
-                        aria-label="Toggle completed"
+                      <SpringCheck
+                        checked={isCompleted}
+                        onChange={() => handleToggleTask(task)}
+                        size="sm"
+                        ariaLabel={isCompleted ? (isAr ? 'إعادة فتح المهمة' : 'Reopen task') : (isAr ? 'إتمام المهمة' : 'Complete task')}
+                        className="task-check"
                       />
 
                       <div className="task-detail" onClick={() => openEditModal(task)} style={{ cursor: 'pointer' }}>
@@ -411,6 +630,17 @@ export const TasksView: React.FC = () => {
                       </div>
 
                       <div className="task-meta">
+                        {task.projectId && (() => {
+                          const linkedProject = projects.find((p) => p.id === task.projectId);
+                          return linkedProject ? (
+                            <span
+                              className="tag text-[10px] bg-[var(--tone-info-wash)] text-[var(--tone-info)] border border-[var(--tone-info-line)] truncate max-w-[140px] inline-flex items-center gap-1"
+                              title={linkedProject.title}
+                            >
+                              <NuqtaIcon name="blocks" className="w-3 h-3" /> {linkedProject.title}
+                            </span>
+                          ) : null;
+                        })()}
                         {task.linkedGoalId && (() => {
                           const linkedG = goals.find((g) => g.id === task.linkedGoalId);
                           return linkedG ? (
@@ -488,6 +718,7 @@ export const TasksView: React.FC = () => {
                         </button>
                       </div>
                     </div>
+                    </ContextMenu>
 
                     {/* Subtasks Inline Expansion */}
                     {isExpanded && (
@@ -498,9 +729,11 @@ export const TasksView: React.FC = () => {
                         </div>
                         {subtasks.map((st) => (
                           <div key={st.id} className="flex items-center gap-2 py-1">
-                            <button
-                              className={`check-circle ${st.completed ? 'checked' : ''}`}
-                              onClick={() => toggleSubtask(task.id, st.id)}
+                            <SpringCheck
+                              checked={st.completed}
+                              onChange={() => toggleSubtask(task.id, st.id)}
+                              size="sm"
+                              ariaLabel={st.title}
                             />
                             <span className={`text-xs ${st.completed ? 'line-through text-muted' : 'text-text'}`}>
                               {st.title}
@@ -535,6 +768,7 @@ export const TasksView: React.FC = () => {
                       </div>
                     )}
                   </div>
+                  </React.Fragment>
                 );
               })
             )}
@@ -629,9 +863,12 @@ export const TasksView: React.FC = () => {
                       >
                         {task.title}
                       </button>
-                      <button
-                        className={`check-circle ${isTaskDone(task) ? 'checked' : ''} shrink-0`}
-                        onClick={() => toggleTaskStatus(task.id)}
+                      <SpringCheck
+                        checked={isTaskDone(task)}
+                        onChange={() => handleToggleTask(task)}
+                        size="sm"
+                        ariaLabel={isTaskDone(task) ? (isAr ? 'إعادة فتح المهمة' : 'Reopen task') : (isAr ? 'إتمام المهمة' : 'Complete task')}
+                        className="shrink-0"
                       />
                     </div>
                   ))
@@ -643,9 +880,11 @@ export const TasksView: React.FC = () => {
       </section>
 
       {/* Task Add/Edit Modal */}
-      {isModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsModalOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <LegacyModal
+          open={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          label={editingTask ? (isAr ? 'تعديل المهمة' : 'Edit Task') : (isAr ? 'مهمة جديدة' : 'New Task')}
+        >
             <div className="modal-head">
               <div>
                 <h2>{editingTask ? (isAr ? 'تعديل المهمة' : 'Edit Task') : (isAr ? 'مهمة جديدة' : 'New Task')}</h2>
@@ -793,15 +1032,39 @@ export const TasksView: React.FC = () => {
 
               <div className="field">
                 <label>{isAr ? 'الهدف الاستراتيجي المرتبط' : 'Linked Strategic Goal'}</label>
-                <NuqtaSelect value={formLinkedGoalId} onChange={(e) => setFormLinkedGoalId(e.target.value)}>
-                  <option value="">{isAr ? 'بدون هدف استراتيجي (مهمة عامة)' : 'No linked goal (general task)'}</option>
-                  {goals.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.title} ({g.timeframe})
-                    </option>
-                  ))}
-                </NuqtaSelect>
+                {/* A combobox rather than a select: the goal list grows without
+                    bound, and a native dropdown gives no way to search it. The
+                    empty option stays as the explicit "no goal" choice. */}
+                <Combobox
+                  ariaLabel={isAr ? 'الهدف الاستراتيجي المرتبط' : 'Linked strategic goal'}
+                  value={formLinkedGoalId}
+                  onChange={(next) => setFormLinkedGoalId(next as string)}
+                  placeholder={
+                    isAr ? 'بدون هدف استراتيجي (مهمة عامة)' : 'No linked goal (general task)'
+                  }
+                  emptyLabel={isAr ? 'لا يوجد هدف بهذا الاسم' : 'No goal matches that search'}
+                  noOptionsLabel={isAr ? 'لا توجد أهداف بعد' : 'No goals yet'}
+                  options={goals.map((g) => ({
+                    value: g.id,
+                    label: g.title,
+                    description: g.timeframe
+                  }))}
+                />
               </div>
+
+              {projects.length > 0 && (
+                <div className="field">
+                  <label>{isAr ? 'المشروع' : 'Project'}</label>
+                  <NuqtaSelect value={formProjectId} onChange={(e) => setFormProjectId(e.target.value)}>
+                    <option value="">{isAr ? 'بدون مشروع' : 'No project'}</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title}
+                      </option>
+                    ))}
+                  </NuqtaSelect>
+                </div>
+              )}
 
               <div className="field">
                 <label>{isAr ? 'الوسوم (مفصولة بفواصل)' : 'Tags (comma separated)'}</label>
@@ -835,9 +1098,7 @@ export const TasksView: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+        </LegacyModal>
     </div>
   );
 };

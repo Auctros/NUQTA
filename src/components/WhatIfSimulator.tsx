@@ -1,6 +1,24 @@
 import React, { useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { NuqtaIcon } from './NuqtaIcon';
+import { SliderDetents } from './ui/SliderDetents';
+
+/**
+ * The brackets the engine already described in its own caption. They are the
+ * only meaningful stops on a 30–100 consistency scale, so they are what the
+ * slider snaps toward and what its marks name.
+ */
+const CONSISTENCY_BRACKETS = [
+  { value: 30, label: 'Stagnant', labelAr: 'ركود' },
+  { value: 70, label: 'Average', labelAr: 'متوسط' },
+  { value: 85, label: 'High Craft', labelAr: 'إتقان عالٍ' },
+  { value: 100, label: 'Peak', labelAr: 'حاسم' }
+] as const;
+
+/** The bracket the current value falls in — used for the value's spoken name. */
+const consistencyBracket = (value: number) =>
+  [...CONSISTENCY_BRACKETS].reverse().find((b) => value >= b.value) ?? CONSISTENCY_BRACKETS[0];
+
 
 export const WhatIfSimulator: React.FC = () => {
   const { habits, profile } = useNuqtaStore();
@@ -75,23 +93,33 @@ export const WhatIfSimulator: React.FC = () => {
         </div>
 
         <div className="form-grid">
-          {/* Consistency */}
+          {/* Consistency — the brackets below are the engine's own named
+              milestones, so they become the detents rather than a guessed
+              tick list. */}
           <div className="field">
-            <label>{isAr ? 'نسبة الالتزام اليومي' : 'Daily Execution Consistency'}: <strong>{consistencyRate}%</strong></label>
-            <input
-              type="range"
-              min="30"
-              max="100"
+            <label htmlFor="whatif-consistency">
+              {isAr ? 'نسبة الالتزام اليومي' : 'Daily Execution Consistency'}:{' '}
+              <strong>{consistencyRate}%</strong>
+            </label>
+            <SliderDetents
               value={consistencyRate}
-              onChange={(e) => setConsistencyRate(Number(e.target.value))}
-              className="accent-accent w-full mt-2"
+              min={30}
+              max={100}
+              step={1}
+              onChange={setConsistencyRate}
+              label={isAr ? 'نسبة الالتزام اليومي' : 'Daily Execution Consistency'}
+              valueText={(v) => {
+                const b = consistencyBracket(v);
+                return `${v}% (${isAr ? b.labelAr : b.label})`;
+              }}
+              isAr={isAr}
+              id="whatif-consistency"
+              detents={CONSISTENCY_BRACKETS.map((b) => ({
+                value: b.value,
+                accent: b.value === 85,
+                label: `${b.value}% ${isAr ? b.labelAr : b.label}`
+              }))}
             />
-            <div className="flex justify-between text-[10px] text-muted mt-1">
-              <span>30% ({isAr ? 'ركود' : 'Stagnant'})</span>
-              <span>70% ({isAr ? 'متوسط' : 'Average'})</span>
-              <span>85% ({isAr ? 'إتقان عالٍ' : 'High Craft'})</span>
-              <span>100% ({isAr ? 'حاسم' : 'Peak'})</span>
-            </div>
           </div>
 
           {/* Horizon Months */}

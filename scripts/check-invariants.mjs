@@ -58,8 +58,32 @@ const grep = (re, { except = [] } = {}) =>
 {
   const hits = grep(/fonts\.googleapis|fonts\.gstatic|images\.unsplash/);
   const idx = readFileSync(join(root, 'index.html'), 'utf8');
-  if (/https?:\/\/(?!www\.w3\.org)/.test(idx.replace(/<!--[\s\S]*?-->/g, ''))) hits.push('index.html references an external URL (CSP included)');
-  if (!/http-equiv="Content-Security-Policy"/.test(idx)) hits.push('index.html has no Content-Security-Policy');
+  const stripped = idx.replace(/<!--[\s\S]*?-->/g, '');
+  const csp = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(stripped);
+  if (!csp) hits.push('index.html has no Content-Security-Policy');
+
+  // Everything outside the CSP line must stay origin-free: no <script>, <link> or
+  // <img> may point at another host.
+  const withoutCsp = stripped.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/g, '');
+  if (/https?:\/\/(?!www\.w3\.org)/.test(withoutCsp)) {
+    hits.push('index.html references an external URL outside the CSP');
+  }
+
+  // The CSP itself is reviewed, not blanket-permitted. The one accepted exception is
+  // YouTube thumbnails for imported courses: images only, exactly one host. Keeping
+  // the allow-list explicit means a future edit cannot quietly widen it.
+  const allow = /img-src([^;]*)/.exec(csp?.[1] ?? '')?.[1] ?? '';
+  const externalImgHosts = [...allow.matchAll(/https?:\/\/([^\s;'"]+)/g)].map((m) => m[1]);
+  const unreviewedHosts = externalImgHosts.filter((host) => host !== 'i.ytimg.com');
+  if (unreviewedHosts.length) {
+    hits.push(`img-src allows an unreviewed host: ${unreviewedHosts.join(', ')}`);
+  }
+  // A thumbnail host must never be reachable from script or XHR.
+  for (const directive of ['script-src', 'connect-src', 'default-src']) {
+    const value = new RegExp(`${directive}([^;]*)`).exec(csp?.[1] ?? '')?.[1] ?? '';
+    if (/https?:\/\//.test(value)) hits.push(`${directive} allows an external origin`);
+  }
+
   if (hits.length) fail('No third-party requests: fonts and images must be self-hosted', hits.join('\n    '));
 }
 // 7. Do not claim encryption that the app does not perform.
@@ -173,7 +197,17 @@ const grep = (re, { except = [] } = {}) =>
 //     previously had: the sync client reached both primitives through `globalThis`,
 //     so the rule reported "clean" for code that opens sockets.
 //
-//     What it guarantees: outside `NETWORK_MODULE`, no fetch/WebSocket/XHR/beacon/
+//     The YouTube course client is the second such module: it talks to this app's OWN
+//     origin (`/api/youtube/*`), which proxies to YouTube server-side so no API key
+//     ever reaches the browser. It is listed explicitly, reviewed by hand, and must
+//     never be widened to an arbitrary third-party URL.
+//
+//     The book-catalogue client is the third: it talks to `/api/books/*` on this same
+//     origin, which proxies Google Books and Open Library server-side so the Google
+//     key never reaches the browser. The same rule applies — it may only ever address
+//     this origin, never a provider host directly.
+//
+//     What it guarantees: outside `NETWORK_MODULES`, no fetch/WebSocket/XHR/beacon/
 //     EventSource/geolocation primitive appears in first-party `.ts`/`.tsx` source,
 //     whether written directly or reached through `globalThis`/`window`/`self`, and
 //     whether called as a method or indexed as a string.
@@ -182,7 +216,11 @@ const grep = (re, { except = [] } = {}) =>
 //     see a URL handed to an <img>/<a>/<script> src or a request made inside a
 //     dependency. The allow-listed module is reviewed by hand instead.
 {
-  const NETWORK_MODULE = 'src/lib/sync/client.ts';
+  const NETWORK_MODULES = new Set([
+    'src/lib/sync/client.ts',
+    'src/lib/youtubeClient.ts',
+    'src/lib/booksClient.ts'
+  ]);
 
   // `fetch(` / `.fetch(` / `globalThis.fetch` / `globalThis["fetch"]` all match, as do
   // bare references passed around (e.g. `const f = globalThis.fetch`).
@@ -202,7 +240,7 @@ const grep = (re, { except = [] } = {}) =>
 
   const hits = [];
   for (const file of srcFiles) {
-    if (file.path === NETWORK_MODULE) continue;
+    if (NETWORK_MODULES.has(file.path)) continue;
     const lines = file.text.split('\n');
     lines.forEach((line, i) => {
       if (isComment(line)) return;
@@ -214,7 +252,7 @@ const grep = (re, { except = [] } = {}) =>
 
   if (hits.length) {
     fail(
-      `Network/telemetry primitive outside ${NETWORK_MODULE} (the only reviewed network module)`,
+      `Network/telemetry primitive outside the reviewed network modules (${[...NETWORK_MODULES].join(', ')})`,
       hits.slice(0, 5).join('\n    ')
     );
   }
@@ -462,8 +500,157 @@ const grep = (re, { except = [] } = {}) =>
   }
 }
 
+// 23. Notifications are local-only. Read/dismissed state is per-device, and the sync
+//     server rejects stores outside its allow-list, so a notification key in the sync map
+//     would silently break sync rather than sync notifications.
+{
+  const storage = readFileSync(join(root, 'src/lib/storage.ts'), 'utf8');
+  const syncMap = /SYNC_SECTION_KEYS[^{]*\{([\s\S]*?)\n\};/.exec(storage);
+  if (syncMap && /NOTIFICATIONS/.test(syncMap[1])) {
+    fail(
+      'Notifications must never be synchronized',
+      'STORAGE_KEYS.NOTIFICATIONS appears in SYNC_SECTION_KEYS; notification read state is local-only'
+    );
+  }
+  // Comments legitimately mention React/storage when explaining why they are avoided, so
+  // only executable lines count.
+  const impure = grep(/localStorage|indexedDB|\bReact\b|window\./, {
+    except: []
+  }).filter((hit) => hit.startsWith('src/lib/notificationEngine.ts'));
+  if (impure.length) {
+    fail(
+      'The notification engine must stay pure',
+      impure.join('\n    ')
+    );
+  }
+}
+
+// 24. No browser-native dialogs. window.alert / confirm / prompt render outside the app
+//     shell: they ignore the theme, the language and RTL, block the main thread, and look
+//     like a different product. Every prompt must go through the interaction layer
+//     (src/components/ui/dialogController.ts), which is styled, localized and testable.
+{
+  const hits = grep(/(?<![\w.$])(?:window\.)?(?:alert|confirm|prompt)\s*\(/, {
+    // The controller defines the API under those names; nothing else may call them.
+    except: ['src/components/ui/dialogController.ts']
+  }).filter((hit) => !/dialogs\.(?:alert|confirm|prompt)\(/.test(hit));
+  if (hits.length) {
+    fail(
+      'Browser-native dialogs are forbidden — use dialogs.confirm/alert/prompt from ./ui',
+      hits.slice(0, 8).join('\n    ')
+    );
+  }
+}
+
+// 25. Every tone role interpolated into a class name must resolve to real CSS tokens.
+//     Status pills build their class names from a map (`bg-[var(--tone-${statusTone[...]}-wash)]`),
+//     so a tone value with no matching `--tone-*` declaration fails silently: the browser
+//     drops the unresolved `var()` and the pill renders with no background at all. That is
+//     exactly how the `active` project state shipped invisible — `statusTone.active` said
+//     `brand` while no `--tone-brand*` token existed.
+{
+  const css = readFileSync(join(root, 'src/index.css'), 'utf8');
+  // The BASE role must exist. A `--tone-x-wash` on its own is not enough: it is defined
+  // by mixing the base role, so it would resolve to an invalid colour.
+  const defined = new Set([...css.matchAll(/--tone-([a-z]+)\s*:/g)].map((m) => m[1]));
+
+  // Only the identifiers actually interpolated into `var(--tone-${X}…)` are checked;
+  // an unrelated `tone:` prop elsewhere in the app is none of this rule's business.
+  const roles = new Set();
+  for (const f of srcFiles) {
+    for (const m of f.text.matchAll(/--tone-\$\{\s*([A-Za-z_$][\w$]*)/g)) roles.add(m[1]);
+  }
+
+  const missing = [];
+  for (const role of roles) {
+    // `const statusTone: Record<X, string> = { active: 'brand', … }`
+    const def = new RegExp(`(?:const|let|var)\\s+${role}\\b[^=]*=\\s*\\{([\\s\\S]*?)\\n\\};?`).exec(
+      srcFiles.map((f) => f.text).join('\n')
+    );
+    if (!def) continue; // e.g. `row.tone`, whose values come from data — not a static map.
+    for (const v of def[1].matchAll(/['"]([a-z]+)['"]/g)) {
+      if (!defined.has(v[1])) missing.push(`${role} → '${v[1]}' has no --tone-${v[1]} token`);
+    }
+  }
+
+  if (missing.length) {
+    fail(
+      'A tone role has no CSS token — the class name will not resolve and the element renders unstyled',
+      [...new Set(missing)].slice(0, 8).join('\n    ')
+    );
+  }
+}
+
+// 26. Completion is one control. Every binary "done" toggle goes through SpringCheck.
+//     The checkmark used to be re-implemented per surface (`.check-circle`, `.set-done`,
+//     `.ex-day-check`), so a fix to one — keyboard support, reduced motion, the label
+//     strike — silently missed the others. A bare `role="checkbox"` or a `check-circle`
+//     class outside the component means a new copy has appeared.
+{
+  const allowed = 'src/components/ui/SpringCheck.tsx';
+  const hits = [
+    ...grep(/role=["']checkbox["']/, { except: [allowed] }),
+    ...grep(/className=["'`][^"'`]*\bcheck-circle\b/)
+  ];
+  if (hits.length) {
+    fail(
+      'Completion toggles must use SpringCheck (src/components/ui/SpringCheck.tsx), not a local copy',
+      hits.slice(0, 6).join('\n    ')
+    );
+  }
+}
+
+// 27. SpringCheck must not depend on an animation library. The spring is a local rAF
+//     integrator; importing `motion` here would add a dependency for one scalar.
+{
+  const hits = grep(/from\s+['"](motion|framer-motion)(\/[^'"]*)?['"]/);
+  if (hits.length) {
+    fail('No animation library: SpringCheck animates with src/lib/useSpringValue.ts', hits.slice(0, 5).join('\n    '));
+  }
+}
+
+// 28. Page scroll lock has exactly one writer. Overlays overlap, so a second
+//     save/restore pair strands the page locked or unlocks it under an open
+//     surface; the reference count in src/lib/scrollLock.ts is the only place
+//     allowed to touch body overflow.
+{
+  const hits = grep(/document\.body\.style\.overflow\s*=/, { except: ['src/lib/scrollLock.ts'] });
+  if (hits.length) {
+    fail('Page scroll lock is owned by src/lib/scrollLock.ts; do not write body overflow directly', hits.slice(0, 6).join('\n    '));
+  }
+}
+
+// 29. A surface that owns Escape must register on the shared overlay stack.
+//     Every listener sits on `document`, so stopPropagation cannot isolate them:
+//     without the token one Escape closes every open surface at once. The whole
+//     tree is scanned, not a list of known files, because the surface that
+//     forgets is always the next one someone adds.
+{
+  // Escape may also mean "clear the selection" in a view that is not a surface.
+  // Those are listed here by hand so adding one is a decision, not an oversight:
+  // Timeline drops its inspector selection and nothing is stacked above it.
+  const selectionOnly = new Set(['src/components/timeline/TimelineWorkspace.tsx']);
+  for (const file of srcFiles) {
+    if (/^src\/lib\/(overlayStack|useEscapeKey)\.ts$/.test(file.path)) continue;
+    if (selectionOnly.has(file.path)) continue;
+    // Only a listener on `document`/`window` competes: every such listener fires
+    // for the same press and `stopPropagation` cannot isolate them. A React
+    // `onKeyDown` on one element is scoped to that element and is fine.
+    const globalListener = /(document|window)\.addEventListener\(\s*'keydown'/.test(file.text);
+    const listensEscape = /key\s*!==\s*'Escape'|key\s*===\s*'Escape'|key\s*==\s*"Escape"/.test(file.text);
+    if (!globalListener || !listensEscape) continue;
+    const usesStack = /from '.*lib\/overlayStack'/.test(file.text);
+    const guarded = /isTopmostOverlay\(/.test(file.text);
+    if (!usesStack || !guarded) {
+      fail(`${file.path} handles Escape without the shared overlay stack`, 'import and guard with isTopmostOverlay() from src/lib/overlayStack.ts');
+    }
+  }
+}
+
 if (failures.length) {
   console.error(`\nInvariant check FAILED (${failures.length}):\n\n${failures.join('\n\n')}\n`);
   process.exit(1);
 }
-console.log('Invariant check passed (22 rules).');
+// Counted, not typed: a hardcoded number silently drifts from the rules above.
+const ruleCount = (readFileSync(new URL(import.meta.url), 'utf8').match(/^\/\/ \d+\./gm) || []).length;
+console.log(`Invariant check passed (${ruleCount} rules).`);

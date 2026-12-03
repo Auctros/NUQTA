@@ -2,12 +2,18 @@ import React, { useMemo, useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { InsightsInput, InsightsRange, computeInsightsReport } from '../lib/insightsEngine';
 import { NuqtaIcon, IconName } from './NuqtaIcon';
+import { SegmentedControl } from './ui/SegmentedControl';
+import { RubberSegment } from './ui/RubberSegment';
+import { DashboardAnalyticsSection } from './dashboard/DashboardAnalyticsSection';
 import {
   BarSeries,
   ChartPoint,
   DualBars,
   HorizontalBars,
   MetricCard,
+  QuotaRing,
+  SegmentMeter,
+  SparkBars,
   TrendChart,
   WeekdayStrip
 } from './charts/InsightsCharts';
@@ -21,7 +27,16 @@ import {
  * say so explicitly instead of rendering a zero.
  */
 
-type SectionId = 'overview' | 'execution' | 'habits' | 'goals' | 'time' | 'learning' | 'finance' | 'patterns';
+type SectionId =
+  | 'overview'
+  | 'life'
+  | 'execution'
+  | 'habits'
+  | 'goals'
+  | 'time'
+  | 'learning'
+  | 'finance'
+  | 'patterns';
 
 const RANGES: { id: InsightsRange; en: string; ar: string }[] = [
   { id: 'week', en: 'This week', ar: 'هذا الأسبوع' },
@@ -57,6 +72,14 @@ export const InsightsView: React.FC = () => {
     setActiveNavTab,
     setSundayRitualOpen
   } = useNuqtaStore();
+
+  // The Quran studio stores a per-user daily ayah target on the habit that owns
+  // the Quran data. It is the only genuine quota Insights can measure against,
+  // so the ring below is driven by it rather than by an invented denominator.
+  const quranDailyTarget = useMemo(
+    () => habits.reduce((max, h) => Math.max(max, h.quranData?.dailyTargetAyahs ?? 0), 0),
+    [habits]
+  );
   const isAr = profile.language === 'ar';
 
   const [range, setRange] = useState<InsightsRange>('30d');
@@ -102,6 +125,7 @@ export const InsightsView: React.FC = () => {
 
   const sections: { id: SectionId; en: string; ar: string; icon: IconName }[] = [
     { id: 'overview', en: 'Overview', ar: 'النظرة الشاملة', icon: 'chart' },
+    { id: 'life', en: 'Life Map', ar: 'خريطة الحياة', icon: 'layers' },
     { id: 'execution', en: 'Execution', ar: 'الالتزام بالمهام', icon: 'check' },
     { id: 'habits', en: 'Habits', ar: 'العادات', icon: 'repeat' },
     { id: 'goals', en: 'Goals', ar: 'الأهداف', icon: 'target' },
@@ -166,20 +190,13 @@ export const InsightsView: React.FC = () => {
       <div className="panel p-3 border border-[var(--border-default)] bg-[var(--surface-raised)] rounded-xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted font-medium">{t('Range:', 'النطاق:')}</span>
-          <div className="flex flex-wrap p-0.5 rounded-lg bg-[var(--surface-deep)] border border-[var(--border-default)] text-xs">
-            {RANGES.map((r) => (
-              <button
-                key={r.id}
-                onClick={() => setRange(r.id)}
-                aria-pressed={range === r.id}
-                className={`px-3 py-1 rounded-md font-medium transition-colors ${
-                  range === r.id ? 'bg-[var(--surface-track)] text-accent font-bold' : 'text-muted hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {isAr ? r.ar : r.en}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel={t('Analytics range', 'نطاق التحليلات')}
+            value={range}
+            onChange={setRange}
+            remeasureKey={isAr ? 'ar' : 'en'}
+            options={RANGES.map((r) => ({ value: r.id, label: isAr ? r.ar : r.en }))}
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-muted">
@@ -221,22 +238,33 @@ export const InsightsView: React.FC = () => {
         </div>
       )}
 
-      {/* Section switcher */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[var(--surface-deep)] border border-[var(--border-default)] text-xs">
-        {sections.map((s) => (
-          <button
-            key={s.id}
-            onClick={() => setSection(s.id)}
-            aria-pressed={section === s.id}
-            className={`px-3 py-1.5 rounded-lg font-medium transition-colors flex items-center gap-1.5 ${
-              section === s.id ? 'bg-[var(--surface-track)] text-accent font-bold shadow' : 'text-muted hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <NuqtaIcon name={s.icon} className="w-3.5 h-3.5" />
-            <span>{isAr ? s.ar : s.en}</span>
-          </button>
-        ))}
-      </div>
+      {/* Section switcher: one thumb travels between the sections instead of each
+          label painting and removing its own background, which made the change read
+          as a flicker across eight elements rather than one surface moving. */}
+      {/* The primary analytics switcher gets the rubber treatment: it is the most
+          salient control on the screen, and the stretching thumb is what makes
+          the category change read as one object moving. */}
+      <RubberSegment
+        ariaLabel={t('Insights sections', 'أقسام التحليلات')}
+        value={section}
+        onChange={setSection}
+        remeasureKey={`${isAr ? 'ar' : 'en'}|${section}`}
+        equal={false}
+        options={sections.map((s) => ({
+          value: s.id,
+          label: isAr ? s.ar : s.en,
+          icon: <NuqtaIcon name={s.icon} className="w-3.5 h-3.5" />
+        }))}
+      />
+
+      {/* ===================================================== LIFE MAP
+          The analytical surface that used to sit on the Dashboard: KPIs, the
+          performance trend, activity allocation, the consistency heatmap, life
+          domains, goals & milestones and life connections. Same engines, same
+          stores — only the page changed. */}
+      {section === 'life' && (
+        <DashboardAnalyticsSection isAr={isAr} onOpenPatterns={() => setSection('patterns')} />
+      )}
 
       {/* ===================================================== OVERVIEW */}
       {section === 'overview' && (
@@ -759,7 +787,7 @@ export const InsightsView: React.FC = () => {
           {report.learning.hasData && (
             <section className="panel p-5 border border-[var(--border-default)] bg-[var(--surface-raised)] rounded-2xl space-y-3">
               <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('Pages read over time', 'صفحات القراءة عبر الزمن')}</h3>
-              <BarSeries
+              <SparkBars
                 points={report.timeline.map((p) => ({
                   key: p.key,
                   label: p.label,
@@ -770,26 +798,50 @@ export const InsightsView: React.FC = () => {
                 color="var(--tone-warning)"
                 unit={isAr ? 'صفحة' : 'pages'}
                 isAr={isAr}
+                label={t('Pages read per bucket', 'الصفحات المقروءة لكل فترة')}
               />
             </section>
           )}
 
           {report.faith.hasData && (
-            <section className="panel p-5 border border-[var(--border-default)] bg-[var(--surface-raised)] rounded-2xl space-y-3">
+            <section className="panel p-5 border border-[var(--border-default)] bg-[var(--surface-raised)] rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('Recitation quality', 'جودة التلاوة')}</h3>
-              <HorizontalBars
-                rows={report.faith.qualityBreakdown
+              <SegmentMeter
+                isAr={isAr}
+                segments={report.faith.qualityBreakdown
                   .filter((q) => q.count > 0)
-                  .map((q) => ({
+                  .map((q, i) => ({
                     key: q.key,
                     label: isAr ? q.labelAr : q.labelEn,
                     value: q.count,
-                    percent: report.faith.sessionsCount > 0 ? Math.round((q.count / report.faith.sessionsCount) * 100) : 0,
-                    color: 'var(--brand)'
+                    color: ['var(--brand)', 'var(--tone-info)', 'var(--tone-warning)', 'var(--tone-success)'][i % 4]
                   }))}
-                unit={t('sessions', 'جلسة')}
-                isAr={isAr}
+                formatValue={(seg) =>
+                  `${seg.value} · ${Math.round((seg.value / Math.max(1, report.faith.sessionsCount)) * 100)}%`
+                }
                 emptyLabel={t('No quality data.', 'لا بيانات جودة.')}
+              />
+            </section>
+          )}
+
+          {/* A quota ring only when the user has set a real daily ayah target. */}
+          {report.faith.hasData && quranDailyTarget > 0 && (
+            <section className="panel p-5 border border-[var(--border-default)] bg-[var(--surface-raised)] rounded-2xl space-y-3">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('Daily ayah quota', 'حصة الآيات اليومية')}</h3>
+                <p className="text-xs text-muted">
+                  {t(
+                    `Today against your target of ${quranDailyTarget} ayahs.`,
+                    `اليوم مقابل هدفك البالغ ${quranDailyTarget} آية.`
+                  )}
+                </p>
+              </div>
+              <QuotaRing
+                value={report.faith.todayAyahs}
+                target={quranDailyTarget}
+                unit={t('ayahs', 'آية')}
+                label={t('Recited today', 'تُليت اليوم')}
+                isAr={isAr}
               />
             </section>
           )}

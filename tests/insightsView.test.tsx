@@ -94,10 +94,12 @@ describe('InsightsView', () => {
 
   it('switches to a section that has no data and shows its honest empty state', () => {
     render(<InsightsView />);
+    // The section switcher is a radio group (RubberSegment), so each option is
+    // a radio with aria-checked.
     const financeTab = screen
       .getAllByText('Finance')
       .map((el) => el.closest('button'))
-      .find((b): b is HTMLButtonElement => !!b && b.hasAttribute('aria-pressed'))!;
+      .find((b): b is HTMLButtonElement => !!b && b.getAttribute('role') === 'radio')!;
     act(() => {
       financeTab.click();
     });

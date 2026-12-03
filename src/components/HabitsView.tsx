@@ -2,13 +2,34 @@ import { localDateKey } from '../lib/dateKey';
 import { dayOfWeek, elapsedWeekDayKeys, WEEK_DAY_ORDER, weekDayLabel, weekDayNarrow } from '../lib/week';
 import { habitCompliance, isHabitDueOn } from '../lib/habitSchedule';
 import React, { useState } from 'react';
-import { useNuqtaStore } from '../store/nuqtaStore';
+import { HabitDeleteSnapshot, useNuqtaStore } from '../store/nuqtaStore';
 import { Habit, RecurrenceRule, SpecializedHabitType } from '../types';
 import { NuqtaIcon } from './NuqtaIcon';
-import { EmptyState, NuqtaSelect, PageHeader, TabBar } from './ui';
+import { EmptyState, FloatingField, LegacyModal, NuqtaSelect, PageHeader, SpringCheck, TabBar } from './ui';
+import { ContextMenu } from './motion/ContextMenu';
+import { buildBasicMenu } from './motion/entityMenus';
+import { dialogs, feedback } from './ui/dialogController';
+import { useCreateIntent } from './ui/CreateMenu';
 import { ReadingAppModal } from './ReadingAppModal';
 import { WorkoutAppModal } from './WorkoutAppModal';
-import { useEscapeKey } from '../lib/useEscapeKey';
+
+/**
+ * Habits that are recorded in a dedicated studio. `standard` (and the studio-less
+ * `walking`) are plain check-offs; the rest open the surface that captures the detail.
+ */
+function studioTabFor(
+  type: SpecializedHabitType | undefined
+): 'quran' | 'reading' | 'workout' | 'drawing' | null {
+  switch (type) {
+    case 'quran':
+    case 'reading':
+    case 'workout':
+    case 'drawing':
+      return type;
+    default:
+      return null;
+  }
+}
 
 /**
  * Map the habit frequency picker to a recurrence rule. `weekdays` means NUQTA's
@@ -32,6 +53,7 @@ export const HabitsView: React.FC = () => {
     createHabit,
     updateHabit,
     deleteHabit,
+    undoDeleteHabit,
     profile,
     goals,
     archiveHabit,
@@ -40,8 +62,61 @@ export const HabitsView: React.FC = () => {
   } = useNuqtaStore();
 
   const isAr = profile.language === 'ar';
+
+  /**
+   * Deleting a habit is the one destructive action here that also edits other
+   * records: the store prunes the habit's links out of every goal. So it asks
+   * first, and the toast offers a real undo — `undoDeleteHabit` restores the
+   * habit together with those pruned links, rather than only re-adding a row.
+   */
+  const confirmDeleteHabit = async (habit: Habit) => {
+    const linked = goals.filter(
+      (g) =>
+        (g.linkedHabitIds ?? []).includes(habit.id) ||
+        (g.linkedBookIds ?? []).some((id) => (habit.readingData?.books ?? []).some((b) => b.id === id))
+    );
+    const ok = await dialogs.confirm({
+      title: isAr ? 'حذف العادة' : 'Delete habit',
+      description:
+        (isAr
+          ? `سيُحذف «${habit.name}» ومعه سجلّه بالكامل.`
+          : `“${habit.name}” and its whole history will be removed.`) +
+        (linked.length > 0
+          ? isAr
+            ? `\n\nستُفصل أيضاً عن ${linked.length} هدف. يمكن التراجع فوراً بعد الحذف.`
+            : `\n\nIt will also be unlinked from ${linked.length} goal${
+                linked.length === 1 ? '' : 's'
+              }. You can undo right after.`
+          : ''),
+      confirmLabel: isAr ? 'حذف' : 'Delete',
+      cancelLabel: isAr ? 'إلغاء' : 'Cancel',
+      tone: 'danger'
+    });
+    if (!ok) return;
+
+    const snapshot: HabitDeleteSnapshot = { habit, goals };
+    deleteHabit(habit.id);
+
+    feedback.success(isAr ? 'حُذفت العادة' : 'Habit deleted', {
+      duration: 8000,
+      action: {
+        label: isAr ? 'تراجع' : 'Undo',
+        onClick: () => {
+          const restoredGoals = undoDeleteHabit(snapshot);
+          feedback.success(
+            restoredGoals > 0
+              ? isAr
+                ? `أُعيدت العادة و${restoredGoals} هدف`
+                : `Habit restored with ${restoredGoals} goal link${restoredGoals === 1 ? '' : 's'}`
+              : isAr
+                ? 'أُعيدت العادة'
+                : 'Habit restored'
+          );
+        }
+      }
+    });
+  };
   const [isModalOpen, setIsModalOpen] = useState(false);
-  useEscapeKey(isModalOpen, () => setIsModalOpen(false));
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [showArchived, setShowArchived] = useState(false);
 
@@ -107,6 +182,8 @@ export const HabitsView: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  useCreateIntent('habit', openNewModal);
+
   const openEditModal = (habit: Habit) => {
     setEditingHabit(habit);
     setFormName(habit.name);
@@ -171,7 +248,7 @@ export const HabitsView: React.FC = () => {
         actions={
           <>
           {(() => {
-            const openOrCreateStudio = (type: 'quran' | 'reading' | 'workout' | 'drawing') => {
+            const openOrCreateStudio = (type: 'quran' | 'reading' | 'workout' | 'drawing' | 'walking') => {
               const existing = habits.find((h) => h.specializedType === type);
               if (existing) {
                 useNuqtaStore.getState().setActiveNavTab(type);
@@ -210,6 +287,14 @@ export const HabitsView: React.FC = () => {
                   category: 'mind',
                   timeOfDay: 'evening',
                   specializedType: 'drawing'
+                });
+              } else if (type === 'walking') {
+                createHabit({
+                  name: isAr ? 'مشي يومي' : 'Daily Walk',
+                  anchor: isAr ? 'بعد الغداء -> أمشي 20 دقيقة' : 'After lunch -> walk 20 minutes',
+                  category: 'health',
+                  timeOfDay: 'afternoon',
+                  specializedType: 'walking'
                 });
               }
 
@@ -252,6 +337,15 @@ export const HabitsView: React.FC = () => {
                 >
                   <NuqtaIcon name="brush" className="w-4 h-4" />
                   <span>{isAr ? 'مرسم الفن' : 'Art Studio'}</span>
+                </button>
+
+                <button
+                  className="btn subtle text-[var(--tone-success)] border-[var(--tone-success-line)] hover:bg-[var(--tone-success-wash)]"
+                  onClick={() => openOrCreateStudio('walking')}
+                  title={isAr ? 'استوديو المشي ومؤقت النزهات' : 'Walking Studio & Walk Timer'}
+                >
+                  <NuqtaIcon name="footprints" className="w-4 h-4" />
+                  <span>{isAr ? 'استوديو المشي' : 'Walking Studio'}</span>
                 </button>
 
                 <button
@@ -364,7 +458,21 @@ export const HabitsView: React.FC = () => {
               const isArchived = habit.isArchived || habit.status === 'archived';
 
             return (
-              <article key={habit.id} className="panel habit-card">
+              <ContextMenu
+                key={habit.id}
+                ariaLabel={isAr ? 'خيارات العادة' : 'Habit actions'}
+                items={buildBasicMenu({
+                  isAr,
+                  done: isDoneToday,
+                  archived: isArchived,
+                  onOpen: () => openEditModal(habit),
+                  onToggle: () => toggleHabitToday(habit.id),
+                  onArchive: isArchived ? undefined : () => archiveHabit(habit.id),
+                  onRestore: isArchived ? () => restoreHabit(habit.id) : undefined,
+                  onDelete: () => void confirmDeleteHabit(habit)
+                })}
+              >
+              <article className="panel habit-card">
                 <div className="habit-card-head">
                   <span className={`habit-icon ${iconVariant}`}>
                     <NuqtaIcon name={habit.category === 'health' ? 'leaf' : habit.category === 'mind' ? 'coffee' : 'repeat'} className="w-5 h-5 text-accent" />
@@ -400,8 +508,9 @@ export const HabitsView: React.FC = () => {
 
                       <button
                         className="mini-icon"
-                        onClick={() => deleteHabit(habit.id)}
+                        onClick={() => void confirmDeleteHabit(habit)}
                         title={isAr ? 'حذف' : 'Delete'}
+                        aria-label={isAr ? 'حذف العادة' : 'Delete habit'}
                       >
                       <NuqtaIcon name="trash" className="w-3.5 h-3.5" />
                     </button>
@@ -568,34 +677,38 @@ export const HabitsView: React.FC = () => {
                   <span className="streak">
                     <NuqtaIcon name="flame" className="w-3.5 h-3.5 inline-block" /> {habit.currentStreak || 0} {isAr ? 'يوم متواصل' : 'streak'}
                   </span>
-                  <button
-                    className={`btn small ${isDoneToday ? 'subtle' : 'primary'}`}
-                    onClick={() => {
-                      if (habit.specializedType === 'quran' && !isDoneToday) {
-                        useNuqtaStore.getState().setActiveNavTab('quran');
-                      } else if (habit.specializedType === 'reading' && !isDoneToday) {
-                        useNuqtaStore.getState().setActiveNavTab('reading');
-                      } else if (habit.specializedType === 'workout' && !isDoneToday) {
-                        useNuqtaStore.getState().setActiveNavTab('workout');
-                      } else if (habit.specializedType === 'drawing' && !isDoneToday) {
-                        useNuqtaStore.getState().setActiveNavTab('drawing');
-                      } else {
-                        toggleHabitToday(habit.id);
-                      }
-                    }}
-                  >
-                    {isDoneToday
-                      ? (isAr ? 'إلغاء الإنجاز' : 'Undo')
-                      : habit.specializedType === 'quran'
-                      ? (isAr ? 'جلسة حفظ/مراجعة' : 'Log Quran')
-                      : habit.specializedType === 'reading'
-                      ? (isAr ? 'تسجيل قراءة' : 'Log Reading')
-                      : habit.specializedType === 'workout'
-                      ? (isAr ? 'تسجيل تمرين' : 'Log Workout')
-                      : habit.specializedType === 'drawing'
-                      ? (isAr ? 'تسجيل رسم' : 'Log Art')
-                      : (isAr ? 'تم الإنجاز' : 'Mark Done')}
-                  </button>
+                  {studioTabFor(habit.specializedType) ? (
+                    <button
+                      className={`btn small ${isDoneToday ? 'subtle' : 'primary'}`}
+                      onClick={() => {
+                        if (isDoneToday) {
+                          toggleHabitToday(habit.id);
+                          return;
+                        }
+                        // A specialised habit is logged in its studio, not toggled here:
+                        // the button opens the surface that records the real detail.
+                        useNuqtaStore.getState().setActiveNavTab(studioTabFor(habit.specializedType)!);
+                      }}
+                    >
+                      {isDoneToday
+                        ? (isAr ? 'إلغاء الإنجاز' : 'Undo')
+                        : habit.specializedType === 'quran'
+                        ? (isAr ? 'جلسة حفظ/مراجعة' : 'Log Quran')
+                        : habit.specializedType === 'reading'
+                        ? (isAr ? 'تسجيل قراءة' : 'Log Reading')
+                        : habit.specializedType === 'workout'
+                        ? (isAr ? 'تسجيل تمرين' : 'Log Workout')
+                        : (isAr ? 'تسجيل رسم' : 'Log Art')}
+                    </button>
+                  ) : (
+                    <SpringCheck
+                      checked={isDoneToday}
+                      onChange={() => toggleHabitToday(habit.id)}
+                      size="sm"
+                      label={isDoneToday ? (isAr ? 'أُنجز اليوم' : 'Done today') : (isAr ? 'تم الإنجاز' : 'Mark done')}
+                      doneOpacity={0.55}
+                    />
+                  )}
                 </div>
 
                 <div className="subtle-line"></div>
@@ -612,6 +725,7 @@ export const HabitsView: React.FC = () => {
                   </span>
                 </button>
               </article>
+              </ContextMenu>
             );
           })}
         </div>
@@ -635,9 +749,11 @@ export const HabitsView: React.FC = () => {
       </section>
 
       {/* Habit Create / Edit Modal */}
-      {isModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsModalOpen(false)}>
-          <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <LegacyModal
+          open={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          label={editingHabit ? (isAr ? 'تعديل العادة' : 'Edit Habit') : (isAr ? 'بناء عادة ذرية جديدة' : 'New Atomic Habit')}
+        >
             <div className="modal-head">
               <div>
                 <h2>{editingHabit ? (isAr ? 'تعديل العادة' : 'Edit Habit') : (isAr ? 'بناء عادة ذرية جديدة' : 'New Atomic Habit')}</h2>
@@ -653,27 +769,21 @@ export const HabitsView: React.FC = () => {
             </div>
 
             <form onSubmit={handleSave} className="space-y-4">
-              <div className="field">
-                <label>{isAr ? 'اسم العادة' : 'Habit Name'} *</label>
-                <input
-                  className="input"
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder={isAr ? 'مثال: القراءة اليومية، شرب 2 لتر ماء، المشي...' : 'e.g. Read 10 pages, morning walk...'}
-                  autoFocus
-                  required
-                />
-              </div>
+              <FloatingField
+                label={isAr ? 'اسم العادة' : 'Habit Name'}
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder={isAr ? 'مثال: القراءة اليومية، شرب 2 لتر ماء، المشي...' : 'e.g. Read 10 pages, morning walk'}
+                autoFocus
+                required
+              />
 
-              <div className="field">
-                <label>{isAr ? 'المحفز (رابط العادة)' : 'Anchor Trigger (Habit Stacking)'}</label>
-                <input
-                  className="input"
-                  value={formAnchor}
-                  onChange={(e) => setFormAnchor(e.target.value)}
-                  placeholder={isAr ? 'بعد أن [أصب القهوة] -> سأفعل [العادة]' : 'After I [pour coffee] -> I will [habit]'}
-                />
-              </div>
+              <FloatingField
+                label={isAr ? 'المحفز (رابط العادة)' : 'Anchor Trigger (Habit Stacking)'}
+                value={formAnchor}
+                onChange={(e) => setFormAnchor(e.target.value)}
+                placeholder={isAr ? 'بعد أن [أصب القهوة] -> سأفعل [العادة]' : 'After I [pour coffee] -> I will [habit]'}
+              />
 
               <div className="form-grid">
                 <div className="field">
@@ -870,9 +980,7 @@ export const HabitsView: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+        </LegacyModal>
 
       {/* Specialized Mini-App Modals */}
       {activeReadingModalHabit && (

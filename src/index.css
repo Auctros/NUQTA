@@ -138,10 +138,17 @@
   /* Z-index layers */
   --z-base: 0;
   --z-sticky: 20;
+  /* Above page content and the topbar, below the mobile scrim (25) and the rail
+     (30): an open drawer owns the screen, so the dock dims with the page. */
+  --z-dock: 24;
   --z-sidebar: 30;
   --z-dropdown: 40;
   --z-modal: 60;
-  --z-toast: 80;
+  /* The interaction layer must outrank every other surface: a confirm() that the
+     user cannot see is worse than no confirm at all. Legacy .modal-backdrop (80)
+     and .toast-region (110) already sit above the kit tokens above. */
+  --z-dialog: 120;
+  --z-feedback: 130;
 
   /* ========================================================
      ACCENT TONE TOKENS (theme-aware hues)
@@ -161,6 +168,10 @@
   --tone-info: #5eead4;
   --tone-purple: #d8b4fe;
   --tone-accent: var(--accent-strong);
+  /* `statusTone.active` and the project Gantt bar name a `brand` tone, so it has to
+     exist as a token: without it the most common project state (active) painted an
+     unresolved `var()` and rendered no pill background at all. */
+  --tone-brand: var(--accent-strong);
   --tone-neutral: var(--muted);
 
   --tone-success-wash: color-mix(in srgb, var(--tone-success) 15%, transparent);
@@ -168,12 +179,16 @@
   --tone-danger-wash: color-mix(in srgb, var(--tone-danger) 15%, transparent);
   --tone-info-wash: color-mix(in srgb, var(--tone-info) 15%, transparent);
   --tone-purple-wash: color-mix(in srgb, var(--tone-purple) 15%, transparent);
+  --tone-brand-wash: color-mix(in srgb, var(--tone-brand) 15%, transparent);
+  --tone-neutral-wash: color-mix(in srgb, var(--tone-neutral) 15%, transparent);
 
   --tone-success-line: color-mix(in srgb, var(--tone-success) 40%, transparent);
   --tone-warning-line: color-mix(in srgb, var(--tone-warning) 40%, transparent);
   --tone-danger-line: color-mix(in srgb, var(--tone-danger) 40%, transparent);
   --tone-info-line: color-mix(in srgb, var(--tone-info) 40%, transparent);
   --tone-purple-line: color-mix(in srgb, var(--tone-purple) 40%, transparent);
+  --tone-brand-line: color-mix(in srgb, var(--tone-brand) 40%, transparent);
+  --tone-neutral-line: color-mix(in srgb, var(--tone-neutral) 40%, transparent);
 
   /* Intensity ramp for heatmaps / calendars — five steps from the
      neutral surface up to full accent saturation. Declared once so
@@ -238,6 +253,20 @@
   --d-reading-accent-strong: #fcd34d;
   --d-reading-accent-bright: #fde68a;
 
+  /* Courses: a cool teal, deliberately away from Reading's amber so an imported
+     course never reads as a book. */
+  --d-courses-surface: #0b1210;
+  --d-courses-raised: #0e1614;
+  --d-courses-chip: #132220;
+  --d-courses-deep: #0a100f;
+  --d-courses-border: #16262b;
+  --d-courses-border-soft: #122024;
+  --d-courses-border-strong: #1a2f35;
+  --d-courses-border-accent: #23434b;
+  --d-courses-accent: #38bdf8;
+  --d-courses-accent-strong: #7dd3fc;
+  --d-courses-accent-bright: #bae6fd;
+
   /* Home Workout — disciplined emerald/teal */
   --d-workout-surface: #0f1712;
   --d-workout-raised: #142217;
@@ -263,6 +292,45 @@
   --d-drawing-accent: #c084fc;
   --d-drawing-accent-strong: #d8b4fe;
   --d-drawing-accent-bright: #e9d5ff;
+
+  /* Walking Studio — dawn meadow, moss & sage */
+  --d-walking-surface: #0f1a14;
+  --d-walking-raised: #14241b;
+  --d-walking-chip: #12201a;
+  --d-walking-border: #1f3327;
+  --d-walking-border-soft: #1a2c21;
+  --d-walking-border-strong: #22382a;
+  --d-walking-border-accent: #2b4433;
+  --d-walking-accent: #86efc0;
+  --d-walking-accent-strong: #a7f3d0;
+  --d-walking-accent-bright: #c9f8e2;
+
+  /* Walking scene palette (dark) — dusk meadow */
+  --walk-sky-top: #16302a;
+  --walk-sky-bottom: #2a4a3c;
+  --walk-sun: #f4e6b8;
+  --walk-ridge-far: #1d3a2e;
+  --walk-ridge-near: #214434;
+  --walk-canopy: #2f5a41;
+  --walk-canopy-deep: #24472f;
+  --walk-trunk: #3a2f22;
+  --walk-meadow: #2b4a36;
+  --walk-meadow-deep: #1e3626;
+  --walk-path: #4a4030;
+  --walk-path-edge: #6b5c44;
+  --walk-petal: #f2b8c6;
+  --walk-petal-alt: #f6e3a8;
+  --walk-stem: #35663f;
+  --walk-cloud: #b9d6c6;
+  --walk-bird: #8fb3a1;
+  --walk-skin: #e8bfa0;
+  --walk-hair: #33251c;
+  --walk-shirt: #7fc9a4;
+  --walk-shirt-shade: #5da884;
+  --walk-trousers: #33405a;
+  --walk-shoe: #2a2330;
+  --walk-scarf: #f2b8c6;
+  --walk-shadow: #0a140e;
 }
 
 /* ============================================================
@@ -311,14 +379,212 @@ body {
   padding: 13px 15px;
   gap: 12px;
 }
-.check-circle {
-  width: 19px;
-  height: 19px;
-  border-radius: 6px;
+/* A just-completed row stays mounted briefly so the checkmark can draw. It fades rather
+   than collapses, because collapsing would reflow every row below it twice: once on
+   completion and again on removal. */
+.task-row-exiting {
+  animation: task-row-exit 620ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
-.check-circle.checked:after {
-  font-size: 13px;
+@keyframes task-row-exit {
+  0%,
+  62% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
 }
+/* The row keeps its own dimmed title: the completion control in a task row is icon-only,
+   so the strikethrough has to come from the row, not from a label inside the control. */
+@media (prefers-reduced-motion: reduce) {
+  .task-row-exiting {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+/* Completion history is grouped by day: a quiet label, not a card, so the tasks stay
+   the visual focus and the header only marks where one day ends and the next begins. */
+.completed-day-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 2px 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.completed-day-header:first-child {
+  margin-top: 0;
+}
+.completed-day-header span:last-child {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* The two destructive actions are separated by their explanations, so they read as
+   two different promises rather than two ways to do the same thing. */
+.data-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.data-actions .small-muted {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* ============================================================
+   SpringCheck — completion control (React Bits "Spring Check",
+   adapted). Colours are NUQTA tokens so every theme works.
+   The unchecked state is the CSS default; the spring writes
+   transforms/opacity inline on top of it.
+   ============================================================ */
+.spring-check {
+  --sc-box: 22px;
+  --sc-radius: 7px;
+  --sc-ring: 1.5px;
+  --sc-tick: 2.9;
+  --sc-origin: left center;
+  --sc-fill: var(--tone-success);
+  --sc-tick-ink: var(--on-accent-ink);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  border-radius: var(--sc-radius);
+  flex: none;
+}
+.spring-check--bare {
+  gap: 0;
+}
+.spring-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.spring-check__press {
+  flex: none;
+  width: var(--sc-box);
+  height: var(--sc-box);
+  border-radius: var(--sc-radius);
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.spring-check:not(:disabled):active .spring-check__press {
+  transform: scale(0.94);
+}
+/* Focus lands on the box, not the label: the ring must read as one control. */
+.spring-check:focus-visible {
+  outline: none;
+}
+.spring-check:focus-visible .spring-check__press {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.spring-check__box {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  transform-origin: center;
+}
+
+.spring-check__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 var(--sc-ring) var(--border-strong);
+  transition: opacity 120ms ease, box-shadow 120ms ease;
+}
+.spring-check.is-checked .spring-check__ring {
+  box-shadow: inset 0 0 0 var(--sc-ring) var(--sc-fill);
+}
+@media (hover: hover) and (pointer: fine) {
+  .spring-check:not(:disabled):hover .spring-check__ring {
+    box-shadow: inset 0 0 0 var(--sc-ring) var(--tone-success);
+  }
+}
+
+/* Unchecked default: fully scaled away, so no inline style is needed on first paint. */
+.spring-check__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--sc-fill);
+  transform: scale(0);
+  transform-origin: center;
+}
+
+.spring-check__tick {
+  position: relative;
+  width: 74%;
+  height: 74%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--sc-tick-ink);
+  stroke-width: var(--sc-tick);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Unchecked default for the drawn tick. */
+.spring-check__tick path {
+  stroke-dashoffset: 1;
+}
+
+.spring-check__label {
+  position: relative;
+  display: inline-block;
+  min-width: 0;
+}
+
+.spring-check__word {
+  display: inline-block;
+}
+
+.spring-check__rule {
+  position: absolute;
+  inset-inline: 0;
+  top: 52%;
+  height: 1.5px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: var(--sc-origin);
+  pointer-events: none;
+}
+
+/* Reduced motion keeps every state change, drops every tween. */
+@media (prefers-reduced-motion: reduce) {
+  .spring-check__press,
+  .spring-check__ring {
+    transition: none;
+  }
+  .spring-check:not(:disabled):active .spring-check__press {
+    transform: none;
+  }
+}
+
 
 /* Navigation & Sidebar */
 .nav-item {
@@ -521,6 +787,18 @@ body.light-mode {
   --d-reading-accent-strong: #744a0c;
   --d-reading-accent-bright: #5f3c07;
 
+  --d-courses-surface: #ffffff;
+  --d-courses-raised: #f2f8fa;
+  --d-courses-chip: #e6f3f7;
+  --d-courses-deep: #f6fbfc;
+  --d-courses-border: #d5e6ec;
+  --d-courses-border-soft: #e3eff3;
+  --d-courses-border-strong: #c0d8e1;
+  --d-courses-border-accent: #a5c8d5;
+  --d-courses-accent: #0e7490;
+  --d-courses-accent-strong: #155e75;
+  --d-courses-accent-bright: #164e63;
+
   --d-workout-surface: #ffffff;
   --d-workout-raised: #f2f8f5;
   --d-workout-chip: #e7f2ec;
@@ -544,6 +822,45 @@ body.light-mode {
   --d-drawing-accent: #6b3fbf;
   --d-drawing-accent-strong: #5a32a3;
   --d-drawing-accent-bright: #4a2787;
+
+  /* Walking Studio — daylight meadow */
+  --d-walking-surface: #ffffff;
+  --d-walking-raised: #f2f8f3;
+  --d-walking-chip: #e7f2ea;
+  --d-walking-border: #d7e5da;
+  --d-walking-border-soft: #e4efe7;
+  --d-walking-border-strong: #c1d5c6;
+  --d-walking-border-accent: #a9c4b0;
+  --d-walking-accent: #0f6b45;
+  --d-walking-accent-strong: #0b5637;
+  --d-walking-accent-bright: #08442b;
+
+  /* Walking scene palette (light) — bright morning */
+  --walk-sky-top: #d9eefb;
+  --walk-sky-bottom: #eef7ea;
+  --walk-sun: #f7d98a;
+  --walk-ridge-far: #bcd9c6;
+  --walk-ridge-near: #a5cbb2;
+  --walk-canopy: #8cc4a0;
+  --walk-canopy-deep: #6faf88;
+  --walk-trunk: #8a6a4a;
+  --walk-meadow: #cfe7cf;
+  --walk-meadow-deep: #b6d9bd;
+  --walk-path: #e6dcc2;
+  --walk-path-edge: #cdbf9c;
+  --walk-petal: #ef9fb6;
+  --walk-petal-alt: #f2cf7a;
+  --walk-stem: #6aa87a;
+  --walk-cloud: #ffffff;
+  --walk-bird: #7f9d8c;
+  --walk-skin: #ecc3a4;
+  --walk-hair: #3b2a1f;
+  --walk-shirt: #4fb98c;
+  --walk-shirt-shade: #3d9c74;
+  --walk-trousers: #3d4a68;
+  --walk-shoe: #33303c;
+  --walk-scarf: #ef9fb6;
+  --walk-shadow: #2f4a38;
 
   /* Accent tone roles — darker, saturated so they read on white.
      Wash/line variants re-derive from these automatically because
@@ -913,7 +1230,9 @@ body.light-mode {
 }
 
 .light-mode .nav-item:hover {
-  background: rgba(20, 60, 40, 0.065) !important;
+  /* The travelling highlight now paints the hover surface; a per-row background
+     here would show two overlapping shapes while the highlight is in flight. */
+  background: transparent !important;
   color: #14231a !important;
 }
 
@@ -1112,18 +1431,6 @@ body.light-mode {
 .light-mode .select:focus {
   border-color: #278157 !important;
   box-shadow: 0 0 0 3px rgba(30, 99, 68, 0.12) !important;
-}
-
-/* Check Circle */
-.light-mode .check-circle {
-  border-color: #8fa095 !important;
-  background: #ffffff !important;
-}
-
-.light-mode .check-circle.checked {
-  background: #1e6344 !important;
-  border-color: #1e6344 !important;
-  color: #ffffff !important;
 }
 
 /* Tags */
@@ -1915,23 +2222,50 @@ html::-webkit-scrollbar-corner {
 
 /* Quick capture aligned with the 42px icon centerline */
 .sidebar .capture-shortcut {
-  padding-block: 9px;
-  padding-inline-start: 18px;
-  padding-inline-end: 12px;
+  /* Wrapper around the create menu: holds the sidebar's spacing and lets the
+     trigger fill the rail instead of hugging its label. */
   margin: 0 0 18px;
-  gap: 11px;
-  min-height: 42px;
-  overflow: hidden;
-  transition:
-    background-color 180ms ease,
-    border-color 180ms ease,
-    transform 180ms var(--ease-spring);
+  padding: 0;
+  display: block;
+  /* The sidebar is a flex column that scrolls; without this the wrapper is
+     squeezed to a sliver and the nav labels overlap the trigger. */
+  flex: 0 0 auto;
+  overflow: visible;
 }
 
 .sidebar .capture-plus {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
+}
+
+/* The create trigger fills the rail; its label belongs to the same collapse
+   animation the old Quick Capture button used. */
+.sidebar .create-menu-trigger {
+  padding-block: 9px;
+  padding-inline-start: 18px;
+  padding-inline-end: 12px;
+  min-height: 42px;
+  gap: 11px;
+  overflow: hidden;
+}
+
+.sidebar .create-menu-trigger-text {
+  transition: opacity 200ms var(--ease-standard), transform var(--dur-sidebar) var(--ease-spring);
+  white-space: nowrap;
+}
+
+.app-shell.sidebar-collapsed .create-menu-trigger-text {
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+}
+
+[dir='rtl'] .app-shell.sidebar-collapsed .create-menu-trigger-text { transform: translateX(6px); }
+
+.app-shell.sidebar-collapsed .sidebar .create-menu-trigger {
+  justify-content: center;
+  padding-inline: 0;
 }
 
 .sidebar .capture-text,
@@ -2051,6 +2385,26 @@ html::-webkit-scrollbar-corner {
     0 3px 10px -6px rgba(20, 40, 28, 0.12);
 }
 
+/* Shared hover/focus surface for the sidebar nav groups.
+   Sits behind the labels (z-index: 0) and never takes pointer events. */
+.nav-hover-highlight {
+  z-index: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 9%, rgba(255, 255, 255, 0.05));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.light-mode .nav-hover-highlight {
+  background: color-mix(in srgb, var(--accent) 7%, rgba(255, 255, 255, 0.5));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* Items must sit above the highlight for their ink and badges to stay readable. */
+.primary-nav .nav-item {
+  position: relative;
+  z-index: 1;
+}
+
 .nav-item.active:before {
   content: '';
   position: absolute;
@@ -2069,6 +2423,192 @@ html::-webkit-scrollbar-corner {
 .sidebar button:focus-visible {
   box-shadow: var(--glow-brand);
   outline: none;
+}
+
+/* ------------------------------------------------------------------
+   Hierarchical navigation: one disclosure level per group.
+   The heading is a quiet, small-caps control; its children are the
+   same destination rows, indented and slightly smaller so the tree
+   reads without adding weight. Nothing here is a data model — the
+   groups only organise existing pages.
+   ------------------------------------------------------------------ */
+.sidebar .nav-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar .nav-group + .nav-group {
+  margin-top: 6px;
+}
+
+.sidebar .nav-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 4px 12px 4px 14px;
+  padding-inline: 14px 12px;
+  margin: 0 0 2px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.sidebar .nav-group-toggle:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.sidebar .nav-group-label {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar .nav-group-chevron {
+  flex-shrink: 0;
+  opacity: 0.5;
+  transform: rotate(var(--nav-chevron-closed, 0deg));
+  transition: transform 220ms var(--ease-spring), opacity 160ms ease;
+}
+
+.sidebar .nav-group-toggle[aria-expanded='true'] .nav-group-chevron {
+  transform: rotate(var(--nav-chevron-open, 90deg));
+  opacity: 0.8;
+}
+
+/* The chevron points at the label in either direction: inline-end when closed,
+   down when open. */
+[dir='rtl'] .sidebar .nav-group-toggle {
+  --nav-chevron-closed: 180deg;
+  --nav-chevron-open: 90deg;
+  /* Arabic is cursive: tracking it apart hurts the joins, and the script needs a
+     touch more size than Latin small caps to stay legible. */
+  letter-spacing: 0;
+  font-size: 11.5px;
+}
+
+.sidebar .nav-group-toggle.is-active-branch {
+  color: var(--brand-strong);
+}
+
+.sidebar .nav-group-active-dot {
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+}
+
+/* Children: indented, a touch smaller, with a hairline guide so the branch is
+   legible at a glance. */
+.sidebar .nav-children {
+  position: relative;
+}
+
+.sidebar .nav-children::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 25px;
+  width: 1px;
+  background: var(--glass-border-strong);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.sidebar .nav-children .nav-item {
+  min-height: 32px;
+  padding-block: 5px;
+  padding-inline-start: 38px;
+  padding-inline-end: 10px;
+  gap: 10px;
+  border-radius: 10px;
+}
+
+.sidebar .nav-children .nav-item .nav-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.sidebar .nav-children .nav-item-label {
+  font-size: 12.5px;
+}
+
+.sidebar .nav-children .nav-item.active:before {
+  inset-inline-start: 21px;
+  top: 9px;
+  height: 16px;
+}
+
+/* The icon rail has no headings and no indentation: every destination stays a
+   full-width row with its own tooltip. */
+.app-shell.sidebar-collapsed .sidebar .nav-group + .nav-group {
+  margin-top: 2px;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children::before {
+  display: none;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children .nav-item {
+  min-height: 40px;
+  padding-block: 9px;
+  padding-inline-start: 21px;
+  padding-inline-end: 12px;
+  gap: 12px;
+  border-radius: 12px;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children .nav-item .nav-icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children .nav-item-label {
+  font-size: inherit;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children .nav-item.active:before {
+  inset-inline-start: 6px;
+  top: 12px;
+}
+
+/* Touch: the drawer is the only way in on a phone, so rows keep a comfortable
+   target even though the desktop tree runs tighter. */
+@media (max-width: 900px) {
+  .sidebar .nav-group-toggle {
+    min-height: 30px;
+  }
+
+  .sidebar .nav-children .nav-item {
+    min-height: 38px;
+    padding-block: 8px;
+  }
+}
+
+@media (min-width: 901px) and (max-height: 850px) {
+  .sidebar .nav-group + .nav-group {
+    margin-top: 4px;
+  }
+
+  .sidebar .nav-children .nav-item {
+    min-height: 32px;
+    padding-block: 5px;
+  }
 }
 
 /* Tactile press feedback: a light dip on click, guarded for reduced motion. */
@@ -2133,6 +2673,207 @@ html::-webkit-scrollbar-corner {
 .profile-dock .more-dots {
   white-space: nowrap;
   transition: opacity 180ms ease, transform var(--dur-sidebar) var(--ease-spring);
+}
+
+/* ============================================================
+   FLOATING NAVIGATION DOCK
+   ------------------------------------------------------------
+   A shortcut layer at the foot of the viewport: three destinations
+   that also live in the rail. It is content-sized and centred, so
+   it reads as chrome rather than as a second layout column, and it
+   floats over the page instead of reserving a strip of it.
+
+   The surface is the same glass family as the rail and the profile
+   dock — one translucent fill, one hairline border, one soft
+   shadow — kept a little more opaque than a decorative panel
+   because 11px labels have to stay legible over arbitrary content.
+   ============================================================ */
+:root {
+  /* Room the page keeps clear at its foot so the last row can scroll
+     above the dock instead of ending underneath it. */
+  --dock-clearance: 104px;
+}
+
+.app-dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: var(--z-dock);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--blur-float)) saturate(135%);
+  backdrop-filter: blur(var(--blur-float)) saturate(135%);
+}
+
+.app-dock .dock-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  /* Equal widths keep the whole dock symmetric around the viewport centre, and
+     leave the longest label ("Overview") room without truncating. */
+  min-width: 72px;
+  min-height: 54px;
+  padding: 6px 10px 10px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.15;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 160ms var(--ease-standard),
+    color 160ms var(--ease-standard);
+}
+
+.app-dock .dock-item:hover {
+  background: var(--surface-faint);
+  color: var(--text-primary);
+}
+
+.app-dock .dock-item:active {
+  background: var(--surface-active);
+}
+
+.app-dock .dock-item.is-active {
+  background: color-mix(in srgb, var(--brand-strong) 15%, transparent);
+  /* `--brand` rather than `--brand-strong`: the stronger mint is tuned for dark
+     surfaces and drops under 3:1 on the light theme's pale wash. */
+  color: var(--brand);
+}
+
+/* Inset so the ring can never be clipped by the dock's own padding. */
+.app-dock .dock-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.app-dock .dock-icon {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.app-dock .dock-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.app-dock .dock-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The indicator is a small mark under the label, not a second highlight: the
+   background already says "here", this only sharpens it. */
+.app-dock .dock-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 16px;
+  height: 2.5px;
+  border-radius: var(--r-full);
+  background: currentColor;
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.35);
+  transition:
+    opacity 160ms var(--ease-standard),
+    transform 180ms var(--ease-standard);
+}
+
+.app-dock .dock-item.is-active .dock-indicator {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dock .dock-item,
+  .app-dock .dock-indicator {
+    transition-duration: 1ms;
+  }
+}
+
+/* The mobile drawer owns the screen while it is open: the dock steps out of the
+   way instead of showing through the scrim, and leaves the tab order with it. */
+.app-dock {
+  transition:
+    opacity 160ms var(--ease-standard),
+    visibility 160ms;
+}
+
+.app-shell.drawer-open .app-dock {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dock {
+    transition-duration: 1ms;
+  }
+}
+
+/* Narrow screens: the three targets stay comfortably tappable, the surface
+   loses a little padding, and the dock sits on the safe-area inset. */
+@media (max-width: 900px) {
+  :root {
+    --dock-clearance: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-dock {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    padding: 5px;
+    border-radius: 16px;
+    gap: 1px;
+  }
+
+  .app-dock .dock-item {
+    min-width: 68px;
+    min-height: 52px;
+    padding: 6px 8px 10px;
+    border-radius: 12px;
+    font-size: 10.5px;
+  }
+}
+
+/* The document keeps clear of the dock: the footer grows by the dock's height
+   plus its offset, so the last row of content can always scroll above it. */
+.app-footer {
+  padding-bottom: calc(22px + var(--dock-clearance));
+}
+
+/* Feedback must never land behind the dock. Below ~1020px the toast column is
+   wide enough to reach the dock's right corner, so it steps up over it. */
+@media (max-width: 1020px) {
+  .toast-region {
+    bottom: calc(var(--dock-clearance) + 6px);
+  }
+}
+
+@media print {
+  .app-dock {
+    display: none !important;
+  }
+
+  .app-footer {
+    padding-bottom: 22px !important;
+  }
 }
 
 /* Desktop Floating Glass Rail + Coordinated Spring Expand/Collapse */
@@ -2725,6 +3466,333 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
   .liquid-tabs-indicator { will-change: auto; }
 }
 
+/* ---------- segmented control ----------
+   The plain glide: the thumb keeps its shape and only its position is
+   animated. `LiquidTabs` stretches along travel and `RubberSegment` adds drag
+   physics, so this one must not borrow either — otherwise the three read as the
+   same component with different settings. */
+.segmented-control {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--surface-deep);
+  border: 1px solid var(--border-default);
+  isolation: isolate;
+}
+
+.segmented-control.is-block { display: flex; width: 100%; }
+.segmented-control.is-block .segmented-option { flex: 1 1 0; }
+
+.segmented-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  /* Physical offsets: the spring writes measured pixels from the left edge, so
+     this must not flip with the writing direction. */
+  left: 0;
+  z-index: 0;
+  border-radius: calc(var(--r-md) - 3px);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-1);
+  pointer-events: none;
+  transition: none;
+  will-change: transform, width;
+}
+
+.segmented-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  border-radius: calc(var(--r-md) - 3px);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.segmented-option:hover:not(:disabled) { color: var(--text-primary); }
+.segmented-option[data-active='true'] { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.segmented-option:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 2px; }
+.segmented-option:disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-thumb { will-change: auto; }
+}
+
+/* ---------- rubber segment ----------
+   The high-salience switcher. The thumb stretches because its two edges are
+   animated by separate springs (see RubberSegment.tsx); the CSS only has to
+   give it a shape and keep it under the labels. It is not the segmented
+   control: that one never changes width. */
+.rubber-segment {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--r-full);
+  background: var(--surface-deep);
+  border: 1px solid var(--border-default);
+  isolation: isolate;
+  touch-action: pan-y;
+}
+
+.rubber-segment.is-equal .rubber-segment-option { flex: 1 1 0; }
+.rubber-segment.is-hug .rubber-segment-option { flex: 0 0 auto; }
+
+.rubber-segment-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  /* Physical offsets: measured pixels from the left edge, so no RTL flip. */
+  left: 0;
+  z-index: 0;
+  border-radius: var(--r-full);
+  background: var(--brand);
+  box-shadow: var(--elev-1);
+  /* The thumb is the drag handle, so it takes pointer events; the labels above
+     it stay clickable because they sit on a higher layer. */
+  pointer-events: auto;
+  cursor: grab;
+  transition: none;
+  will-change: transform, width;
+  touch-action: none;
+}
+
+.rubber-segment[data-dragging='true'] .rubber-segment-thumb { cursor: grabbing; }
+
+.rubber-segment-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--r-full);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  /* Colour follows the thumb, not the button: while dragging, the label the
+     thumb is over is the one that reads as selected. */
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.rubber-segment-option:hover:not(:disabled) { color: var(--text-primary); }
+.rubber-segment-option[data-active='true'] { color: var(--accent-ink); }
+.rubber-segment-option:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 3px; }
+.rubber-segment-option:disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rubber-segment-thumb { will-change: auto; cursor: default; }
+}
+
+/* ---------- slider with detents ----------
+   The native input keeps its semantics; the wrapper only draws the marks and
+   the value labels. Marks are positioned with `inset-inline-start`, so they
+   follow the text direction while the input itself stays a real range. */
+.slider-detents { position: relative; width: 100%; padding-block-start: 2px; }
+
+.slider-detents-track { position: relative; height: 22px; display: flex; align-items: center; }
+
+.slider-detents-input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--brand-strong);
+  cursor: pointer;
+  /* The magnetic pull writes a transform; the transition is what makes the
+     release read as a settle rather than a jump. */
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.slider-detents[data-dragging='true'] .slider-detents-input { transition: none; }
+
+.slider-detents-input:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 4px; }
+
+/* Marks ride above the native track but never intercept the drag. */
+.slider-detents-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.slider-detents-mark {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 7px;
+  margin-block-start: -3.5px;
+  margin-inline-start: -1px;
+  border-radius: 1px;
+  background: var(--border-strong);
+  transition: background var(--dur-fast) var(--ease-standard),
+    height var(--dur-fast) var(--ease-standard);
+}
+
+.slider-detents-mark[data-reached='true'] { background: var(--brand-strong); }
+.slider-detents-mark[data-accent='true'] { height: 11px; margin-block-start: -5.5px; }
+
+.slider-detents-labels { position: relative; height: 16px; margin-block-start: 2px; }
+
+.slider-detents-label {
+  position: absolute;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  /* Centre the caption on its mark; the end marks would otherwise overflow. */
+  transform: translateX(-50%);
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+[dir='rtl'] .slider-detents-label { transform: translateX(50%); }
+
+.slider-detents-label:hover,
+.slider-detents-label[data-near='true'] { color: var(--text-secondary); }
+.slider-detents-label[data-active='true'] { color: var(--brand-strong); font-weight: var(--fw-bold); }
+.slider-detents-label:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 2px; border-radius: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .slider-detents-input { transition: none; }
+}
+
+/* ---------- create menu ----------
+   Anchored popover over the real creation flows. It sits to the side of the
+   sidebar trigger and flips above it when the viewport is short. */
+.create-menu { position: relative; }
+
+.create-menu-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-default);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
+}
+
+.create-menu-trigger:hover { border-color: var(--brand-soft-border); background: var(--surface-active); }
+.create-menu-trigger:focus-visible { outline: 2px solid var(--ring-color); outline-offset: 2px; }
+
+.create-menu-plus {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border-radius: var(--r-sm);
+  background: var(--brand-strong);
+  color: var(--accent-ink);
+  font-size: 13px;
+  line-height: 1;
+  font-weight: var(--fw-bold);
+}
+
+.create-menu-trigger-text { flex: 1 1 auto; text-align: start; }
+
+/* Fixed, not absolute: the sidebar clips overflow, so the popover is positioned
+   from the trigger's measured box (see CreateMenu.tsx). */
+.create-menu-popover {
+  position: fixed;
+  z-index: 60;
+  width: 240px;
+  max-height: min(70vh, 420px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: var(--r-lg);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--elev-3);
+  transform-origin: top center;
+  animation: create-menu-in var(--dur-fast) var(--ease-out);
+}
+
+.create-menu-popover[data-flip='up'] { transform-origin: bottom center; }
+
+.create-menu-popover[data-reduced='true'] { animation: none; }
+
+@keyframes create-menu-in {
+  from { opacity: 0; transform: scale(0.97) translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+.create-menu-heading {
+  padding: 4px 8px 6px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.create-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.create-menu-item:hover,
+.create-menu-item[data-active='true'] { background: var(--surface-active); }
+.create-menu-item:focus-visible { outline: 2px solid var(--ring-color); outline-offset: -2px; }
+
+.create-menu-item-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+  color: var(--brand-strong);
+}
+
+.create-menu-item-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.create-menu-item-label { font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.create-menu-item-hint { font-size: 10.5px; color: var(--text-tertiary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .create-menu-popover { animation: none; }
+}
+
 /* ---------- studio rails ---------- */
 
 /* Structured: soft accent wash with a crisp edge. */
@@ -2816,8 +3884,6 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
 .set-row:last-child { border-bottom: none; }
 .set-input { width: 100%; min-height: 38px; text-align: center; font-family: ui-monospace, monospace; font-weight: var(--fw-bold); border: 1px solid var(--studio-line, var(--border-default)); border-radius: var(--r-sm); background: var(--surface-inset, var(--surface-track)); color: var(--text-primary); }
 .set-input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring-color); }
-.set-done { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-sm); border: 1px solid var(--studio-line, var(--border-default)); background: var(--surface-track); color: var(--text-secondary); cursor: pointer; }
-.set-done[data-done='true'] { background: var(--state-success); border-color: var(--state-success); color: var(--text-on-state); }
 .set-index { font-family: ui-monospace, monospace; font-size: var(--fs-xs); color: var(--text-secondary); }
 .set-type-tag { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--state-warning-strong, var(--state-warning)); }
 @media (max-width: 560px) { .set-row { grid-template-columns: 24px 1fr 1fr 54px 36px; gap: 5px; } }
@@ -2847,6 +3913,8 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
 [data-studio='workout'] { --studio-accent: var(--d-workout-accent); --studio-accent-line: color-mix(in srgb, var(--d-workout-accent) 42%, transparent); --studio-accent-soft: color-mix(in srgb, var(--d-workout-accent) 16%, transparent); --studio-accent-ink: var(--d-workout-accent-strong); --studio-panel: var(--d-workout-surface); --studio-line: var(--d-workout-border); --studio-line-strong: var(--d-workout-border-accent); --studio-rail-bg: var(--d-workout-raised); }
 [data-studio='reading'] { --studio-accent: var(--d-reading-accent); --studio-accent-line: var(--d-reading-border-accent); --studio-accent-soft: color-mix(in srgb, var(--d-reading-accent) 14%, transparent); --studio-accent-ink: var(--d-reading-accent-strong); --studio-panel: var(--d-reading-surface); --studio-line: var(--d-reading-border); --studio-line-strong: var(--d-reading-border-accent); --studio-rail-bg: var(--d-reading-raised); }
 [data-studio='drawing'] { --studio-accent: var(--d-drawing-accent); --studio-accent-line: var(--d-drawing-border-accent); --studio-accent-soft: color-mix(in srgb, var(--d-drawing-accent) 15%, transparent); --studio-accent-ink: var(--d-drawing-accent-strong); --studio-panel: var(--d-drawing-surface); --studio-line: var(--d-drawing-border); --studio-line-strong: var(--d-drawing-border-accent); --studio-rail-bg: var(--d-drawing-raised); --studio-tile-bg: var(--d-drawing-raised); }
+[data-studio='walking'] { --studio-accent: var(--d-walking-accent); --studio-accent-line: var(--d-walking-border-accent); --studio-accent-soft: color-mix(in srgb, var(--d-walking-accent) 15%, transparent); --studio-accent-ink: var(--d-walking-accent-strong); --studio-panel: var(--d-walking-surface); --studio-line: var(--d-walking-border); --studio-line-strong: var(--d-walking-border-accent); --studio-rail-bg: var(--d-walking-raised); --studio-tile-bg: var(--d-walking-raised); }
+[data-studio='courses'] { --studio-accent: var(--d-courses-accent); --studio-accent-line: var(--d-courses-border-accent); --studio-accent-soft: color-mix(in srgb, var(--d-courses-accent) 14%, transparent); --studio-accent-ink: var(--d-courses-accent-strong); --studio-panel: var(--d-courses-surface); --studio-line: var(--d-courses-border); --studio-line-strong: var(--d-courses-border-accent); --studio-rail-bg: var(--d-courses-raised); --studio-tile-bg: var(--d-courses-raised); }
 
 /* ============================================================
    NUQTA — Exercise Library
@@ -2933,8 +4001,7 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
 .ex-day-rest { opacity: 0.6; }
 .ex-day-done { border-color: color-mix(in srgb, var(--state-success) 40%, var(--border-default)); }
 .ex-day-head { display: flex; align-items: center; gap: var(--sp-2); padding: 8px 10px; }
-.ex-day-check { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-sm); border: 1px solid var(--border-default); background: transparent; color: var(--text-tertiary); cursor: pointer; flex: none; }
-.ex-day-done .ex-day-check { color: var(--state-success); border-color: color-mix(in srgb, var(--state-success) 40%, var(--border-default)); }
+.ex-day-spring { flex: none; }
 .ex-day-rest-icon { display: grid; place-items: center; width: 26px; height: 26px; color: var(--text-tertiary); flex: none; }
 .ex-day-title { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; background: transparent; border: 0; cursor: pointer; text-align: start; color: var(--text-primary); font-size: var(--fs-sm); }
 .ex-day-caret { display: grid; place-items: center; background: transparent; border: 0; color: var(--text-tertiary); cursor: pointer; flex: none; }
@@ -2959,4 +4026,2527 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
 
 @media (prefers-reduced-motion: reduce) {
   .ex-card:hover { transform: none; }
+}
+/* ============================================================
+   NUQTA — Walking Studio
+   The scene is a single inline SVG. Every animation is CSS, so it can be
+   switched off wholesale under prefers-reduced-motion and paused by dropping
+   `.is-walking` from the <svg>.
+   ============================================================ */
+
+.walk-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg, 18px);
+  border: 1px solid var(--studio-line, var(--border-default));
+  background: var(--studio-panel, var(--surface-raised));
+  isolation: isolate;
+}
+
+/* Cycle length is emitted by scripts/walk-cycle.mjs, never hand-typed: the keyframes and
+   the timing have to be retuned together or the planted foot starts skating. */
+.walk-scene { display: block; width: 100%; height: 100%; --walk-cycle: 1.1s; }
+
+/* --- parallax --------------------------------------------------------
+   Each depth band is a tile repeated side by side in the SVG, and every band
+   slides exactly one tile width per loop. That makes the frame at 100%
+   pixel-identical to 0%, so the loop has no seam — a band that drifts a few
+   pixels and snaps back is what makes a landscape look frozen.
+
+   Speeds and durations are generated from the stride length by
+   scripts/walk-cycle.mjs, so the ground plane moves at exactly the speed the
+   planted foot implies. The ground bands (path, flowers) must share the
+   walker's reference speed or the feet skate against the path.
+   -------------------------------------------------------------------- */
+.walk-band { will-change: transform; }
+
+/* --- walk cycle -------------------------------------------------------
+   Keyframes are generated by scripts/walk-cycle.mjs from an inverse-kinematics
+   solve: the ankle is pinned to the ground while the foot is planted, so the
+   sole neither skates nor floats. Each bone rotates about its own joint
+   because the joint sits at that group's local origin.
+   -------------------------------------------------------------------- */
+
+/* Base pose: with nothing animating (idle, or reduced motion) the limbs rest with
+   the sole flat on the ground line. Same solver, so the walker never stands
+   straight-legged with its feet below the grass. */
+.walk-scene .walk-thigh-bone { transform: rotate(-12.479deg); }
+.walk-scene .walk-shin-bone { transform: rotate(26.917deg); }
+.walk-scene .walk-foot-bone { transform: rotate(-14.438deg); }
+
+/* The far leg is half a cycle behind the near one. Offset by animation-delay
+   rather than reversing the curve: the curve is not symmetric, so `reverse`
+   would run the stride backwards instead of offsetting it. */
+.walk-scene.is-walking .walk-leg--near .walk-thigh-bone { animation: walk-thigh var(--walk-cycle) linear infinite; }
+.walk-scene.is-walking .walk-leg--far .walk-thigh-bone { animation: walk-thigh var(--walk-cycle) linear infinite; animation-delay: calc(var(--walk-cycle) / -2); }
+.walk-scene.is-walking .walk-leg--near .walk-shin-bone { animation: walk-shin var(--walk-cycle) linear infinite; }
+.walk-scene.is-walking .walk-leg--far .walk-shin-bone { animation: walk-shin var(--walk-cycle) linear infinite; animation-delay: calc(var(--walk-cycle) / -2); }
+.walk-scene.is-walking .walk-leg--near .walk-foot-bone { animation: walk-foot var(--walk-cycle) linear infinite; }
+.walk-scene.is-walking .walk-leg--far .walk-foot-bone { animation: walk-foot var(--walk-cycle) linear infinite; animation-delay: calc(var(--walk-cycle) / -2); }
+
+/* Arms counter-swing against the same-side leg. */
+.walk-scene.is-walking .walk-arm--near .walk-arm-swing { animation: walk-arm var(--walk-cycle) linear infinite; }
+.walk-scene.is-walking .walk-arm--far .walk-arm-swing { animation: walk-arm var(--walk-cycle) linear infinite; animation-delay: calc(var(--walk-cycle) / -2); }
+.walk-scene.is-walking .walk-arm--near .walk-forearm-group { animation: walk-forearm var(--walk-cycle) linear infinite; }
+.walk-scene.is-walking .walk-arm--far .walk-forearm-group { animation: walk-forearm var(--walk-cycle) linear infinite; animation-delay: calc(var(--walk-cycle) / -2); }
+
+/* The head nods a little; the shadow tightens as the body rises. */
+.walk-scene.is-walking .walk-head { animation: walk-head var(--walk-cycle) ease-in-out infinite; }
+.walk-scene.is-walking .walk-shadow { animation: walk-shadow 0.55s ease-in-out infinite; }
+
+@keyframes walk-head {
+  0%, 100% { transform: rotate(-1.2deg); }
+  50% { transform: rotate(1.2deg); }
+}
+@keyframes walk-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.26; }
+  50% { transform: scaleX(0.92); opacity: 0.21; }
+}
+
+/* Idle: the figure breathes, the world holds still. */
+.walk-scene.is-idle .walk-figure { animation: walk-breathe 5.5s ease-in-out infinite; }
+@keyframes walk-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.6px); }
+}
+
+/* Ambient life — deliberately slow so it reads as weather, not motion. */
+.walk-bird { animation: walk-flap 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.walk-bird--b { animation-delay: -0.5s; }
+.walk-bird--c { animation-delay: -1s; }
+@keyframes walk-flap {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.55); }
+}
+
+/* Trees sway about the base of the trunk, which sits at their group origin. */
+.walk-tree { animation: walk-sway 8s ease-in-out infinite; }
+@keyframes walk-sway {
+  0%, 100% { transform: rotate(-0.45deg); }
+  50% { transform: rotate(0.45deg); }
+}
+
+/* Flowers pivot where the stem meets the ground. */
+.walk-flower { animation: walk-flower-sway 4.2s ease-in-out infinite; animation-delay: var(--flower-delay, 0s); }
+@keyframes walk-flower-sway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+.walk-sun { animation: walk-pulse 9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes walk-pulse {
+  0%, 100% { opacity: 0.9; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes walk-thigh {
+  0% { transform: rotate(-13.742deg); }
+  5% { transform: rotate(-18.109deg); }
+  10% { transform: rotate(-18.309deg); }
+  15% { transform: rotate(-17.591deg); }
+  20% { transform: rotate(-16.304deg); }
+  25% { transform: rotate(-14.580deg); }
+  30% { transform: rotate(-12.479deg); }
+  35% { transform: rotate(-10.024deg); }
+  40% { transform: rotate(-7.206deg); }
+  45% { transform: rotate(-3.981deg); }
+  50% { transform: rotate(-0.228deg); }
+  55% { transform: rotate(4.388deg); }
+  60% { transform: rotate(13.104deg); }
+  65% { transform: rotate(-4.162deg); }
+  70% { transform: rotate(-13.865deg); }
+  75% { transform: rotate(-22.511deg); }
+  80% { transform: rotate(-29.563deg); }
+  85% { transform: rotate(-33.869deg); }
+  90% { transform: rotate(-34.326deg); }
+  95% { transform: rotate(-30.006deg); }
+  100% { transform: rotate(-13.742deg); }
+}
+
+@keyframes walk-shin {
+  0% { transform: rotate(0.687deg); }
+  5% { transform: rotate(14.783deg); }
+  10% { transform: rotate(19.980deg); }
+  15% { transform: rotate(23.256deg); }
+  20% { transform: rotate(25.351deg); }
+  25% { transform: rotate(26.533deg); }
+  30% { transform: rotate(26.917deg); }
+  35% { transform: rotate(26.533deg); }
+  40% { transform: rotate(25.351deg); }
+  45% { transform: rotate(23.256deg); }
+  50% { transform: rotate(19.980deg); }
+  55% { transform: rotate(14.783deg); }
+  60% { transform: rotate(0.687deg); }
+  65% { transform: rotate(36.897deg); }
+  70% { transform: rotate(52.199deg); }
+  75% { transform: rotate(61.219deg); }
+  80% { transform: rotate(64.263deg); }
+  85% { transform: rotate(61.219deg); }
+  90% { transform: rotate(52.199deg); }
+  95% { transform: rotate(36.897deg); }
+  100% { transform: rotate(0.687deg); }
+}
+
+@keyframes walk-foot {
+  0% { transform: rotate(13.055deg); }
+  5% { transform: rotate(3.326deg); }
+  10% { transform: rotate(-1.670deg); }
+  15% { transform: rotate(-5.665deg); }
+  20% { transform: rotate(-9.047deg); }
+  25% { transform: rotate(-11.954deg); }
+  30% { transform: rotate(-14.438deg); }
+  35% { transform: rotate(-16.509deg); }
+  40% { transform: rotate(-18.144deg); }
+  45% { transform: rotate(-19.275deg); }
+  50% { transform: rotate(-19.751deg); }
+  55% { transform: rotate(-19.171deg); }
+  60% { transform: rotate(-13.791deg); }
+  65% { transform: rotate(-32.736deg); }
+  70% { transform: rotate(-38.334deg); }
+  75% { transform: rotate(-38.708deg); }
+  80% { transform: rotate(-34.700deg); }
+  85% { transform: rotate(-27.351deg); }
+  90% { transform: rotate(-17.873deg); }
+  95% { transform: rotate(-6.892deg); }
+  100% { transform: rotate(13.055deg); }
+}
+
+@keyframes walk-arm {
+  0% { transform: rotate(8.245deg); }
+  5% { transform: rotate(10.866deg); }
+  10% { transform: rotate(10.986deg); }
+  15% { transform: rotate(10.555deg); }
+  20% { transform: rotate(9.782deg); }
+  25% { transform: rotate(8.748deg); }
+  30% { transform: rotate(7.487deg); }
+  35% { transform: rotate(6.014deg); }
+  40% { transform: rotate(4.324deg); }
+  45% { transform: rotate(2.389deg); }
+  50% { transform: rotate(0.137deg); }
+  55% { transform: rotate(-2.633deg); }
+  60% { transform: rotate(-7.863deg); }
+  65% { transform: rotate(2.497deg); }
+  70% { transform: rotate(8.319deg); }
+  75% { transform: rotate(13.507deg); }
+  80% { transform: rotate(17.738deg); }
+  85% { transform: rotate(20.321deg); }
+  90% { transform: rotate(20.596deg); }
+  95% { transform: rotate(18.003deg); }
+  100% { transform: rotate(8.245deg); }
+}
+
+@keyframes walk-forearm {
+  0% { transform: rotate(-11.436deg); }
+  5% { transform: rotate(-12.527deg); }
+  10% { transform: rotate(-12.577deg); }
+  15% { transform: rotate(-12.398deg); }
+  20% { transform: rotate(-12.076deg); }
+  25% { transform: rotate(-11.645deg); }
+  30% { transform: rotate(-11.120deg); }
+  35% { transform: rotate(-10.506deg); }
+  40% { transform: rotate(-9.802deg); }
+  45% { transform: rotate(-8.995deg); }
+  50% { transform: rotate(-8.057deg); }
+  55% { transform: rotate(-6.903deg); }
+  60% { transform: rotate(-4.724deg); }
+  65% { transform: rotate(-9.040deg); }
+  70% { transform: rotate(-11.466deg); }
+  75% { transform: rotate(-13.628deg); }
+  80% { transform: rotate(-15.391deg); }
+  85% { transform: rotate(-16.467deg); }
+  90% { transform: rotate(-16.582deg); }
+  95% { transform: rotate(-15.501deg); }
+  100% { transform: rotate(-11.436deg); }
+}
+
+@keyframes walk-scroll--clouds {
+  from { transform: translateX(0); }
+  to { transform: translateX(-400px); }
+}
+
+@keyframes walk-scroll--ridge-far {
+  from { transform: translateX(0); }
+  to { transform: translateX(-800px); }
+}
+
+@keyframes walk-scroll--ridge-near {
+  from { transform: translateX(0); }
+  to { transform: translateX(-800px); }
+}
+
+@keyframes walk-scroll--trees-far {
+  from { transform: translateX(0); }
+  to { transform: translateX(-400px); }
+}
+
+@keyframes walk-scroll--trees {
+  from { transform: translateX(0); }
+  to { transform: translateX(-800px); }
+}
+
+@keyframes walk-scroll--path {
+  from { transform: translateX(0); }
+  to { transform: translateX(-400px); }
+}
+
+@keyframes walk-scroll--flowers {
+  from { transform: translateX(0); }
+  to { transform: translateX(-400px); }
+}
+
+@keyframes walk-scroll--foreground {
+  from { transform: translateX(0); }
+  to { transform: translateX(-200px); }
+}
+
+
+
+.walk-scene.is-walking .walk-band--clouds { animation: walk-scroll--clouds 67.69s linear infinite; }
+
+.walk-scene.is-walking .walk-band--ridge-far { animation: walk-scroll--ridge-far 101.54s linear infinite; }
+
+.walk-scene.is-walking .walk-band--ridge-near { animation: walk-scroll--ridge-near 63.46s linear infinite; }
+
+.walk-scene.is-walking .walk-band--trees-far { animation: walk-scroll--trees-far 22.56s linear infinite; }
+
+.walk-scene.is-walking .walk-band--trees { animation: walk-scroll--trees 31.24s linear infinite; }
+
+.walk-scene.is-walking .walk-band--path { animation: walk-scroll--path 10.15s linear infinite; }
+
+.walk-scene.is-walking .walk-band--flowers { animation: walk-scroll--flowers 10.15s linear infinite; }
+
+.walk-scene.is-walking .walk-band--foreground { animation: walk-scroll--foreground 3.38s linear infinite; }
+
+/* --- timer readout --------------------------------------------------- */
+.walk-timer {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.walk-stage-progress {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  background: color-mix(in srgb, var(--studio-accent, var(--brand)) 22%, transparent);
+  z-index: 2;
+}
+.walk-stage-progress span {
+  display: block;
+  height: 100%;
+  background: var(--studio-accent, var(--brand));
+  transition: width 700ms linear;
+}
+
+/* --- pace ring ------------------------------------------------------- */
+.walk-ring-track { stroke: color-mix(in srgb, var(--studio-accent, var(--brand)) 18%, transparent); }
+.walk-ring-fill { stroke: var(--studio-accent, var(--brand)); transition: stroke-dashoffset 600ms linear; }
+
+/* --- optional metric inputs ------------------------------------------ */
+.walk-manual-row {
+  display: grid;
+  gap: var(--sp-2);
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+}
+
+@media (max-width: 640px) {
+  .walk-stage { border-radius: var(--r-md, 14px); }
+  .walk-timer { font-size: clamp(2.4rem, 13vw, 3.4rem); }
+}
+
+/* Nothing in the scene moves when the user asks for stillness; the walker
+   simply stands in the meadow, limbs in the resting pose set above. */
+@media (prefers-reduced-motion: reduce) {
+  .walk-scene .walk-band,
+  .walk-scene .walk-figure,
+  .walk-scene .walk-head,
+  .walk-scene .walk-shadow,
+  .walk-scene .walk-thigh-bone,
+  .walk-scene .walk-shin-bone,
+  .walk-scene .walk-foot-bone,
+  .walk-scene .walk-arm-swing,
+  .walk-scene .walk-forearm-group,
+  .walk-scene .walk-bird,
+  .walk-scene .walk-tree,
+  .walk-scene .walk-flower,
+  .walk-scene .walk-sun {
+    animation: none !important;
+  }
+  .walk-stage-progress span,
+  .walk-ring-fill { transition: none; }
+}
+
+/* ============================================================
+   INTERACTION LAYER (dialogs + feedback)
+   ------------------------------------------------------------
+   The in-app replacement for window.alert / confirm / prompt.
+   Motion is transform+opacity only, and is disabled wholesale
+   under prefers-reduced-motion.
+   ============================================================ */
+@keyframes nuqtaDialogIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes nuqtaToastIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.nuqta-dialog-in {
+  animation: nuqtaDialogIn var(--dur-base) var(--ease-spring) both;
+}
+
+.nuqta-toast-in {
+  animation: nuqtaToastIn var(--dur-base) var(--ease-spring) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nuqta-dialog-in,
+  .nuqta-toast-in {
+    animation: none !important;
+  }
+}
+
+/* ------------------------------------------------------------
+   Time wheel (NuqtaTimePicker)
+   A drum rather than a list: rows rotate away from the centre and
+   the settled row is upright. Scroll-snap does the physical
+   settling so momentum matches the platform.
+   ------------------------------------------------------------ */
+.nuqta-wheel {
+  width: 62px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  /* The drum is a 3D surface; without this the rows would sit flat. */
+  perspective: 420px;
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+  outline: none;
+  mask-image: linear-gradient(to bottom, transparent, #000 26%, #000 74%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 26%, #000 74%, transparent);
+}
+
+.nuqta-wheel::-webkit-scrollbar {
+  display: none;
+}
+
+.nuqta-wheel:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring-color);
+}
+
+.nuqta-wheel-item {
+  display: grid;
+  place-items: center;
+  scroll-snap-align: center;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--dur-fast) linear;
+  will-change: transform, opacity;
+}
+
+.nuqta-wheel-item.is-selected {
+  color: var(--text-primary);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-base);
+}
+
+/* The band marking the settled row. Sits on the frame, not the scroller,
+   so it stays put while the drum moves underneath it. */
+.nuqta-wheel-frame {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.nuqta-wheel-frame::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 40px;
+  transform: translateY(-50%);
+  border-radius: var(--r-sm);
+  border-top: 1px solid var(--brand-soft-border);
+  border-bottom: 1px solid var(--brand-soft-border);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nuqta-wheel {
+    scroll-behavior: auto;
+  }
+  .nuqta-wheel-item {
+    transition: none;
+  }
+}
+
+/* ===========================================================================
+   Courses — library covers and the opened playlist
+   ---------------------------------------------------------------------------
+   A course card is the playlist's own artwork. The title and channel sit on the
+   image over an upward glass gradient that dissolves into the picture, so the
+   cover stays the subject and the text never needs a solid panel behind it.
+
+   The same gradient language is reused by the playlist hero, so opening a card
+   feels like the cover expanding rather than a different screen.
+   =========================================================================== */
+
+/* Covers carry the whole card, so the grid gives them room: one column on a
+   phone, two from the small breakpoint, three when the studio has the width. */
+.course-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+}
+
+@media (min-width: 640px) {
+  .course-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .course-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-4);
+  }
+}
+
+.course-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  isolation: isolate;
+  overflow: hidden;
+  text-align: start;
+  border: 1px solid var(--studio-line, var(--border-default));
+  /* One step rounder than a studio tile: these are artwork, not panels. */
+  border-radius: var(--r-xl);
+  background: var(--studio-rail-bg, var(--surface-raised));
+  box-shadow: var(--elev-1);
+  cursor: pointer;
+  transition:
+    transform var(--dur-base) var(--ease-standard),
+    box-shadow var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard);
+}
+
+.course-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--studio-accent-line, var(--border-strong));
+  box-shadow: var(--elev-2);
+}
+
+.course-card:focus-visible {
+  outline: 2px solid var(--ring-color, var(--studio-accent, var(--brand)));
+  outline-offset: 2px;
+}
+
+.course-card-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--studio-rail-bg, var(--surface-raised));
+}
+
+.course-card-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform var(--dur-slow) var(--ease-standard);
+}
+
+.course-card:hover .course-card-cover {
+  transform: scale(1.03);
+}
+
+/* The fallback is deliberately a designed surface, not a broken-image icon.
+   It is a dark plate in both themes because it stands in for a photograph and
+   carries white text; a theme-following light surface would leave the title
+   unreadable. */
+.course-card-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--studio-accent-strong, #7dd3fc);
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgba(56, 189, 248, 0.22), transparent 62%),
+    radial-gradient(100% 80% at 100% 100%, rgba(56, 189, 248, 0.1), transparent 60%),
+    linear-gradient(155deg, #16222b, #0a1114 70%);
+}
+
+.course-card-fallback svg {
+  width: 30px;
+  height: 30px;
+  opacity: 0.55;
+}
+
+/* Bottom-anchored text over a gradient that fades to nothing well above the
+   title, so the image reads as continuous rather than sitting under a band.
+   The height is a fixed share of the cover, not of the text, so every card in
+   the grid has identical gradient geometry however long its title is. */
+.course-card-scrim {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 62%;
+  padding: 0 14px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  /* Contrast only. The softening is the job of `.course-blur`, so this layer
+     must not blur a second time: two stacked backdrop-filters multiply, and the
+     cover loses the artwork the card is selling. The gradient is lighter than a
+     plain scrim because it now sits on an already-blurred image. */
+  background: linear-gradient(
+    to top,
+    rgba(4, 8, 12, 0.86) 0%,
+    rgba(4, 8, 12, 0.7) 30%,
+    rgba(4, 8, 12, 0.34) 62%,
+    rgba(4, 8, 12, 0) 100%
+  );
+}
+
+/* Progressive blur: one band per step of blur, each fading in from the band
+   below it. The stack covers the lower half where the title sits; the top band
+   is nearly clear so the artwork stays readable. */
+.course-blur {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 58%;
+  pointer-events: none;
+}
+
+.course-blur-band {
+  position: absolute;
+  inset: 0;
+}
+
+.course-card-title {
+  color: #fff;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+  letter-spacing: -0.005em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.course-card-channel {
+  color: rgba(255, 255, 255, 0.76);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Cover text stays white in both themes: it sits on artwork, not on a surface.
+   The legacy light-mode `p { color: … !important }` rule would otherwise
+   repaint it dark against a dark scrim. Hero and row text sit on real surfaces,
+   so they keep following the theme. */
+.light-mode .course-card-title {
+  color: #fff !important;
+}
+
+.light-mode .course-card-channel {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+
+/* Progress reads as a thin rule on the cover, so it never competes with text. */
+.course-card-progress {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.course-card-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--studio-accent, var(--brand));
+  transition: width var(--dur-slow) var(--ease-standard);
+}
+
+.course-card-done {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--tone-success) 90%, black);
+  color: var(--text-on-state);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* --------------------------- opened playlist --------------------------- */
+
+/* Hero + list. On wide screens the hero is a side panel beside the list, which
+   is the YouTube playlist composition at a width NUQTA actually has. */
+.course-layout {
+  display: grid;
+  gap: var(--sp-5);
+  align-items: start;
+  min-width: 0;
+}
+
+@media (min-width: 1080px) {
+  .course-layout {
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+    gap: var(--sp-5);
+  }
+  .course-hero {
+    position: sticky;
+    top: var(--sp-4);
+  }
+}
+
+.course-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.course-hero-art {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  border: 1px solid var(--studio-line, var(--border-default));
+  background: var(--studio-rail-bg, var(--surface-raised));
+  box-shadow: var(--elev-2);
+}
+
+.course-hero-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.course-hero-art .course-card-fallback svg {
+  width: 38px;
+  height: 38px;
+}
+
+.course-hero-title {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-heavy);
+  line-height: var(--lh-tight);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.course-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.course-hero-meta .dot-sep::before {
+  content: '·';
+  margin-inline: 2px;
+}
+
+.course-hero-desc {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-relaxed, 1.7);
+  color: var(--text-secondary);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-line;
+}
+
+.course-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.course-hero-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+  background: var(--studio-accent, var(--brand));
+  color: var(--text-on-accent);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+  transition: filter var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
+}
+
+.course-hero-play:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+
+.course-hero-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.course-hero-progress-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.course-hero-progress-label strong {
+  font-size: var(--fs-xs);
+  color: var(--text-primary);
+}
+
+/* ------------------------------ video list ------------------------------ */
+
+.course-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.course-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-2);
+  margin-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--studio-line, var(--border-default));
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.course-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-3);
+  padding: 8px;
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard);
+}
+
+.course-row:hover {
+  background: var(--studio-rail-bg, var(--surface-raised));
+  border-color: var(--studio-line, var(--border-default));
+}
+
+/* The first unwatched lesson is the one to press next; it is marked, not loud. */
+.course-row[data-active='true'] {
+  background: var(--studio-accent-soft, var(--surface-active));
+  border-color: var(--studio-accent-line, var(--border-strong));
+}
+
+.course-row-thumb {
+  position: relative;
+  width: 132px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--studio-rail-bg, var(--surface-raised));
+  flex-shrink: 0;
+}
+
+.course-row-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.course-row-thumb .course-card-fallback svg {
+  width: 18px;
+  height: 18px;
+}
+
+.course-row-duration {
+  position: absolute;
+  inset-inline-end: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(4, 8, 12, 0.82);
+  color: #fff;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+}
+
+.course-row-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.course-row-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.course-row-title {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+  color: var(--text-primary);
+  text-decoration: none;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.course-row-title:hover {
+  color: var(--studio-accent-ink, var(--brand-strong));
+}
+
+.course-row[data-done='true'] .course-row-title {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+.course-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+  min-width: 0;
+}
+
+.course-row-meta > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.course-row-unavailable {
+  font-size: var(--fs-xs);
+  font-style: italic;
+  color: var(--text-tertiary);
+}
+
+/* Playback indicator: the lesson the "continue" action will open. */
+.course-row-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: var(--r-full);
+  background: var(--studio-accent-soft, var(--surface-active));
+  color: var(--studio-accent-ink, var(--brand-strong));
+  font-size: 10px;
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.course-row-now .bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 9px;
+}
+
+.course-row-now .bars i {
+  width: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  animation: course-bars 1s var(--ease-standard) infinite alternate;
+}
+
+.course-row-now .bars i:nth-child(1) { height: 4px; animation-delay: 0ms; }
+.course-row-now .bars i:nth-child(2) { height: 8px; animation-delay: 160ms; }
+.course-row-now .bars i:nth-child(3) { height: 6px; animation-delay: 320ms; }
+
+@keyframes course-bars {
+  from { transform: scaleY(0.45); }
+  to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .course-card,
+  .course-card-cover,
+  .course-card-progress > span,
+  .course-hero-play,
+  .course-row {
+    transition: none;
+  }
+  .course-card:hover {
+    transform: none;
+  }
+  .course-card:hover .course-card-cover {
+    transform: none;
+  }
+  .course-row-now .bars i {
+    animation: none;
+  }
+}
+
+/* Below the side-panel breakpoint the hero stacks above the list and stops
+   sticking. The row thumbnail shrinks first, since the title is the content. */
+@media (max-width: 720px) {
+  .course-layout {
+    gap: var(--sp-4);
+  }
+  .course-row {
+    gap: var(--sp-2);
+    padding: 6px;
+  }
+  .course-row-thumb {
+    width: 104px;
+  }
+  .course-hero-title {
+    font-size: var(--fs-base);
+  }
+  .course-hero-play {
+    height: 38px;
+    padding: 0 14px;
+  }
+}
+
+/* ============================================================
+   TIMELINE WORKSPACE
+   ------------------------------------------------------------
+   A canvas-first temporal workspace, not a card inside Calendar.
+   The canvas owns the horizontal space; the toolbar is compact and
+   the inspector is an optional column. Colours come only from the
+   semantic tokens so light mode follows for free.
+   ============================================================ */
+.tl-root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: calc(100vh - 190px);
+  min-width: 0;
+}
+
+/* ---------- toolbar ---------- */
+.tl-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border-soft);
+  background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.tl-toolbar-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-inline-end: auto;
+}
+
+.tl-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-heavy);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tone-accent);
+}
+
+.tl-eyebrow .line {
+  width: 18px;
+  height: 1px;
+  background: var(--border-default);
+}
+
+.tl-range {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.tl-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 4px;
+  border-radius: var(--r-sm);
+}
+
+.tl-zoom {
+  border: 1px solid var(--border-soft);
+  background: var(--surface-inset);
+}
+
+.tl-zoom-label {
+  min-width: 62px;
+  text-align: center;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--text-secondary);
+}
+
+.tl-search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-inline: var(--sp-3);
+  border-radius: var(--r-full);
+  border: 1px solid var(--border-soft);
+  background: var(--surface-inset);
+  color: var(--text-tertiary);
+  min-width: 180px;
+}
+
+.tl-search input {
+  border: 0;
+  background: transparent;
+  min-height: 32px;
+  padding: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-primary);
+}
+
+.tl-count {
+  margin-inline-start: 2px;
+  min-width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--r-full);
+  background: var(--surface-active);
+  font-size: 10px;
+  font-weight: var(--fw-bold);
+}
+
+/* ---------- presets ---------- */
+.tl-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tl-preset {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--r-full);
+  padding: 6px 12px;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.tl-preset:hover {
+  background: var(--surface-chip);
+  color: var(--text-primary);
+}
+
+.tl-preset.is-active {
+  background: var(--brand-soft);
+  border-color: var(--brand-soft-border);
+  color: var(--tone-accent);
+}
+
+.tl-preset-hint {
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+  margin-inline-start: var(--sp-2);
+}
+
+/* ---------- lanes panel ---------- */
+.tl-lanes-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  border: 1px dashed var(--border-soft);
+  background: var(--surface-inset);
+}
+
+.tl-lane-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  transition: all var(--dur-fast);
+}
+
+.tl-lane-chip.is-on {
+  border-color: var(--border-default);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+/* ---------- body ---------- */
+.tl-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  min-height: 0;
+  flex: 1;
+}
+
+.tl-body.has-inspector {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.tl-canvas-wrap {
+  min-width: 0;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border-soft);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface-raised) 92%, transparent),
+    color-mix(in srgb, var(--surface-sunken) 88%, transparent)
+  );
+  overflow: hidden;
+}
+
+.tl-canvas {
+  /* A time axis runs left-to-right in every locale. Only the labels are localised,
+     so the canvas stays LTR and `left`-positioned items always agree with the
+     sticky rail — under `dir="rtl"` an inline-start rail would sit on the right
+     while items measured from the left. */
+  direction: ltr;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-height: min(72vh, 720px);
+  scrollbar-gutter: stable;
+}
+
+.tl-canvas-inner {
+  position: relative;
+  padding-bottom: var(--sp-4);
+}
+
+/* ---------- ruler ---------- */
+.tl-ruler-row {
+  display: flex;
+  align-items: stretch;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.tl-ruler-rail {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex-shrink: 0;
+  background: inherit;
+  border-inline-end: 1px solid var(--border-soft);
+}
+
+.tl-ruler {
+  position: relative;
+  height: 40px;
+  flex-shrink: 0;
+}
+
+.tl-tick {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-inline-start: 1px solid color-mix(in srgb, var(--border-soft) 70%, transparent);
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 6px;
+  padding-inline-start: 5px;
+  overflow: hidden;
+}
+
+.tl-tick.is-major {
+  border-inline-start-color: var(--border-default);
+}
+
+.tl-tick-label {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.tl-tick.is-major .tl-tick-label {
+  color: var(--text-secondary);
+}
+
+/* ---------- lanes ---------- */
+.tl-lane {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-soft) 55%, transparent);
+}
+
+.tl-lane:last-child {
+  border-bottom: 0;
+}
+
+.tl-lane-rail {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  background: color-mix(in srgb, var(--surface-raised) 96%, transparent);
+  border-inline-end: 1px solid var(--border-soft);
+  color: var(--text-secondary);
+}
+
+.tl-lane-label {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-lane-count {
+  margin-inline-start: auto;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-lane-track {
+  position: relative;
+  flex-shrink: 0;
+  padding-block: var(--sp-2);
+}
+
+.tl-gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--border-soft) 42%, transparent);
+  pointer-events: none;
+}
+
+.tl-gridline.is-major {
+  background: color-mix(in srgb, var(--border-default) 55%, transparent);
+}
+
+/* ---------- items ---------- */
+.tl-item {
+  position: absolute;
+  height: 22px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border-default);
+  background: var(--surface-chip);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 7px;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  transition: transform var(--dur-fast), box-shadow var(--dur-fast), border-color var(--dur-fast);
+  touch-action: none;
+}
+
+.tl-item.is-draggable {
+  cursor: grab;
+}
+
+.tl-item.is-draggable:active {
+  cursor: grabbing;
+}
+
+/* Actual = solid, recorded. Planned = hollow, intended. The fill is the
+   distinction, so the two never read as the same kind of fact. */
+.tl-item--actual {
+  background: color-mix(in srgb, var(--tone-success) 18%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--tone-success) 42%, transparent);
+}
+
+.tl-item--planned {
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text-tertiary) 45%, transparent);
+  color: var(--text-secondary);
+}
+
+.tl-item--milestone {
+  border-radius: var(--r-full);
+  width: 18px !important;
+  min-width: 18px !important;
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.tl-item--milestone .tl-item-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: var(--tone-warning);
+}
+
+.tl-item--point .tl-item-mark {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--text-tertiary);
+}
+
+.tl-item--actual.tl-item--point .tl-item-mark {
+  background: var(--tone-success);
+}
+
+.tl-item--range {
+  height: 24px;
+  border-radius: var(--r-sm);
+}
+
+.tl-item:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--elev-1);
+  z-index: 1;
+}
+
+.tl-item.is-selected {
+  border-color: var(--tone-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-accent) 30%, transparent);
+  z-index: 1;
+}
+
+.tl-item:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.tl-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-item-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+  background: transparent;
+}
+
+.tl-item-handle--start {
+  inset-inline-start: 0;
+}
+
+.tl-item-handle--end {
+  inset-inline-end: 0;
+}
+
+/* ---------- now indicator ---------- */
+.tl-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--tone-danger);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tl-now-dot {
+  position: absolute;
+  top: 34px;
+  inset-inline-start: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-full);
+  background: var(--tone-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone-danger) 22%, transparent);
+}
+
+/* ---------- inspector ---------- */
+.tl-inspector {
+  min-width: 0;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border-soft);
+  background: color-mix(in srgb, var(--surface-raised) 90%, transparent);
+  padding: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-height: min(72vh, 720px);
+  overflow-y: auto;
+}
+
+.tl-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.tl-inspector-title {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  line-height: var(--lh-snug);
+}
+
+.tl-inspector-sub {
+  margin: 0;
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+}
+
+.tl-facts {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.tl-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-soft) 60%, transparent);
+}
+
+.tl-facts dt {
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+}
+
+.tl-facts dd {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  text-align: end;
+}
+
+.tl-readonly {
+  margin: 0;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-normal);
+  color: var(--text-tertiary);
+  padding: var(--sp-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+}
+
+.tl-inspector-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-6) var(--sp-3);
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-normal);
+}
+
+.tl-inspector-empty p {
+  margin: 0;
+}
+
+/* ---------- backlog ---------- */
+.tl-backlog {
+  margin-top: auto;
+  border-top: 1px dashed var(--border-soft);
+  padding-top: var(--sp-3);
+}
+
+.tl-backlog h3 {
+  margin: 0 0 var(--sp-2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-heavy);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+}
+
+.tl-backlog h3 span {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-backlog ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tl-backlog button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-micro);
+  text-align: start;
+}
+
+.tl-backlog button:hover {
+  background: var(--surface-chip);
+  color: var(--text-primary);
+}
+
+.tl-backlog button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 1100px) {
+  .tl-body.has-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tl-inspector {
+    max-height: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .tl-toolbar {
+    padding: var(--sp-2);
+  }
+  .tl-toolbar-lead {
+    margin-inline-end: 0;
+    width: 100%;
+  }
+  .tl-range {
+    font-size: var(--fs-base);
+    white-space: normal;
+  }
+  .tl-search {
+    min-width: 0;
+    flex: 1;
+  }
+  .tl-preset-hint {
+    display: none;
+  }
+  .tl-canvas {
+    max-height: 62vh;
+  }
+  .tl-item {
+    height: 24px;
+  }
+}
+
+/* ---------- timeline: jump, display, drag ---------- */
+.tl-jump {
+  flex-shrink: 0;
+}
+
+.tl-jump button {
+  min-height: 34px;
+}
+
+.tl-display-panel {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  border: 1px dashed var(--border-soft);
+  background: var(--surface-inset);
+}
+
+.tl-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.tl-switch input {
+  accent-color: var(--tone-accent);
+  width: 15px;
+  height: 15px;
+}
+
+.tl-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.tl-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+}
+
+.tl-legend-swatch {
+  width: 14px;
+  height: 10px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border-default);
+}
+
+.tl-legend-swatch--actual {
+  background: color-mix(in srgb, var(--tone-success) 18%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--tone-success) 42%, transparent);
+}
+
+.tl-legend-swatch--planned {
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text-tertiary) 45%, transparent);
+}
+
+.tl-legend-swatch--milestone {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: var(--tone-warning);
+  border-color: var(--tone-warning);
+}
+
+/* A drag must read as "moving", not as a hover lift. */
+.tl-item.is-dragging {
+  transform: none;
+  z-index: 5;
+  opacity: 0.92;
+  box-shadow: var(--elev-2);
+  cursor: grabbing;
+}
+
+.tl-item.is-dragging:hover {
+  transform: none;
+}
+
+/* Items are focusable buttons; the ring must not be clipped by the lane. */
+.tl-lane-track {
+  overflow: visible;
+}
+
+/* ============================================================
+   Book catalogue search (Add / Edit book)
+   The dropdown is portal-rendered, so it is positioned inline and only
+   the rows and the small cover thumbnail need styling here.
+   ============================================================ */
+
+.bk-search-spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  border-top-color: var(--brand);
+  animation: bk-spin 0.7s linear infinite;
+}
+
+@keyframes bk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A fixed 2:3 box keeps every result row the same height whether or not the
+   catalogue supplied a cover, so the list never jumps while it fills in. */
+.bk-result-cover {
+  width: 34px;
+  height: 51px;
+  border-radius: var(--r-xs);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-chip);
+  color: var(--text-tertiary);
+}
+
+.bk-result-cover img {
+  width: 100%;
+  height: 100%;
+  /* The box is 2:3, the same proportion as a printed cover, so `cover`
+     fills it without distortion and crops only a stray edge. */
+  object-fit: cover;
+  display: block;
+}
+
+.bk-result-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-inset);
+  font-size: var(--fs-micro);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* The selected-cover preview in the form. */
+.bk-cover-preview {
+  width: 72px;
+  height: 108px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-default);
+  flex-shrink: 0;
+}
+
+.bk-cover-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* A catalogue cover fills the spine box exactly: the box is already 2:3, the
+   printed-cover ratio, so nothing is stretched or cropped away. */
+.book-spine-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ============================================================
+   Overlay transitions (Modal · Sheet)
+   ------------------------------------------------------------
+   The panel and its backdrop animate through CSS so the presence
+   timer in src/lib/usePresence.ts can unmount them on a known
+   duration — no animation library, no completion callback.
+
+   `data-state` is the only switch: `open` -> `closed` runs the
+   same transition in reverse, so reopening mid-exit resumes from
+   the current frame instead of restarting. Durations mirror
+   OVERLAY_TIMING in src/lib/motion.ts.
+   ============================================================ */
+
+.nq-backdrop {
+  opacity: 1;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  transition:
+    opacity 180ms var(--ease-standard),
+    backdrop-filter 180ms var(--ease-standard);
+}
+.nq-backdrop[data-state='closed'] {
+  opacity: 0;
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  transition-duration: 120ms;
+}
+
+.nq-panel {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1) rotateX(0deg) rotateY(0deg);
+  filter: blur(0px);
+  transition:
+    opacity 320ms var(--ease-spring),
+    transform 320ms var(--ease-spring),
+    filter 320ms var(--ease-spring);
+}
+
+/* Entrance: the panel starts offset and tilted toward its `direction`, then
+   settles when the class is removed on the next frame. Kept in CSS so the
+   tilt costs the component no per-frame JavaScript. */
+.nq-panel--entering {
+  opacity: 0;
+  transform: translate3d(var(--nq-enter-x, 0), var(--nq-enter-y, 0), 0) scale(0.95)
+    rotateX(var(--nq-enter-rx, 0deg)) rotateY(var(--nq-enter-ry, 0deg));
+  filter: blur(6px);
+  transition: none;
+}
+.nq-panel[data-state='closed'] {
+  opacity: 0;
+  filter: blur(3px);
+  transition-duration: 200ms;
+}
+
+/* Sheet travels from the edge it lives on; the axis comes from `side`. */
+.nq-panel--sheet[data-side='end'][data-state='closed'] {
+  opacity: 0;
+  transform: translate3d(100%, 0, 0);
+}
+.nq-panel--sheet[data-side='end'][data-rtl='true'][data-state='closed'] {
+  transform: translate3d(-100%, 0, 0);
+}
+.nq-panel--sheet[data-side='bottom'][data-state='closed'] {
+  opacity: 0;
+  transform: translate3d(0, 100%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Reduced motion keeps the state change, drops the travel. */
+  .nq-backdrop,
+  .nq-panel,
+  .nq-backdrop[data-state='closed'],
+  .nq-panel[data-state='closed'] {
+    transition: none;
+  }
+  .nq-panel[data-state='closed'] {
+    filter: none;
+  }
+  .nq-panel--sheet[data-state='closed'] {
+    transform: none;
+  }
+  /* No tilt or blur travel either: reduced motion gets the fade alone. */
+  .nq-panel--entering {
+    transform: none;
+    filter: none;
+    opacity: 0;
+  }
+}
+
+/* ============================================================
+   Menus and indicators (Context Menu · Select · Dropdown)
+   ------------------------------------------------------------
+   Same contract as the overlay rules above: `data-state` drives
+   the transition, and the presence timer unmounts the node on a
+   duration that matches. The entrance is a one-frame class flip.
+   ============================================================ */
+
+.nq-menu {
+  opacity: 1;
+  transform: scale(1);
+  transform-origin: var(--nq-menu-origin, top left);
+  transition:
+    opacity 160ms var(--ease-standard),
+    transform 160ms var(--ease-spring);
+}
+.nq-menu [dir='rtl'] .nq-menu,
+[dir='rtl'] .nq-menu {
+  transform-origin: top right;
+}
+.nq-menu--entering {
+  opacity: 0;
+  transform: scale(0.94);
+  transition: none;
+}
+.nq-menu[data-state='closed'] {
+  opacity: 0;
+  transform: scale(0.96);
+  transition-duration: 120ms;
+}
+
+/* A checked box or radio pops in once; the element unmounts with the row. */
+.nq-indicator {
+  display: grid;
+  place-items: center;
+}
+.nq-indicator--pop {
+  animation: nq-indicator-pop 220ms var(--ease-spring) both;
+}
+
+@keyframes nq-indicator-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nq-menu,
+  .nq-menu--entering,
+  .nq-menu[data-state='closed'] {
+    transition: none;
+  }
+  .nq-menu--entering {
+    transform: none;
+  }
+  .nq-indicator--pop {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------
+   Legacy dialog shell (`.modal-backdrop` / `.modal`)
+
+   These screens predate `Modal`, so the enter animation was the
+   only half they had. `LegacyModal` keeps the node mounted while it
+   leaves and flips `data-state`; these rules supply the matching
+   exit, and the entry is re-expressed as a transition so both
+   directions share one curve instead of a keyframe that only runs
+   on mount.
+   ------------------------------------------------------------ */
+.modal-backdrop {
+  opacity: 1;
+  transition: opacity 180ms var(--ease-standard), backdrop-filter 180ms var(--ease-standard);
+  animation: none;
+}
+.modal-backdrop[data-state='closed'] {
+  opacity: 0;
+  backdrop-filter: blur(0px);
+  transition-duration: 120ms;
+}
+
+.modal {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 200ms var(--ease-standard),
+    transform 200ms var(--ease-spring);
+  /* The theme stylesheet animates this class in with `modal-in`, whose `both`
+     fill mode pins opacity/transform after it finishes and would override the
+     exit transition above. The enter is expressed as the transition's start
+     state instead, so the two directions share one curve. */
+  animation: none;
+}
+.modal[data-state='closed'] {
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+  transition-duration: 140ms;
+}
+
+/* Start value for the entrance. Applied for the first frame only, so the
+   transition above travels from here to the resting state. */
+.modal[data-entering] {
+  opacity: 0;
+  transform: translateY(8px) scale(0.985);
+}
+.modal-backdrop[data-entering] {
+  opacity: 0;
+  backdrop-filter: blur(0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal,
+  .modal-backdrop[data-state='closed'],
+  .modal[data-state='closed'] {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* A selected value swaps with a short vertical blur rather than cutting. */
+.nq-value-swap {
+  animation: nq-value-swap 160ms var(--ease-standard) both;
+}
+
+@keyframes nq-value-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+/* Rows enter in sequence; the delay is capped so a long list still lands fast. */
+.nq-row-in {
+  animation: nq-row-in 160ms var(--ease-standard) both;
+  animation-delay: var(--nq-row-delay, 0ms);
+}
+
+@keyframes nq-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nq-value-swap,
+  .nq-row-in {
+    animation: none;
+  }
+}
+
+/* Expanding search.
+   Collapsed it is a single icon button; open it grows into a field. The reveal
+   is a width transition on the field itself, not a `scaleX` on the wrapper: a
+   horizontal scale stretches the icon and the caret along with the box, so the
+   text visibly squashes while it grows. Width keeps every glyph at its real
+   size and simply uncovers more of the row. */
+.expanding-search {
+  display: inline-flex;
+  align-items: center;
+}
+
+.expanding-search-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--r-sm);
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+
+.expanding-search-trigger:hover {
+  background: var(--surface-track);
+  color: var(--text-primary);
+}
+
+.expanding-search-trigger:focus-visible {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 1px;
+}
+
+.expanding-search-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  width: min(20rem, 60vw);
+  padding-inline: 0.625rem;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-raised);
+  overflow: hidden;
+  animation: expanding-search-in var(--dur-base) var(--ease-standard) both;
+}
+
+.expanding-search-field:focus-within {
+  border-color: var(--brand-strong);
+  box-shadow: 0 0 0 2px var(--ring-color);
+}
+
+.expanding-search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+}
+
+.expanding-search-field input::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* The browser's own search clear affordance would sit next to ours. */
+.expanding-search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.expanding-search-count {
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.expanding-search-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--r-full);
+  color: var(--text-tertiary);
+}
+
+.expanding-search-clear:hover {
+  background: var(--surface-track);
+  color: var(--text-primary);
+}
+
+/* The field uncovers from its inline-start edge, which is where the trigger sat,
+   so it reads as growing out of the icon. Only opacity and a width cap animate:
+   a `scaleX` would stretch the icon and caret along with the box. The inline
+   edge follows the document direction, so RTL grows leftward with no extra rule. */
+@keyframes expanding-search-in {
+  from { opacity: 0; max-width: 2.25rem; }
+  to   { opacity: 1; max-width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expanding-search-field {
+    animation: none;
+  }
+}
+
+/* Floating label.
+   The label sits centred over the control while empty and unfocused, then
+   shrinks into the reserved top gutter. `:focus-within` on the wrapper keeps
+   the raised position while the field is focused even when it is still empty,
+   and `data-filled` keeps it raised once there is a value. */
+/* Geometry is owned here rather than by utilities because the label must be
+   centred on the *control*, not on the wrapper: the wrapper also holds the hint
+   line, and centring on it would drop the label below the input.
+   The raised state sets its own font-size instead of scaling, so its box is
+   real: a scaled box keeps its layout height and its visual top drifts into the
+   input's text line. */
+.floating-field-label {
+  top: 1.75rem; /* centre of the 3.5rem single-line control */
+  transform: translateY(-50%);
+  font-size: var(--fs-sm);
+  line-height: 1.2;
+  transition:
+    top var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard),
+    font-size var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.floating-field:focus-within .floating-field-label,
+.floating-field [data-filled='true'] ~ .floating-field-label {
+  top: 0.45rem;
+  transform: none;
+  font-size: 0.72rem;
+  color: var(--brand-strong);
+  letter-spacing: 0.01em;
+}
+
+/* An invalid field keeps the raised label, but colours it like the message so
+   the caption and the error read as one state rather than two unrelated cues. */
+.floating-field:has([aria-invalid='true']) .floating-field-label {
+  color: var(--state-danger);
+}
+
+/* Disabled: the control cannot be focused, so `:focus-within` never fires and
+   the label must fall back to the muted treatment. It still raises when a value
+   is present, because a disabled field with content should still show what it
+   holds. */
+.floating-field:has(input:disabled) .floating-field-label,
+.floating-field:has(textarea:disabled) .floating-field-label {
+  color: var(--text-tertiary);
+  opacity: 0.7;
+}
+
+/* The label sits where the placeholder would be while at rest, so a placeholder
+   would print the same row twice. Hide it until the label has lifted — the
+   `placeholder` prop then behaves as a hint that appears on focus. */
+.floating-field input::placeholder,
+.floating-field textarea::placeholder {
+  color: transparent;
+}
+
+.floating-field:focus-within input::placeholder,
+.floating-field:focus-within textarea::placeholder,
+.floating-field [data-filled='true'] ~ input::placeholder,
+.floating-field [data-filled='true'] ~ textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* A textarea has no single centre line; anchor near its first line. */
+.floating-field[data-multiline='true'] .floating-field-label {
+  top: 1.15rem;
+  transform: none;
+}
+
+.floating-field[data-multiline='true']:focus-within .floating-field-label,
+.floating-field[data-multiline='true'] [data-filled='true'] ~ .floating-field-label {
+  top: 0.45rem;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-field-label {
+    transition: none;
+  }
+}
+
+/* Commitment heat cells.
+   The cell is a focusable button, so it needs a visible keyboard affordance and
+   a hover response that does not depend on the browser tooltip. Scale stays
+   tiny: the grid is dense, and a large zoom would make neighbours look like
+   they shifted. */
+.commitment-cell {
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard);
+}
+
+.commitment-cell:hover {
+  transform: scale(1.25);
+  box-shadow: inset 0 0 0 1px var(--text-primary);
+  z-index: 1;
+}
+
+.commitment-cell:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand-strong));
+  outline-offset: 1px;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .commitment-cell,
+  .commitment-cell:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* Spark bars grow from the baseline. Kept as a keyframe rather than a
+   transition so the staggered delay can live in the inline animation shorthand
+   and the bars re-run it when the series identity changes. */
+@keyframes spark-rise {
+  from { transform: scaleY(0.02); opacity: 0.4; }
+  to   { transform: scaleY(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spark-rise,
+  [style*="spark-rise"] {
+    animation: none !important;
+  }
+}
+
+
+/* Dashboard's temporary to-do surface: free-standing and centered on desktop. */
+.page-content.dashboard-todo-centered {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dashboard-todo-page {
+  width: min(100%, 34rem);
+  margin-inline: auto;
+}
+
+.dashboard-todo {
+  width: 100%;
+}
+
+.dashboard-todo-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.dashboard-todo-heading h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.todo-capture-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.todo-capture-trigger:hover {
+  border-color: var(--brand-strong);
+  background: var(--surface-active);
+  transform: translateY(-1px);
+}
+
+.todo-capture-trigger:focus-visible,
+.todo-capture-expanded button:focus-visible {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 2px;
+}
+
+.todo-capture-expanded {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(22rem, calc(100vw - 130px));
+  min-width: 0;
+  padding: 4px 5px 4px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  animation: todo-capture-expand 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.todo-capture-expanded:focus-within {
+  border-color: var(--brand-strong);
+  box-shadow: 0 0 0 2px var(--ring-color);
+}
+
+.todo-capture-expanded input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+}
+
+.todo-capture-expanded input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.todo-capture-expanded button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--surface-active);
+  color: var(--text-secondary);
+  font-size: 17px;
+}
+
+.todo-capture-expanded button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@keyframes todo-capture-expand {
+  from { opacity: 0; max-width: 38px; }
+  to { opacity: 1; max-width: 22rem; }
+}
+
+.dashboard-todo-empty {
+  margin: 0;
+  padding: 18px 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.dashboard-todo-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-todo-list li {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .page-content.dashboard-todo-centered {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todo-capture-trigger,
+  .todo-capture-expanded {
+    animation-duration: 1ms;
+    transition-duration: 1ms;
+  }
+}
+
+/* Keep footer copy at the true bottom edge, below the floating dock's level. */
+.app-footer {
+  border-top: 0;
+  padding-bottom: 22px;
+}
+
+.todo-capture-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.todo-capture-expanded .todo-capture-close {
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+.todo-capture-expanded .todo-capture-close:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
 }

@@ -15,12 +15,30 @@ with an IndexedDB mirror for recovery.
   - `scripts/e2e/views.py` — every view renders, 4 responsive widths have no horizontal
     overflow, mobile nav open→navigate→close, and an Arabic/RTL pass.
   Requires `pip install playwright && playwright install chromium`.
+  A local `.env.local` with `VITE_NUQTA_SYNC_URL` (gitignored) bakes a `ws://`
+  endpoint into the build. With no sync server listening, every script fails on a
+  CSP-blocked socket (`connect-src 'self'`) rather than on the thing under test —
+  move the file aside when running e2e locally.
 - `npm run verify:full` — `verify` + `test:e2e`.
 
 ## Invariants
 
 `scripts/check-invariants.mjs` is the acceptance gate and exits non-zero on any violation
-(22 rules). Add a rule whenever a new safety property must never regress.
+(27 rules). Add a rule whenever a new safety property must never regress.
+
+## Completion controls
+
+- Every binary "done" toggle is `<SpringCheck>` from `src/components/ui/`. It owns the
+  animation (a local rAF spring in `src/lib/useSpringValue.ts`, no `motion` dependency), the
+  checkbox semantics, and the label strike. Invariants #26 and #27 fail the build on a
+  second `role="checkbox"`, a `check-circle` class, or an `motion`/`framer-motion` import.
+- Give it a `label` when the row text belongs to the control (milestones, phases); leave the
+  label off in dense rows and pass `ariaLabel`. Do not re-add a per-surface checkmark: the
+  old `.check-circle` / `.set-done` / `.ex-day-check` copies each drifted on keyboard
+  support and reduced motion.
+- A completed row that leaves a filtered list stays mounted for `useCompletionHold`
+  (`src/lib/useCompletionHold.ts`) so the checkmark can draw. The store write happens
+  immediately; only the visual exit is delayed.
 
 ## Theming (light / dark)
 
@@ -113,6 +131,15 @@ with an IndexedDB mirror for recovery.
 - **Escape closes overlays.** Any overlay that renders its own backdrop (legacy `.modal`
   markup and the kit `Modal`/`Sheet`) closes on Escape via `useEscapeKey(open, onClose)`
   from `src/lib/useEscapeKey.ts`, and exposes `role="dialog"` + `aria-modal="true"`.
+- **Never call `window.alert` / `confirm` / `prompt`.** They render outside the app shell:
+  they ignore the theme, the language and RTL, block the main thread, and look like a
+  different product. Ask through `dialogs.confirm/alert/prompt` from
+  `src/components/ui/dialogController.ts`, which resolves like the native calls
+  (`confirm` → `boolean`, `prompt` → `string | null`) and is rendered by the single
+  `DialogHost` mounted in `App`. Transient feedback about something that just happened goes
+  through `feedback.success/error/warning/info` (ephemeral toasts, capped at three); it is
+  deliberately *not* the Notification Center, which holds durable events that survive a
+  reload. Invariant #24 fails the build on a stray native dialog call.
 - **A modal must never move the page.** Every backdrop is `position: fixed` inside
   `.page-content`, so `.page-content` must not become a containing block: no `transform`,
   `filter`, `perspective`, `contain` or `will-change` on it, and its entry animation
@@ -127,16 +154,91 @@ with an IndexedDB mirror for recovery.
   notifications, backup/data tools and privacy. There is no separate Settings page or
   `settings` nav tab — do not reintroduce one; extend the Profile page instead. The store's
   `profile` record and its `nuqta_profile_v1` key are unchanged.
-- **A first run has no invented identity.** `profile.name` starts as `''`. The interface never
-  greets a person that was not entered: the dashboard greeting stays nameless ("Good morning")
-  and the Profile dock shows its destination label ("Local profile") until a name is set. The
-  Profile page's identity card shows the generic "User" / "المستخدم" as a label, not a persona.
-  Never invent a name like "Ali"/"علي".
+- **A first run has no invented identity.** `profile.name` starts as `''`. No screen greets a
+  person that was not entered (the temporary dashboard has a plain "To-do" heading, not a
+  greeting) and the Profile dock shows its destination label ("Local profile") until a name
+  is set. The Profile page's identity card shows the generic "User" / "المستخدم" as a label,
+  not a persona. Never invent a name like "Ali"/"علي".
 - **The Profile entry is a standalone dock, not a sidebar row.** It lives in a `.profile-dock`
   element that is a fixed sibling of `<aside class="sidebar">` (so it never scrolls with the
   nav list and stays pinned at the rail's foot). It still carries `data-sidebar-nav="true"` for
   the e2e nav sweep. On desktop the rail's `inset-block-end` leaves room for the dock; on
   mobile the dock rides the off-canvas drawer via the shared `open` class.
+
+## Motion & surface lifecycles
+
+Motion is a property of state, not an animation script. A surface is rendered from one
+declarative state flag, CSS transitions that flag, and nothing else.
+
+- **No animation library.** Not a stylistic preference; the app is offline-first and the
+  surface motion is a handful of transitions and one scalar spring, so a library would add a
+  parse/eval cost on every cold start to replace code the app already owns. It also moves the
+  definition of "when a surface is gone" into a third-party scheduler, which is exactly the
+  timing `usePresence` has to keep in step with the CSS. Invariant 27 fails the build on any
+  `motion` / `framer-motion` import, and there is no exception path: if a new animation cannot
+  be expressed with CSS transitions plus `OVERLAY_TIMING`, that is a design question, not a
+  dependency question. Durations live in `OVERLAY_TIMING` (`src/lib/motion.ts`) and the CSS
+  rules in `src/index.css` read the same constant. One number must not be duplicated between
+  the transition and the timer that unmounts the surface, or the two drift and panels vanish
+  mid-fade or linger as ghosts. Add a duration to `OVERLAY_TIMING`; never inline one.
+- **Presence outlives the open flag.** A surface that animates out renders while
+  `usePresence(...).mounted` is true, and expresses direction with
+  `data-state={exiting ? 'closed' : 'open'}`. While exiting it is still on screen, so it must
+  already be unreachable: `inert` plus `aria-hidden="true"`. It is removed only when the exit
+  timer fires. A surface that merely hides is still reachable by keyboard and screen readers.
+- **Entrance is derived, not scheduled.** `useEntering(presence.mounted)` yields a one-frame
+  flag in the same commit the surface appears, so the first paint carries the offset and the
+  transition has a start value. Two consequences worth keeping: the flag must key on
+  `mounted`, because an owning component stays mounted across open/close and any flag cleared
+  in a later effect is consumed before the panel paints; and a reopen during an exit must not
+  replay the entrance, it reverses the exit from wherever it had reached.
+- **One frame-loop integrator, and it is local.** The travelling highlight
+  (`MovingHighlight` / `useMovingHighlight`) interpolates per frame with the rAF spring in
+  `useSpringRect`. Nothing else in the app animates from script.
+- **Overlapping surfaces are the norm, not an edge case.** Dialogs nest, and one may close as
+  another opens in the same commit. Five rules follow, and each exists because the naive
+  version breaks:
+  - **One writer for the page lock.** `src/lib/scrollLock.ts` reference-counts the lock: the
+    first owner records the original `overflow`, the last release restores it. Per-surface
+    save/restore strands the page locked, because the outer overlay restores `hidden` as its
+    "original". Invariant 28 forbids writing `body.style.overflow` anywhere else.
+  - **One owner for Escape.** Every surface listens on `document`, so `stopPropagation`
+    isolates nothing — one keypress would close them all. Surfaces register on
+    `src/lib/overlayStack.ts` and only `isTopmostOverlay()` answers (invariant 29). Topmost
+    means what the user sees, and that is the **path** of stacking levels from the root, not a
+    single z-index: the context menu portals to `body` at `z-index` 40 while a Modal sits
+    inside `.app-shell`, whose `isolation: isolate` traps the Modal's higher z-index in a
+    context at level 0 — the menu paints on top, and a raw `40 < 120` comparison would give
+    Escape to the wrong surface. After the path: the surface rendered inside another one, then
+    the most recently opened. Do not rank by registration order — React runs child effects
+    before their parent's, so a nested surface registers first while painting on top.
+  - **Legacy markup goes through `LegacyModal`, not a second shell.** Eight older screens
+    were written against the raw `.modal-backdrop` / `.modal` pair, which only had an
+    entrance. `LegacyModal` (`src/components/ui/overlays.tsx`) keeps that markup and class
+    name and supplies the missing half — presence, `data-state`, Escape, scroll lock, focus
+    return — from the same hooks `Modal` uses. Views own only their form body; they must not
+    re-add `useEscapeKey` or their own backdrop. `useEscapeKey` remains for surfaces with no
+    panel to rank by, and registers on the stack even then: it defers to any surface that has
+    an element, and among themselves the newest answers. Do not add a bare `document` keydown
+    listener for Escape — invariant 29 scans the whole tree for one.
+  - **A keyframe on the animated class silently wins over the transition.** The theme sheet
+    styles `.modal` and `.modal-backdrop` with `animation: modal-in` / `fade-in`, and a
+    keyframe's final fill pins `opacity` and `transform` at their end values — the exit
+    transition starts, then resolves to the pinned value and never visibly moves. Both
+    classes therefore carry `animation: none` in `src/index.css`, and the entrance is
+    expressed as the transition's start value via `data-entering` instead. If you add a
+    surface that animates in from a keyframe and out from a transition, the exit will look
+    broken for exactly this reason.
+  - **Registration ends when the exit begins.** A fading-out surface must stop answering
+    Escape immediately, even though it stays mounted for the animation; otherwise it swallows
+    the press and nothing underneath reacts. Registration keys on "accepting input", the
+    scroll lock and focus restore key on "still mounted".
+  - **Focus returns to the opener.** Once the surface is gone, focus goes back to the element
+    that opened it, never to `<body>`. A closing surface that leaves focus on a removed node
+    strands keyboard and screen-reader users at the top of the page.
+- **Reduced motion removes travel, never information.** `prefers-reduced-motion` collapses the
+  transitions to zero duration. Every state — open, selected, checked, disabled — must still
+  be rendered and still be asserted in tests.
 
 ## Layout / responsive rules
 
@@ -215,6 +317,123 @@ with an IndexedDB mirror for recovery.
 - `WorkoutAppModal` / `ReadingAppModal` are the dashboard/habits entry points; keep them
   working.
 
+## History views (Timeline / Commitment Map / Courses)
+
+- **`src/lib/lifeTimeline.ts` is the only timeline query engine.** `buildTimelineView`
+  takes a `TimelineQuery` (period, domain, event type, search, `fromDate`/`untilDate`) and
+  returns the filtered events, the day/week/month groups and the counts the chips render.
+  `LifeTimeline` renders that result and must not re-filter `items` itself — that is how
+  the old `ArchiveHistoryView` accumulated a second, drifting filter chain.
+- **Administrative events are hidden by default.** `created` / `updated` are bookkeeping,
+  not history; `includeAdministrative` is opt-in. A test asserts they stay out of the feed.
+- **A focused day replaces the period, it does not narrow it.** Passing `focusDate` sets
+  `period: 'all'` with `fromDate === untilDate`, so a day picked on the map shows that day
+  only rather than silently widening back to "this month".
+- **`src/lib/commitmentMap.ts` scores follow-through, not activity.** A day is `missed`
+  only when something was actually due; a day with nothing scheduled is `rest`, and days
+  before `trackingStart` are `no_data`. These three must never collapse into one visual —
+  the whole point of the map is that "nothing was due" and "you skipped it" are different
+  facts. `buildCommitmentYear(sources, year, scope, todayKey)` is pure; the compact
+  dashboard card and the full view are the same engine at two sizes.
+- **Timeline ⇄ map day handoff is a gesture, not persisted state.** `focusDate` lives in
+  `ArchiveHistoryView`'s local state (see "Never restore anything transient"). Do not move
+  it into `nuqta.ui.*`.
+- **Courses store a local snapshot of a YouTube playlist** (`YoutubeCourse.videos`) so the
+  course reads offline; a refresh is explicit, never automatic. Watch progress is the
+  user's own statement in `nuqta.ui.courseProgress` — playback is never scraped, because
+  that integration is exactly what this app avoids. The library sorts by nearest-to-done.
+- **`src/lib/youtubeLink.ts` owns link parsing and id validation** (`parsePlaylistLink`,
+  `isValidPlaylistId`, `canonical*Url`); the UI must not hand-build a YouTube URL.
+- **The YouTube API key never reaches the browser.** `scripts/youtube-proxy.mjs` serves
+  `/api/youtube/*` on the app's own origin and is attached in both `vite.config.ts` (dev)
+  and `scripts/serve-dist.mjs` (production). A missing key returns `503 not_configured` and
+  the UI shows setup instructions — never invented course data. The playlist id is
+  validated before it is interpolated into an outbound URL, and responses are `no-store`.
+  `tests/youtubeProxy.test.ts` guards this boundary: the key must not appear in any
+  response body or header, and must only ever be sent to `googleapis.com`.
+- **Network primitives are allow-listed by file.** The invariant rule permits `fetch` only
+  in `src/lib/sync/client.ts` and `src/lib/youtubeClient.ts`. Adding a third requires a
+  reviewed, same-origin reason; never widen it to an arbitrary third-party URL.
+- **Derive a view from its data, not from the URL round-trip.** `CoursesView` computes
+  `showingCourse` from the open course and only mirrors it into the view tab; deriving the
+  rendered view from the persisted tab made opening a card depend on navigation timing and
+  could render nothing.
+
+## Navigation & UI state
+
+- **A section is a destination; a filter is not.** The section lives in the URL
+  (`#/<section>`), so it is linkable and Back/Forward walk real screens. A view-level tab
+  rides along as the second segment (`#/workout/programs`) because it is a place inside a
+  section. Search queries, status filters and sort/view modes stay out of the URL and go to
+  `nuqta.ui.workflow.<scope>` instead — they are a working position, not somewhere to link.
+- **`navigate()` is the only way a screen changes section** (`src/lib/useNavigation.ts`).
+  It writes the store and the URL together. Calling `setActiveNavTab` directly desyncs the
+  address bar, so sidebar, command palette, notifications and deep links all go through it.
+- **Startup precedence** (`resolveInitialRoute` in `src/lib/navigation.ts`): a valid hash,
+  then the last visited section, then the dashboard. A deep link always wins over memory.
+- **`replace` is for corrections the person did not ask for** — normalising an invalid
+  hash, filling in a remembered view tab. A correction that pushed would make Back walk
+  through states nobody chose.
+- **Never restore anything transient.** Dialogs, open confirmations, in-flight forms and
+  destructive operations are never written to storage, so a reload cannot resume a
+  half-finished delete.
+- **UI preferences are not user data.** `NuqtaStorageEngine` treats every `nuqta_` key as a
+  record; UI state therefore uses `nuqta.ui.*` (navigation, time format, workflow filters)
+  and must never use the `nuqta_` prefix, or it would be mirrored and backed up as data.
+- Persisted workflow state is validated on read (`oneOf`, `isString`); a stored value that
+  no longer names a real filter falls back to the default instead of rendering an empty
+  view. Writes are debounced and flushed on unmount.
+- **The sidebar is a two-level tree over the same destinations, not a new model.**
+  `App` owns `navGroups` (Workspace: Tasks/Projects/Goals/Focus; Planning: Calendar/Timeline;
+  Habit Studios: Habits + the six studios; Life & Self: Health/Money/Journal/Insights/Archive)
+  plus a headerless home group for Overview, which stays outside every disclosure so it is
+  always reachable. `SidebarNavGroup` renders one group: a heading button with
+  `aria-expanded`/`aria-controls` and a chevron that points inline-end when closed and down
+  when open (mirrored in RTL by a `--nav-chevron-*` rotation, never a second icon). The tree
+  never contains tasks, habits, projects or folders — those are records, not navigation.
+- **Group state is UI state.** `nuqta.ui.sidebarGroups` holds `{ [groupId]: boolean }`;
+  absent means expanded, so a new group is visible until someone folds it. Navigating into a
+  folded group re-opens it, but never on mount — a choice made last session stays made.
+- **A folded group still says where you are.** If the active destination is inside it, the
+  heading takes `.is-active-branch` (accent ink + dot); the destination itself keeps
+  `aria-current="page"` whenever it is rendered. Never hide the active page without a trace.
+- **The icon rail has no headings.** When the sidebar is collapsed to icons, every
+  destination renders flat at full width with its tooltip; group headings are not rendered
+  at all, so no destination can become unreachable.
+- **The dock is a shortcut layer, not a second navigation model.** `AppDock`
+  (`src/components/dock/AppDock.tsx`) repeats three destinations — Overview (`today`),
+  Tasks, Goals — at the foot of the viewport, drawn from the same `navDefs` the rail uses,
+  so a rename or icon change lands in both places at once. It owns no state: the active item
+  is `activeNavTab`, and it renders no mark when the current page is outside its three
+  (`aria-current="page"` on the dock and the rail always name the same destination).
+  Do not add drag-reorder, magnification, badges, running indicators or a settings surface —
+  the rail is where navigation is organised; the dock is only a reachability shortcut.
+- **The dock never covers content or feedback.** `--dock-clearance` is reserved at the foot
+  of `.app-footer` so the last row can scroll above the dock, toasts step up over it below
+  1020px, and the dock sits at `--z-dock` (24): under the mobile scrim (25) and rail (30), so
+  an open drawer dims it instead of competing with it. Mobile keeps 52px targets and adds
+  `env(safe-area-inset-bottom)` to both its offset and the clearance.
+
+## Time display
+
+- `src/lib/timeFormat.ts` is the single source of truth: values are stored as `"HH:mm"`
+  (24-hour) always, and `formatTimeLabel()` renders them per the user's preference.
+  Default is `24h`, so existing screens and stored data are unchanged.
+- Never format a time inline. `parseTypedTime()` accepts `9`, `9:30`, `9.30`, `930`, and
+  `7:05 pm` / `7:05 م`, and returns `null` for anything impossible rather than guessing.
+- The wheel picker (`src/components/ui/TimeWheel.tsx`) is a `scroll-snap` drum with
+  `aria-selected` on the centred row, and its selected row must sit exactly at the frame's
+  vertical centre. `scrollTop` and the index are kept in sync both ways, under two rules
+  that are easy to get wrong:
+  - the sync effect must not re-scroll when the index changed *because* the drum moved, or
+    it kills the fling mid-gesture;
+  - a scroll we started ourselves must not report back. A smooth scroll emits events at
+    every intermediate offset, and those are not values the person chose — release the
+    guard on arrival at the target, never on a timer.
+- jsdom has no layout, so scroll-to-index mapping cannot be unit tested. `tests/timeWheel`
+  covers marking, keyboard and pointer; verify the geometry in a real browser (the drum's
+  selected row must land at offset 0 from the frame's centre).
+
 ## Storage / backup rules
 
 - localStorage is the source of truth; IndexedDB is only a recovery mirror.
@@ -225,6 +444,42 @@ with an IndexedDB mirror for recovery.
   incomplete metadata record (`nuqta_meta_v1`) is treated as "unknown", not "empty".
 - Wipe clears the mirror first; if the mirror cannot be cleared, localStorage is kept so a
   later recovery cannot resurrect deleted data.
+
+## Notifications
+
+- Three layers, and each has exactly one job:
+  - `src/lib/notificationEngine.ts` — PURE rules: dedupe, expiry, pruning, ordering,
+    read state, category gating, quiet hours. Takes a list, returns a list. No React, no
+    storage, no browser APIs. All notification policy belongs here.
+  - `src/store/nuqtaStore.ts` — owns the array and persists it. Domain actions
+    (focus complete, goal milestone, goal completed, savings target crossed) raise
+    notifications here, so no component has to remember to.
+  - `src/lib/notificationMessages.ts` — copy keyed by `NotificationMessageId`, so a
+    message-backed row re-renders in the active language instead of freezing the
+    wording at creation time. Rows without a `messageId` keep their stored text.
+- Identity is `dedupeKey`, not `id`. Re-raising the same event returns the SAME list
+  reference, so a 20-second reminder ticker cannot spam the inbox and a restart cannot
+  re-notify something already seen. Dedupe is checked against every row still inside its
+  lifetime, dismissed included: dismissing means "handled", so the reminder stays gone
+  until the row expires. A new occurrence carries its own key and still fires.
+- `useNuqtaReminders` builds keys that encode the occurrence
+  (`task:<id>:due:<date>:<time>`), so the guard survives a reload. It never keeps an
+  in-memory "already notified" set.
+- Staleness is `expiresAt` (per-category default TTL), so an overdue nudge disappears on
+  its own. `MAX_NOTIFICATIONS` (200) bounds the inbox; when it is hit, read rows are
+  evicted before unread ones.
+- `inApp` is typed as the literal `true`: the in-app inbox is not an optional channel and
+  cannot be switched off. Only the browser channel is opt-in.
+- Browser delivery is an ADAPTER (`deliverBrowserNotification`), not a second source of
+  truth: the notification already exists in the store before it runs. Permission is
+  requested only from a user gesture (the Profile settings panel), never from the ticker.
+- Notifications are LOCAL-ONLY. `STORAGE_KEYS.NOTIFICATIONS` is deliberately absent from
+  `SYNC_SECTION_KEYS`, because read/dismissed state is per-device and the sync server
+  rejects stores outside its allow-list. Adding a notification store to the sync map would
+  silently break sync.
+- Adding an IndexedDB store requires bumping `DB_VERSION` in `src/lib/indexedDB.ts`;
+  otherwise `onupgradeneeded` never runs on an existing install and the mirror silently
+  writes nothing. `tests/notificationIndexedDB.test.ts` guards the v2 → v3 upgrade.
 
 ## Insights engine
 
@@ -239,6 +494,25 @@ with an IndexedDB mirror for recovery.
   `year`/`all-time` → months. Read the weekday through `week.ts`; never `Date.getDay()`.
 - `src/components/charts/InsightsCharts.tsx` holds the visual primitives (trend chart,
   domain bars, weekday-rhythm strip) on the `--tone-*` / `--heat-*` tokens.
+
+## Dashboard vs Insights split
+
+- **`DashboardView` is a temporary holding surface, not an analytics page.** It renders one
+  narrow to-do panel (`max-w-md`): today's tasks (scheduled today, or completed today), a
+  `QuickCaptureBar compact` to add one, and `SpringCheck` rows to complete them. The greeting,
+  command center, focus launcher, habit/agenda surfaces and every chart were removed on
+  purpose — the real dashboard design lands in a later step. Do not add statistics,
+  summaries or extra widgets back into it.
+- **All analytics live in Insights.** `src/components/dashboard/DashboardAnalyticsSection.tsx`
+  composes the panels that used to sit on the dashboard (KPI strip, life performance trend,
+  activity allocation, consistency heatmap + correlation scatter, life domains, goals &
+  milestones, life connections) and renders them as the `life` / "Life Map" section of
+  `InsightsView`. It reads the same stores and calls the same `lib/dashboardAnalytics`
+  builders, so moving the surface moved no numbers. Keep new analytics on Insights.
+- Rescue Mode's only trigger was the dashboard's overload banner; the modal and store action
+  are intact but currently have no opener. Top-3 marking (`toggleTopThree`) likewise has no
+  surface until the Step-2 dashboard exists — the data and the analytics that read
+  `isTopThree` are untouched.
 
 ## Service worker
 
@@ -305,3 +579,42 @@ applies. Note headless Chromium ignores `beforeunload`, so this is unit-tested o
 browser-level guarantee is the stronger one: non-initiating tabs never reload at all.
 `scripts/e2e/update-multitab.py` proves that too (working tab keeps `window.__work` across
 another tab's apply; the applying tab reloads exactly once onto the new build).
+
+## Overlays that portal to `body`
+
+Anything rendered outside the app shell — a popover, a context menu — must portal to
+`document.body`, because `.sidebar` sets `overflow: hidden` and would clip it. Two
+consequences that are easy to miss:
+
+- **`position: fixed` is not enough to place it.** Measure the trigger with
+  `getBoundingClientRect()` and write `top`/`left` inline. Also pass
+  `focus({ preventScroll: true })` when moving focus into the portaled surface: letting
+  focus scroll the sidebar slides the trigger out from under a menu that was positioned
+  from an earlier measurement, and the menu lands tens of pixels off with no error.
+- **The portal leaves the shell's direction context.** The app sets `dir` on a wrapper
+  element, not on `<html>`, so read RTL from the trigger
+  (`getComputedStyle(trigger).direction`) and pass `dir` to the portaled node explicitly.
+  `document.documentElement.dir` is `''` and will silently produce LTR placement in Arabic.
+
+Every dismissible surface still registers with `pushOverlay`/`isTopmostOverlay` before
+answering Escape (invariant 26, enforced by `scripts/check-invariants.mjs`). All surfaces
+listen on `document`, so without the token one press closes the popover *and* the dialog
+behind it.
+
+## The current local day is a moving value
+
+`localDateKey()` read during render is stale: it re-reads the clock only when something
+else happens to re-render. `useLocalToday()` (`src/lib/useLocalToday.ts`) is the supported
+way to ask for today. It polls the day key every 30s and re-reads it on `focus`,
+`visibilitychange` and `pageshow`, so a tab left open past midnight and a laptop that slept
+through midnight both regroup on their own. The poll compares the key and returns the
+previous string when it has not changed, so a render is not scheduled every 30 seconds.
+
+Do not replace this with a one-shot "milliseconds until midnight" timer: it is suspended
+while the machine sleeps, so it fires late, and it misses manual clock changes and timezone
+edits entirely.
+
+Today deliberately keeps a task completed today in place until the local day rolls over
+(`selectTasksForView`, `src/lib/taskViews.ts`). Only visibility waits; `completedAt` is
+persisted on the click. `completed` excludes rows Today is still holding, so one task never
+appears in two views and the switcher counts stay honest.

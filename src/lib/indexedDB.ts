@@ -5,12 +5,18 @@
  */
 
 const DB_NAME = 'nuqta_local_db';
-const DB_VERSION = 2;
+/**
+ * v3 adds `notifications`; v4 adds `courses`; v5 adds `projects`. Bumping the version is
+ * what runs `onupgradeneeded` so an existing install gains the new store instead of
+ * silently mirroring nothing.
+ */
+const DB_VERSION = 5;
 
 export const STORES = {
   TASKS: 'tasks',
   HABITS: 'habits',
   GOALS: 'goals',
+  PROJECTS: 'projects',
   FOCUS: 'focus_sessions',
   HEALTH: 'health_metrics',
   EXPENSES: 'expenses',
@@ -19,6 +25,8 @@ export const STORES = {
   PROFILE: 'profile',
   SUNDAY_REVIEWS: 'sunday_reviews',
   HISTORY_AUDIT: 'history_audit',
+  NOTIFICATIONS: 'notifications',
+  COURSES: 'courses',
   META: 'meta'
 } as const;
 
@@ -59,6 +67,10 @@ export function openNuqtaDB(): Promise<IDBDatabase> {
         db.createObjectStore(STORES.GOALS, { keyPath: 'id' });
       }
 
+      if (!db.objectStoreNames.contains(STORES.PROJECTS)) {
+        db.createObjectStore(STORES.PROJECTS, { keyPath: 'id' });
+      }
+
       if (!db.objectStoreNames.contains(STORES.FOCUS)) {
         const store = db.createObjectStore(STORES.FOCUS, { keyPath: 'id' });
         store.createIndex('completedAt', 'completedAt', { unique: false });
@@ -94,6 +106,20 @@ export function openNuqtaDB(): Promise<IDBDatabase> {
 
       if (!db.objectStoreNames.contains(STORES.HISTORY_AUDIT)) {
         db.createObjectStore(STORES.HISTORY_AUDIT, { keyPath: 'id' });
+      }
+
+      // v3: in-app notifications (local-only; see STORAGE_KEYS.NOTIFICATIONS).
+      if (!db.objectStoreNames.contains(STORES.NOTIFICATIONS)) {
+        const store = db.createObjectStore(STORES.NOTIFICATIONS, { keyPath: 'id' });
+        store.createIndex('createdAt', 'createdAt', { unique: false });
+        store.createIndex('dedupeKey', 'dedupeKey', { unique: false });
+      }
+
+      // v4: imported YouTube courses (local-only; see STORAGE_KEYS.COURSES).
+      if (!db.objectStoreNames.contains(STORES.COURSES)) {
+        const store = db.createObjectStore(STORES.COURSES, { keyPath: 'id' });
+        store.createIndex('playlistId', 'playlistId', { unique: false });
+        store.createIndex('createdAt', 'createdAt', { unique: false });
       }
 
       if (!db.objectStoreNames.contains(STORES.META)) {

@@ -17,14 +17,39 @@ import {
   SundayRitualReview,
   PriorityLevel,
   TaskStatus,
-  HistoryAuditLogEntry
+  HistoryAuditLogEntry,
+  AppNotification,
+  NotificationPreferences,
+  YoutubeCourse,
+  Project,
+  ProjectPhase,
+  ProjectStep,
+  ProjectNote,
+  ProjectResource,
+  ProjectStatus,
+  ProjectStepStatus,
+  ProjectActivity,
+  ProjectActivityType
 } from '../types';
 import { NuqtaStorageEngine } from '../lib/storage';
+import {
+  addNotification,
+  dismissNotification as dismissNotificationInList,
+  markAllRead as markAllReadInList,
+  markRead as markReadInList,
+  markUnread as markUnreadInList,
+  pruneNotifications,
+  shouldDeliverToBrowser,
+  type NotificationDraft
+} from '../lib/notificationEngine';
+import { deliverBrowserNotification } from '../lib/notifications';
+import { renderNotificationText } from '../lib/notificationMessages';
 import { parseNaturalLanguageTask } from '../lib/nlpParser';
 import { computeDailyEnergyScore } from '../lib/energyAlgorithm';
 import { computeCurrentStreak } from '../lib/habitSchedule';
 import { isTaskPending } from '../lib/taskStatus';
 import { isWeeklyReviewDay } from '../lib/week';
+import { initialNavTab } from '../lib/navigation';
 import {
   draftFromTask,
   materializeSeries,
@@ -36,6 +61,29 @@ import {
   SERIES_HORIZON_DAYS
 } from '../lib/taskRecurrence';
 import { runLiquidThemeTransition } from '../lib/themeTransition';
+import {
+  addNote,
+  addPhase,
+  addResource,
+  addStep,
+  applyStatus,
+  attachTaskToStep,
+  deleteNote,
+  deletePhase,
+  deleteResource,
+  deleteStep,
+  detachTaskFromSteps,
+  linkGoal,
+  markNoteConvertedToStep,
+  markNoteConvertedToTask,
+  moveStep,
+  projectId,
+  projectStatusLabel,
+  recordActivity,
+  setStepStatus,
+  togglePhaseCompletion,
+  unlinkGoal
+} from '../lib/projectModel';
 import {
   generateEmptyQuranSurahs,
   mergeAyahRanges,
@@ -101,6 +149,16 @@ const clearNestedGoalLinks = (habits: Habit[], goalId: string): Habit[] =>
  * `linkedArtProjectIds` live on the goal itself, so deleting a book or project must
  * remove its id here as well, or the goal keeps a link to a record that is gone.
  */
+/**
+ * Everything `deleteHabit` removes. Taken *before* the delete so undo can put the
+ * habit back exactly where it was, including the goal links the delete prunes.
+ */
+export interface HabitDeleteSnapshot {
+  habit: Habit;
+  /** Goals as they were before pruning, restored only where a link was dropped. */
+  goals: Goal[];
+}
+
 const pruneGoalRelationIds = (
   goals: Goal[],
   removed: { taskIds?: string[]; habitIds?: string[]; bookIds?: string[]; artProjectIds?: string[] }
@@ -176,6 +234,7 @@ interface NuqtaStoreState {
   tasks: Task[];
   habits: Habit[];
   goals: Goal[];
+  projects: Project[];
   focusSessions: FocusSession[];
   healthMetrics: Record<string, HealthMetric>;
   expenses: ExpenseRecord[];
@@ -185,12 +244,19 @@ interface NuqtaStoreState {
   sundayReviews: SundayRitualReview[];
   historyAuditLogs: HistoryAuditLogEntry[];
 
+  // Notifications (local-only; never synchronized)
+  notifications: AppNotification[];
+  notificationPreferences: NotificationPreferences;
+
+  // Imported YouTube courses (local-only cache; never synchronized)
+  courses: YoutubeCourse[];
+
   // Computed & UI State
   energyScore: number;
   isRescueModeOpen: boolean;
   isQuickCaptureOpen: boolean;
   isSundayRitualOpen: boolean;
-  activeNavTab: 'today' | 'tasks' | 'habits' | 'goals' | 'focus' | 'calendar' | 'health' | 'finance' | 'journal' | 'insights' | 'simulator' | 'profile' | 'quran' | 'reading' | 'workout' | 'drawing' | 'archive';
+  activeNavTab: 'today' | 'tasks' | 'habits' | 'goals' | 'projects' | 'focus' | 'calendar' | 'health' | 'finance' | 'journal' | 'insights' | 'simulator' | 'profile' | 'quran' | 'reading' | 'workout' | 'drawing' | 'walking' | 'courses' | 'timeline' | 'archive';
   searchQuery: string;
   selectedTagFilter: string | null;
 
@@ -199,6 +265,13 @@ interface NuqtaStoreState {
   setActiveNavTab: (tab: NuqtaStoreState['activeNavTab']) => void;
   setSearchQuery: (query: string) => void;
   setSelectedTagFilter: (tag: string | null) => void;
+
+  // YouTube Courses (import + refresh; a local cache of YouTube's own data)
+  /** Add a course, or refresh the one already imported for this playlist. */
+  upsertCourse: (course: YoutubeCourse) => void;
+  removeCourse: (id: string) => void;
+  /** Is this playlist already in the library? */
+  hasCourseForPlaylist: (playlistId: string) => boolean;
 
   // Transient cross-screen focus request — UI only, never persisted
   focusRequest: { domain: string; entityId: string; nonce: number } | null;
@@ -234,6 +307,12 @@ interface NuqtaStoreState {
   createHabit: (habit: Partial<Habit>) => void;
   updateHabit: (id: string, updates: Partial<Habit>) => void;
   deleteHabit: (id: string) => void;
+  /**
+   * Put a deleted habit back, with the goal links `deleteHabit` pruned.
+   * Returns the number of goals whose links were restored, so the caller can
+   * say what actually came back instead of claiming a bare undo.
+   */
+  undoDeleteHabit: (snapshot: HabitDeleteSnapshot) => number;
 
   // Dedicated Habit App Actions (Reading, Workout, Drawing, Quran)
   logReadingSession: (habitId: string, session: Omit<import('../types').ReadingSessionLog, 'id' | 'date'>) => void;
@@ -262,6 +341,10 @@ interface NuqtaStoreState {
   deleteArtProject: (habitId: string, projectId: string) => void;
   updateDrawingTargets: (habitId: string, targets: { weeklyTargetHours?: number }) => void;
 
+  logWalkingSession: (habitId: string, session: Omit<import('../types').WalkingSessionLog, 'id' | 'date'>) => void;
+  deleteWalkingSession: (habitId: string, sessionId: string) => void;
+  updateWalkingTargets: (habitId: string, targets: { weeklyTargetMinutes?: number }) => void;
+
   logQuranSession: (habitId: string, session: Omit<import('../types').QuranSessionLog, 'id' | 'date'>) => void;
   updateSurahStatus: (habitId: string, surahNumber: number, status: import('../types').QuranSurahStatus, masteryRating?: 1 | 2 | 3 | 4 | 5) => void;
   updateQuranRevisionSchedule: (habitId: string, schedule: Partial<import('../types').QuranRevisionSchedule>) => void;
@@ -279,6 +362,48 @@ interface NuqtaStoreState {
   linkActivityToGoal: (goalId: string, type: 'task' | 'habit' | 'book' | 'artProject', activityId: string) => void;
   unlinkActivityFromGoal: (goalId: string, type: 'task' | 'habit' | 'book' | 'artProject', activityId: string) => void;
   deleteGoal: (id: string) => void;
+
+  // Project Actions
+  createProject: (draft: Partial<Project>) => Project;
+  updateProject: (id: string, updates: Partial<Project>) => void;
+  /** Move a project through its lifecycle. Completing stamps `completedAt`. */
+  setProjectStatus: (id: string, status: ProjectStatus) => void;
+  /** Delete a project. Tasks that executed it are detached, never deleted. */
+  deleteProject: (id: string) => void;
+  /** Set an explicit progress override, or clear it with null to go back to derived. */
+  setProjectManualProgress: (id: string, ratio: number | null) => void;
+
+  addProjectPhase: (projectId: string, phase: { title: string; description?: string; startDate?: string; targetDate?: string }) => void;
+  updateProjectPhase: (projectId: string, phaseId: string, updates: Partial<ProjectPhase>) => void;
+  deleteProjectPhase: (projectId: string, phaseId: string) => void;
+  /** Completing a phase stamps `completedAt`; reopening clears it. */
+  toggleProjectPhaseCompletion: (projectId: string, phaseId: string) => void;
+
+  addProjectStep: (projectId: string, step: { title: string; description?: string; phaseId?: string }) => void;
+  updateProjectStep: (projectId: string, stepId: string, updates: Partial<ProjectStep>) => void;
+  deleteProjectStep: (projectId: string, stepId: string) => void;
+  setProjectStepStatus: (projectId: string, stepId: string, status: ProjectStepStatus) => void;
+  /** Reorder a step within the project plan by moving it one place up or down. */
+  moveProjectStep: (projectId: string, stepId: string, direction: 'up' | 'down') => void;
+
+  addProjectNote: (projectId: string, note: Partial<ProjectNote> & { body: string }) => void;
+  updateProjectNote: (projectId: string, noteId: string, updates: Partial<ProjectNote>) => void;
+  deleteProjectNote: (projectId: string, noteId: string) => void;
+  /** Turn an idea into a planned step. The note is kept as the trace of the decision. */
+  convertProjectNoteToStep: (projectId: string, noteId: string) => void;
+  /** Turn an idea into a task in the Tasks module, linked back to this project. */
+  convertProjectNoteToTask: (projectId: string, noteId: string) => void;
+
+  addProjectResource: (projectId: string, resource: Omit<ProjectResource, 'id' | 'createdAt'>) => void;
+  deleteProjectResource: (projectId: string, resourceId: string) => void;
+
+  /** Link a goal to a project. The project owns the link. */
+  linkProjectToGoal: (projectId: string, goalId: string) => void;
+  unlinkProjectFromGoal: (projectId: string, goalId: string) => void;
+
+  /** Attach an existing task to a project, optionally naming the step it executes. */
+  linkTaskToProject: (taskId: string, projectId: string, stepId?: string) => void;
+  unlinkTaskFromProject: (taskId: string) => void;
 
   // Focus Actions
   logFocusSession: (session: Omit<FocusSession, 'id' | 'completedAt'>) => void;
@@ -323,12 +448,25 @@ interface NuqtaStoreState {
   archiveGoal: (id: string) => void;
   restoreGoal: (id: string) => void;
   logHistoryAudit: (entry: Omit<HistoryAuditLogEntry, 'id' | 'timestamp'>) => void;
+
+  // Notification Actions (local-only)
+  /** Raise a notification. Returns true when a new row was created (false = duplicate). */
+  notify: (draft: NotificationDraft) => boolean;
+  markNotificationRead: (id: string) => void;
+  markNotificationUnread: (id: string) => void;
+  markAllNotificationsRead: () => void;
+  dismissNotification: (id: string) => void;
+  clearReadNotifications: () => void;
+  setNotificationPreferences: (prefs: NotificationPreferences) => void;
+  /** Prune expired rows. Called on load and on a slow timer. */
+  pruneNotificationInbox: () => void;
 }
 
 export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
   tasks: [],
   habits: [],
   goals: [],
+  projects: [],
   focusSessions: [],
   healthMetrics: {},
   expenses: [],
@@ -338,11 +476,17 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
   profile: defaultProfile(),
   sundayReviews: [],
 
+  notifications: [],
+  notificationPreferences: NuqtaStorageEngine.getNotificationPreferences(),
+  courses: NuqtaStorageEngine.getCourses(),
+
   energyScore: 50,
   isRescueModeOpen: false,
   isQuickCaptureOpen: false,
   isSundayRitualOpen: false,
-  activeNavTab: 'today',
+  // Resolved before first paint so a reload lands where the person was, not on
+  // the dashboard. See src/lib/navigation.ts for the startup policy.
+  activeNavTab: initialNavTab(),
   focusRequest: null,
   searchQuery: '',
   selectedTagFilter: null,
@@ -351,6 +495,7 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     const tasks = NuqtaStorageEngine.getTasks();
     const habits = NuqtaStorageEngine.getHabits();
     const goals = NuqtaStorageEngine.getGoals();
+    const projects = NuqtaStorageEngine.getProjects();
     const focusSessions = NuqtaStorageEngine.getFocusSessions();
     const healthMetrics = NuqtaStorageEngine.getHealthMetrics();
     const expenses = NuqtaStorageEngine.getExpenses();
@@ -359,6 +504,11 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     const profile = NuqtaStorageEngine.getProfile();
     const sundayReviews = NuqtaStorageEngine.getSundayReviews();
     const historyAuditLogs = NuqtaStorageEngine.getHistoryAuditLogs();
+    const notificationPreferences = NuqtaStorageEngine.getNotificationPreferences();
+    const courses = NuqtaStorageEngine.getCourses();
+    // Expired rows are dropped at load: a notification that outlived its usefulness should
+    // not reappear just because the app was reopened.
+    const notifications = pruneNotifications(NuqtaStorageEngine.getNotifications());
 
     const todayStr = localDateKey();
     const todayHealth = healthMetrics[todayStr] ?? null;
@@ -373,6 +523,7 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
       tasks,
       habits,
       goals,
+      projects,
       focusSessions,
       healthMetrics,
       expenses,
@@ -381,6 +532,9 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
       profile: { ...profile, weeklySundayReviewDue },
       sundayReviews,
       historyAuditLogs,
+      notifications,
+      notificationPreferences,
+      courses,
       energyScore: energy
     });
 
@@ -388,6 +542,25 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     // upcoming occurrences materialised without unbounded growth.
     get().topUpRecurringTasks();
   },
+
+  upsertCourse: (course) => {
+    const existing = get().courses;
+    const index = existing.findIndex((c) => c.id === course.id || c.playlistId === course.playlistId);
+    const next =
+      index >= 0
+        ? existing.map((c, i) => (i === index ? course : c))
+        : [course, ...existing];
+    NuqtaStorageEngine.saveCourses(next);
+    set({ courses: next });
+  },
+
+  removeCourse: (id) => {
+    const next = get().courses.filter((c) => c.id !== id);
+    NuqtaStorageEngine.saveCourses(next);
+    set({ courses: next });
+  },
+
+  hasCourseForPlaylist: (playlistId) => get().courses.some((c) => c.playlistId === playlistId),
 
   setActiveNavTab: (tab) => set({ activeNavTab: tab }),
   setSearchQuery: (query) => set({ searchQuery: query }),
@@ -610,6 +783,17 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     const updatedGoals = pruneGoalRelationIds(get().goals, { taskIds: [id] });
     NuqtaStorageEngine.saveGoals(updatedGoals);
     set({ goals: updatedGoals });
+
+    // A project step keeps a `taskIds` list. Deleting the task without clearing that
+    // reference would leave a step pointing at a record no view can resolve, so the
+    // step would count a task that no longer exists. Detach it here, exactly as
+    // `unlinkTaskFromProject` does for an explicit unlink.
+    if (get().projects.some((p) => p.steps.some((s) => s.taskIds.includes(id)))) {
+      const now = new Date().toISOString();
+      const updatedProjects = get().projects.map((p) => detachTaskFromSteps(p, id, now));
+      NuqtaStorageEngine.saveProjects(updatedProjects);
+      set({ projects: updatedProjects });
+    }
   },
 
   updateTaskSeries: (seriesId, anchorId, updates) => {
@@ -800,6 +984,7 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     let readingData = habitDraft.readingData;
     let workoutData = habitDraft.workoutData;
     let drawingData = habitDraft.drawingData;
+    let walkingData = habitDraft.walkingData;
     let quranData = habitDraft.quranData;
 
     // New habits start empty: no sample/fabricated studio history is created.
@@ -834,6 +1019,14 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
         favoriteMedium: 'sketch',
         projects: [],
         pieces: []
+      };
+    } else if (specializedType === 'walking' && !walkingData) {
+      walkingData = {
+        sessions: [],
+        weeklyTargetMinutes: 150,
+        totalWalkMinutes: 0,
+        totalWalkSeconds: 0,
+        totalWalks: 0
       };
     } else if (specializedType === 'quran' && !quranData) {
       quranData = {
@@ -876,6 +1069,7 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
       readingData,
       workoutData,
       drawingData,
+      walkingData,
       quranData,
       createdAt: new Date().toISOString()
     };
@@ -953,6 +1147,41 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     const updatedGoals = pruneGoalRelationIds(get().goals, { habitIds: [id], bookIds, artProjectIds });
     NuqtaStorageEngine.saveGoals(updatedGoals);
     set({ goals: updatedGoals });
+  },
+
+  undoDeleteHabit: (snapshot) => {
+    // A re-created habit with the same id must not be duplicated, and neither
+    // must a goal link that survived some other edit in between.
+    if (get().habits.some((h) => h.id === snapshot.habit.id)) return 0;
+
+    const habits = [...get().habits, snapshot.habit];
+    NuqtaStorageEngine.saveHabits(habits);
+    set({ habits });
+
+    const byId = new Map(get().goals.map((g) => [g.id, g]));
+    let restored = 0;
+    const goals = snapshot.goals.map((before) => {
+      const current = byId.get(before.id);
+      if (!current) return before;
+      const merge = <T,>(now: T[] | undefined, was: T[] | undefined): T[] | undefined => {
+        if (!was || was.length === 0) return now;
+        const have = new Set(now ?? []);
+        const missing = was.filter((id) => !have.has(id));
+        if (missing.length === 0) return now;
+        restored += 1;
+        return [...(now ?? []), ...missing];
+      };
+      const next: Goal = {
+        ...current,
+        linkedHabitIds: merge(current.linkedHabitIds, before.linkedHabitIds),
+        linkedBookIds: merge(current.linkedBookIds, before.linkedBookIds),
+        linkedArtProjectIds: merge(current.linkedArtProjectIds, before.linkedArtProjectIds)
+      };
+      return next;
+    });
+    NuqtaStorageEngine.saveGoals(goals);
+    set({ goals });
+    return restored;
   },
 
   // Dedicated Reading App Actions
@@ -1533,6 +1762,108 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     set({ habits: updated });
   },
 
+  // Dedicated Walking Studio Actions
+  logWalkingSession: (habitId, sessionDraft) => {
+    const todayStr = localDateKey();
+    const targetHabit = get().habits.find((h) => h.id === habitId);
+    if (!targetHabit) return;
+
+    // A walk with no measured time is not a record; refuse rather than store a zero.
+    const durationSeconds = Math.max(0, Math.round(sessionDraft.durationSeconds));
+    if (durationSeconds < 1) return;
+
+    const newSession = {
+      ...sessionDraft,
+      id: 'wk-' + crypto.randomUUID().slice(0, 8),
+      date: todayStr,
+      durationSeconds,
+      linkedGoalId: sessionDraft.linkedGoalId || targetHabit.linkedGoalId
+    };
+
+    const updated = get().habits.map((h) => {
+      if (h.id !== habitId) return h;
+      const walking = h.walkingData || {
+        sessions: [],
+        weeklyTargetMinutes: 150,
+        totalWalkMinutes: 0,
+        totalWalkSeconds: 0,
+        totalWalks: 0
+      };
+
+      // Totals re-derive from the stored sessions so a deleted walk cannot leave a
+      // phantom distance/step count behind.
+      const sessions = [newSession, ...walking.sessions];
+      const totalWalkSeconds = sessions.reduce((acc, s) => acc + Math.max(0, s.durationSeconds || 0), 0);
+      const distanceEntries = sessions.filter((s) => typeof s.distanceKm === 'number' && s.distanceKm > 0);
+      const stepEntries = sessions.filter((s) => typeof s.steps === 'number' && s.steps > 0);
+
+      const updatedWalking = {
+        ...walking,
+        sessions,
+        totalWalks: sessions.length,
+        totalWalkSeconds,
+        totalWalkMinutes: Math.round(totalWalkSeconds / 60),
+        totalDistanceKm: distanceEntries.length
+          ? distanceEntries.reduce((acc, s) => acc + (s.distanceKm as number), 0)
+          : undefined,
+        totalSteps: stepEntries.length ? stepEntries.reduce((acc, s) => acc + (s.steps as number), 0) : undefined
+      };
+
+      const completedDates = h.completedDates.includes(todayStr)
+        ? h.completedDates
+        : [...h.completedDates, todayStr];
+      const currentStreak = computeCurrentStreak({ ...h, completedDates }, todayStr);
+      const longestStreak = Math.max(h.longestStreak, currentStreak);
+
+      return {
+        ...h,
+        walkingData: updatedWalking,
+        completedDates,
+        currentStreak,
+        longestStreak
+      };
+    });
+
+    NuqtaStorageEngine.saveHabits(updated);
+    set({ habits: updated });
+    get().addXP(30);
+  },
+
+  deleteWalkingSession: (habitId, sessionId) => {
+    const updated = get().habits.map((h) => {
+      if (h.id !== habitId || !h.walkingData) return h;
+      const sessions = h.walkingData.sessions.filter((s) => s.id !== sessionId);
+      const totalWalkSeconds = sessions.reduce((acc, s) => acc + Math.max(0, s.durationSeconds || 0), 0);
+      const distanceEntries = sessions.filter((s) => typeof s.distanceKm === 'number' && s.distanceKm > 0);
+      const stepEntries = sessions.filter((s) => typeof s.steps === 'number' && s.steps > 0);
+      return {
+        ...h,
+        walkingData: {
+          ...h.walkingData,
+          sessions,
+          totalWalks: sessions.length,
+          totalWalkSeconds,
+          totalWalkMinutes: Math.round(totalWalkSeconds / 60),
+          totalDistanceKm: distanceEntries.length
+            ? distanceEntries.reduce((acc, s) => acc + (s.distanceKm as number), 0)
+            : undefined,
+          totalSteps: stepEntries.length ? stepEntries.reduce((acc, s) => acc + (s.steps as number), 0) : undefined
+        }
+      };
+    });
+    NuqtaStorageEngine.saveHabits(updated);
+    set({ habits: updated });
+  },
+
+  updateWalkingTargets: (habitId, targets) => {
+    const updated = get().habits.map((h) => {
+      if (h.id !== habitId || !h.walkingData) return h;
+      return { ...h, walkingData: { ...h.walkingData, ...targets } };
+    });
+    NuqtaStorageEngine.saveHabits(updated);
+    set({ habits: updated });
+  },
+
   // Dedicated Quran App Actions
   logQuranSession: (habitId, sessionDraft) => {
     const todayStr = localDateKey();
@@ -1744,11 +2075,31 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
   },
 
   updateGoal: (id, updates) => {
+    const before = get().goals.find((g) => g.id === id);
     const updated = get().goals.map((g) =>
       g.id === id ? { ...g, ...updates, updatedAt: new Date().toISOString() } : g
     );
     NuqtaStorageEngine.saveGoals(updated);
     set({ goals: updated });
+
+    // Celebrate the transition into "completed" once, not every later edit.
+    const after = updated.find((g) => g.id === id);
+    if (before && after && before.status !== 'completed' && after.status === 'completed') {
+      const isAr = get().profile.language === 'ar';
+      const params = { title: after.title };
+      const text = renderNotificationText('goal.completed', params, { title: after.title }, isAr);
+      get().notify({
+        category: 'goal',
+        priority: 'high',
+        title: text.title,
+        body: text.body,
+        route: { nav: 'goals', entityId: id },
+        actionLabel: isAr ? 'افتح الهدف' : 'Open goal',
+        dedupeKey: `goal:${id}:completed`,
+        messageId: 'goal.completed',
+        params
+      });
+    }
   },
 
   updateKeyResult: (goalId, krId, val) => {
@@ -1803,6 +2154,10 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
 
   toggleGoalMilestone: (goalId, milestoneId) => {
     const todayStr = localDateKey();
+    const goal = get().goals.find((g) => g.id === goalId);
+    const target = goal?.milestones?.find((ms) => ms.id === milestoneId);
+    const markedComplete = !!target && !target.isCompleted;
+
     const updated = get().goals.map((g) => {
       if (g.id !== goalId) return g;
       const milestones = (g.milestones || []).map((ms) => {
@@ -1822,6 +2177,23 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     try {
       confetti({ particleCount: 30, spread: 50, origin: { y: 0.7 } });
     } catch {}
+
+    if (markedComplete && goal && target) {
+      const params = { title: target.title, goal: goal.title };
+      const text = renderNotificationText('goal.milestone', params, { title: target.title }, get().profile.language === 'ar');
+      get().notify({
+        category: 'goal',
+        priority: 'normal',
+        title: text.title,
+        body: text.body,
+        route: { nav: 'goals', entityId: goalId },
+        actionLabel: get().profile.language === 'ar' ? 'افتح الهدف' : 'Open goal',
+        // Re-completing the same milestone is a new event; each completion has its own key.
+        dedupeKey: `goal:${goalId}:milestone:${milestoneId}:${todayStr}`,
+        messageId: 'goal.milestone',
+        params
+      });
+    }
   },
 
   deleteGoalMilestone: (goalId, milestoneId) => {
@@ -1934,6 +2306,468 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     set({ goals: updated, tasks, habits });
   },
 
+  // PROJECT ACTIONS
+  createProject: (draft) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const project: Project = {
+      id: projectId('prj'),
+      title: draft.title?.trim() || (isAr ? 'مشروع جديد' : 'New project'),
+      description: draft.description,
+      status: draft.status || 'active',
+      category: draft.category,
+      purpose: draft.purpose,
+      desiredOutcome: draft.desiredOutcome,
+      definitionOfDone: draft.definitionOfDone,
+      goalIds: draft.goalIds || [],
+      startDate: draft.startDate,
+      targetDate: draft.targetDate,
+      phases: draft.phases || [],
+      steps: draft.steps || [],
+      notes: draft.notes || [],
+      resources: draft.resources || [],
+      manualProgress: draft.manualProgress,
+      blockers: draft.blockers,
+      healthNote: draft.healthNote,
+      activity: [
+        {
+          id: projectId('pa'),
+          type: 'project_created',
+          timestamp: now,
+          summary: isAr ? 'أُنشئ المشروع' : 'Project created'
+        }
+      ],
+      createdAt: now,
+      updatedAt: now,
+      lastMeaningfulUpdateAt: now
+    };
+    const updated = [...get().projects, project];
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+    return project;
+  },
+
+  updateProject: (id, updates) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === id ? { ...p, ...updates, id: p.id, updatedAt: now } : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  setProjectStatus: (id, status) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const updated = get().projects.map((p) => {
+      if (p.id !== id) return p;
+      const next = applyStatus(p, status, now);
+      const type: ProjectActivityType =
+        status === 'completed' ? 'project_completed' : p.status === 'completed' ? 'project_reopened' : 'status_changed';
+      return recordActivity(next, type, `${isAr ? 'الحالة' : 'Status'}: ${projectStatusLabel(status, isAr)}`, now);
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  deleteProject: (id) => {
+    const updated = get().projects.filter((p) => p.id !== id);
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+
+    // Tasks that executed the project are detached, never deleted: the work still
+    // happened, and destroying a record because its container was removed would lose
+    // history the user never asked to lose.
+    const tasks = get().tasks.map((t) =>
+      t.projectId === id ? { ...t, projectId: undefined, projectStepId: undefined } : t
+    );
+    NuqtaStorageEngine.saveTasks(tasks);
+    set({ tasks });
+  },
+
+  setProjectManualProgress: (id, ratio) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === id
+        ? {
+            ...p,
+            manualProgress:
+              ratio === null || !Number.isFinite(ratio) ? undefined : Math.min(1, Math.max(0, ratio)),
+            updatedAt: now
+          }
+        : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  addProjectPhase: (projectIdValue, input) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const { project, phase } = addPhase(p, input, now);
+      return recordActivity(
+        project,
+        'phase_added',
+        isAr ? `أُضيفت مرحلة: ${phase.title}` : `Phase added: ${phase.title}`,
+        now,
+        phase.id
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  updateProjectPhase: (projectIdValue, phaseId, updates) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue
+        ? {
+            ...p,
+            phases: p.phases.map((ph) => (ph.id === phaseId ? { ...ph, ...updates, id: ph.id } : ph)),
+            updatedAt: now
+          }
+        : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  deleteProjectPhase: (projectIdValue, phaseId) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue ? deletePhase(p, phaseId, now) : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  toggleProjectPhaseCompletion: (projectIdValue, phaseId) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const target = p.phases.find((ph) => ph.id === phaseId);
+      if (!target) return p;
+      const completing = !target.completedAt;
+      const next = togglePhaseCompletion(p, phaseId, now);
+      return recordActivity(
+        next,
+        completing ? 'phase_completed' : 'phase_reopened',
+        completing
+          ? isAr
+            ? `اكتملت مرحلة: ${target.title}`
+            : `Phase completed: ${target.title}`
+          : isAr
+            ? `أُعيد فتح مرحلة: ${target.title}`
+            : `Phase reopened: ${target.title}`,
+        now,
+        phaseId
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  addProjectStep: (projectIdValue, input) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const { project, step } = addStep(p, input, now);
+      return recordActivity(
+        project,
+        'step_added',
+        isAr ? `أُضيفت خطوة: ${step.title}` : `Step added: ${step.title}`,
+        now,
+        step.id
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  updateProjectStep: (projectIdValue, stepId, updates) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue
+        ? {
+            ...p,
+            steps: p.steps.map((s) => (s.id === stepId ? { ...s, ...updates, id: s.id, updatedAt: now } : s)),
+            updatedAt: now
+          }
+        : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  deleteProjectStep: (projectIdValue, stepId) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue ? deleteStep(p, stepId, now) : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+
+    // A task that named this step keeps existing; only the step pointer is cleared.
+    const tasks = get().tasks.map((t) => (t.projectStepId === stepId ? { ...t, projectStepId: undefined } : t));
+    NuqtaStorageEngine.saveTasks(tasks);
+    set({ tasks });
+  },
+
+  setProjectStepStatus: (projectIdValue, stepId, status) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const target = p.steps.find((s) => s.id === stepId);
+      if (!target) return p;
+      const next = setStepStatus(p, stepId, status, now);
+      const type: ProjectActivityType =
+        status === 'done' ? 'step_completed' : status === 'blocked' ? 'step_blocked' : 'step_reopened';
+      return recordActivity(
+        next,
+        type,
+        status === 'done'
+          ? isAr
+            ? `أُنجزت خطوة: ${target.title}`
+            : `Step completed: ${target.title}`
+          : status === 'blocked'
+            ? isAr
+              ? `تعطّلت خطوة: ${target.title}`
+              : `Step blocked: ${target.title}`
+            : isAr
+              ? `أُعيد فتح خطوة: ${target.title}`
+              : `Step reopened: ${target.title}`,
+        now,
+        stepId
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  moveProjectStep: (projectIdValue, stepId, direction) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue ? moveStep(p, stepId, direction, now) : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  addProjectNote: (projectIdValue, input) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const { project, note } = addNote(p, input, now);
+      const isDecision = note.kind === 'decision';
+      return recordActivity(
+        project,
+        isDecision ? 'decision_recorded' : 'note_added',
+        isDecision ? (isAr ? 'سُجّل قرار' : 'Decision recorded') : isAr ? 'أُضيفت ملاحظة' : 'Note added',
+        now,
+        note.id
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  updateProjectNote: (projectIdValue, noteId, updates) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue
+        ? {
+            ...p,
+            notes: p.notes.map((n) => (n.id === noteId ? { ...n, ...updates, id: n.id, updatedAt: now } : n)),
+            updatedAt: now
+          }
+        : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  deleteProjectNote: (projectIdValue, noteId) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue ? deleteNote(p, noteId, now) : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  convertProjectNoteToStep: (projectIdValue, noteId) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const existing = get().projects.find((p) => p.id === projectIdValue);
+    const note = existing?.notes.find((n) => n.id === noteId);
+    if (!existing || !note || note.convertedToStepId) return;
+
+    const title = note.title?.trim() || note.body.slice(0, 80);
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const { project, step } = addStep(p, { title, description: note.body, phaseId: note.phaseId }, now);
+      const withTrace = markNoteConvertedToStep(project, noteId, step.id, now);
+      return recordActivity(
+        withTrace,
+        'step_added',
+        isAr ? `حُوّلت فكرة إلى خطوة: ${step.title}` : `Idea became a step: ${step.title}`,
+        now,
+        step.id
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  convertProjectNoteToTask: (projectIdValue, noteId) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const existing = get().projects.find((p) => p.id === projectIdValue);
+    const note = existing?.notes.find((n) => n.id === noteId);
+    if (!existing || !note || note.convertedToTaskId) return;
+
+    const task: Task = {
+      id: 't-' + crypto.randomUUID().slice(0, 8),
+      title: note.title?.trim() || note.body.slice(0, 80),
+      notes: note.body,
+      priority: 2,
+      isTopThree: false,
+      status: 'todo',
+      tags: [],
+      subtasks: [],
+      projectId: projectIdValue,
+      createdAt: now,
+      updatedAt: now
+    };
+    const tasks = [...get().tasks, task];
+    NuqtaStorageEngine.saveTasks(tasks);
+    set({ tasks });
+
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const withTrace = markNoteConvertedToTask(p, noteId, task.id, now);
+      return recordActivity(
+        withTrace,
+        'task_linked',
+        isAr ? `حُوّلت فكرة إلى مهمة: ${task.title}` : `Idea became a task: ${task.title}`,
+        now,
+        task.id
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  addProjectResource: (projectIdValue, input) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue ? addResource(p, input, now).project : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  deleteProjectResource: (projectIdValue, resourceId) => {
+    const now = new Date().toISOString();
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue ? deleteResource(p, resourceId, now) : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  linkProjectToGoal: (projectIdValue, goalId) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const goal = get().goals.find((g) => g.id === goalId);
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const next = linkGoal(p, goalId, now);
+      if (next === p) return p;
+      return recordActivity(
+        next,
+        'goal_linked',
+        isAr ? `رُبط بهدف: ${goal?.title ?? goalId}` : `Linked to goal: ${goal?.title ?? goalId}`,
+        now,
+        goalId
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  unlinkProjectFromGoal: (projectIdValue, goalId) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const goal = get().goals.find((g) => g.id === goalId);
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const next = unlinkGoal(p, goalId, now);
+      if (next === p) return p;
+      return recordActivity(
+        next,
+        'goal_unlinked',
+        isAr ? `فُصل عن هدف: ${goal?.title ?? goalId}` : `Unlinked from goal: ${goal?.title ?? goalId}`,
+        now,
+        goalId
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  linkTaskToProject: (taskId, projectIdValue, stepId) => {
+    const now = new Date().toISOString();
+    const isAr = get().profile.language === 'ar';
+    const task = get().tasks.find((t) => t.id === taskId);
+    if (!task) return;
+
+    const tasks = get().tasks.map((t) =>
+      t.id === taskId ? { ...t, projectId: projectIdValue, projectStepId: stepId, updatedAt: now } : t
+    );
+    NuqtaStorageEngine.saveTasks(tasks);
+    set({ tasks });
+
+    const updated = get().projects.map((p) => {
+      if (p.id !== projectIdValue) return p;
+      const next = stepId ? attachTaskToStep(p, stepId, taskId, now) : { ...p, updatedAt: now };
+      return recordActivity(
+        next,
+        'task_linked',
+        isAr ? `رُبطت مهمة: ${task.title}` : `Task linked: ${task.title}`,
+        now,
+        taskId
+      );
+    });
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
+  unlinkTaskFromProject: (taskId) => {
+    const now = new Date().toISOString();
+    const task = get().tasks.find((t) => t.id === taskId);
+    const projectIdValue = task?.projectId;
+    if (!projectIdValue) return;
+
+    const tasks = get().tasks.map((t) =>
+      t.id === taskId ? { ...t, projectId: undefined, projectStepId: undefined, updatedAt: now } : t
+    );
+    NuqtaStorageEngine.saveTasks(tasks);
+    set({ tasks });
+
+    const updated = get().projects.map((p) =>
+      p.id === projectIdValue ? detachTaskFromSteps(p, taskId, now) : p
+    );
+    NuqtaStorageEngine.saveProjects(updated);
+    set({ projects: updated });
+  },
+
   // FOCUS ACTIONS
   logFocusSession: (sessionDraft) => {
     const newSession: FocusSession = {
@@ -1946,6 +2780,22 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     NuqtaStorageEngine.saveFocusSessions(updated);
     set({ focusSessions: updated });
     get().addXP(sessionDraft.durationMinutes * 2);
+
+    const isAr = get().profile.language === 'ar';
+    const params = { minutes: sessionDraft.durationMinutes };
+    const text = renderNotificationText('focus.complete', params, { title: '' }, isAr);
+    get().notify({
+      category: 'focus',
+      priority: 'low',
+      title: text.title,
+      body: text.body,
+      route: { nav: 'focus' },
+      actionLabel: isAr ? 'افتح التركيز' : 'Open focus',
+      // One notification per completed session; the session id makes it unique.
+      dedupeKey: `focus:session:${newSession.id}`,
+      messageId: 'focus.complete',
+      params
+    });
   },
 
   // HEALTH ACTIONS
@@ -1988,12 +2838,32 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
   },
 
   updateSavingsGoal: (id, amountToAdd) => {
+    const before = get().savingsGoals.find((sg) => sg.id === id);
     const updated = get().savingsGoals.map((sg) =>
       sg.id === id ? { ...sg, currentAmount: sg.currentAmount + amountToAdd } : sg
     );
     NuqtaStorageEngine.saveSavingsGoals(updated);
     set({ savingsGoals: updated });
     get().addXP(20);
+
+    // Notify only on the crossing, not on every deposit that happens to sit above target.
+    const after = updated.find((sg) => sg.id === id);
+    if (before && after && before.currentAmount < after.targetAmount && after.currentAmount >= after.targetAmount) {
+      const isAr = get().profile.language === 'ar';
+      const params = { title: after.title };
+      const text = renderNotificationText('finance.savings', params, { title: after.title }, isAr);
+      get().notify({
+        category: 'finance',
+        priority: 'normal',
+        title: text.title,
+        body: text.body,
+        route: { nav: 'finance' },
+        actionLabel: isAr ? 'افتح المال' : 'Open money',
+        dedupeKey: `finance:savings:${id}:reached`,
+        messageId: 'finance.savings',
+        params
+      });
+    }
   },
 
   addSavingsGoal: (goalDraft) => {
@@ -2374,6 +3244,84 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     const updated = [newLog, ...get().historyAuditLogs];
     NuqtaStorageEngine.saveHistoryAuditLogs(updated);
     set({ historyAuditLogs: updated });
+  },
+
+  // ------------------------------------------------------------------ notifications
+  //
+  // The store is the only writer of the notification list: the engine decides *what* the
+  // next list is, and every mutation persists through the storage engine so a reload keeps
+  // the same read/dismissed state. Browser delivery is attempted only when the optional
+  // channel is on, so the in-app inbox is always the source of truth.
+  notify: (draft) => {
+    const { notifications, notificationPreferences } = get();
+    const outcome = addNotification(notifications, draft, { prefs: notificationPreferences });
+    if (!outcome.added) {
+      // A duplicate can still mean expiry pruning happened, so persist when the list moved.
+      if (outcome.list !== notifications) {
+        NuqtaStorageEngine.saveNotifications(outcome.list);
+        set({ notifications: outcome.list });
+      }
+      return false;
+    }
+
+    NuqtaStorageEngine.saveNotifications(outcome.list);
+    set({ notifications: outcome.list });
+
+    if (shouldDeliverToBrowser(notificationPreferences, draft.category)) {
+      // Fire-and-forget: delivery failure must never block the in-app record.
+      void deliverBrowserNotification(outcome.notification, get().profile.language === 'ar');
+    }
+    return true;
+  },
+
+  markNotificationRead: (id) => {
+    const next = markReadInList(get().notifications, id);
+    if (next === get().notifications) return;
+    NuqtaStorageEngine.saveNotifications(next);
+    set({ notifications: next });
+  },
+
+  markNotificationUnread: (id) => {
+    const next = markUnreadInList(get().notifications, id);
+    if (next === get().notifications) return;
+    NuqtaStorageEngine.saveNotifications(next);
+    set({ notifications: next });
+  },
+
+  markAllNotificationsRead: () => {
+    const next = markAllReadInList(get().notifications);
+    if (next === get().notifications) return;
+    NuqtaStorageEngine.saveNotifications(next);
+    set({ notifications: next });
+  },
+
+  dismissNotification: (id) => {
+    const next = dismissNotificationInList(get().notifications, id);
+    if (next === get().notifications) return;
+    NuqtaStorageEngine.saveNotifications(next);
+    set({ notifications: next });
+  },
+
+  /** Removes already-read, non-dismissed rows. Unread work is never silently discarded. */
+  clearReadNotifications: () => {
+    const current = get().notifications;
+    const next = current.filter((n) => !n.readAt || n.dismissedAt);
+    if (next.length === current.length) return;
+    NuqtaStorageEngine.saveNotifications(next);
+    set({ notifications: next });
+  },
+
+  setNotificationPreferences: (prefs) => {
+    NuqtaStorageEngine.saveNotificationPreferences(prefs);
+    set({ notificationPreferences: prefs });
+  },
+
+  pruneNotificationInbox: () => {
+    const current = get().notifications;
+    const next = pruneNotifications(current);
+    if (next.length === current.length) return;
+    NuqtaStorageEngine.saveNotifications(next);
+    set({ notifications: next });
   }
 }));
 

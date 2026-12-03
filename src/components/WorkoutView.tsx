@@ -1,8 +1,10 @@
 import { localDateKey, parseDateKey } from '../lib/dateKey';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
+import { usePersistedViewTab } from '../lib/useNavigation';
 import { WorkoutRoutine, ExerciseEntry, ExerciseSet, MuscleMovement } from '../types';
-import { Button, NuqtaSelect } from './ui';
+import { Button, NuqtaSelect, SpringCheck } from './ui';
+import { dialogs } from './ui/dialogController';
 import { NuqtaIcon } from './NuqtaIcon';
 import {
   StudioFrame,
@@ -84,7 +86,25 @@ export const WorkoutView: React.FC = () => {
   const sessions = workoutData.sessions || [];
   const routines = workoutData.customRoutines || [];
 
-  const [activeTab, setActiveTab] = useState<WTab>('today');
+  const confirmDeleteRoutine = async (routineId: string) => {
+    const ok = await dialogs.confirm({
+      tone: 'danger',
+      icon: 'trash',
+      title: isAr ? 'حذف هذا البرنامج؟' : 'Delete this program?',
+      description: isAr
+        ? 'ستُحذف أيام البرنامج وتمارينه وسجل التقدّم المرتبط به نهائياً.'
+        : 'The program, its days and its logged progress are permanently removed.',
+      confirmLabel: isAr ? 'حذف' : 'Delete',
+      cancelLabel: isAr ? 'إلغاء' : 'Cancel'
+    });
+    if (ok && workoutHabit) deleteWorkoutRoutine(workoutHabit.id, routineId);
+  };
+
+  const [activeTab, setActiveTab] = usePersistedViewTab<WTab>(
+    'workout',
+    ['today', 'programs', 'exercises', 'history', 'progress'],
+    'today'
+  );
 
   // ---------- Active workout (execution mode) ----------
   const [active, setActive] = useState(false);
@@ -635,16 +655,12 @@ export const WorkoutView: React.FC = () => {
                         {ex.restSeconds}s
                       </span>
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          data-done={s.completed}
-                          aria-pressed={s.completed}
-                          aria-label={isAr ? 'إتمام المجموعة' : 'Complete set'}
-                          className="set-done"
-                          onClick={() => toggleSetDone(currentIdx, si)}
-                        >
-                          <NuqtaIcon name="check" className="w-3.5 h-3.5" />
-                        </button>
+                        <SpringCheck
+                          checked={s.completed}
+                          onChange={() => toggleSetDone(currentIdx, si)}
+                          size="sm"
+                          ariaLabel={isAr ? 'إتمام المجموعة' : 'Complete set'}
+                        />
                         {ex.sets.length > 1 && (
                           <button
                             type="button"
@@ -917,11 +933,7 @@ export const WorkoutView: React.FC = () => {
                           size="sm"
                           icon="trash"
                           aria-label={isAr ? 'حذف البرنامج' : 'Delete program'}
-                          onClick={() => {
-                            if (confirm(isAr ? 'حذف هذا البرنامج؟' : 'Delete this program?')) {
-                              deleteWorkoutRoutine(workoutHabit.id, r.id);
-                            }
-                          }}
+                          onClick={() => confirmDeleteRoutine(r.id)}
                         />
                       </div>
                     </div>
@@ -969,11 +981,7 @@ export const WorkoutView: React.FC = () => {
                         onToggleDayComplete={(dayId, completed) => setProgramDayCompleted(workoutHabit.id, r.id, dayId, completed)}
                         onSetStatus={(s) => setWorkoutRoutineStatus(workoutHabit.id, r.id, s)}
                         onStartDay={(day) => startWorkout(isAr ? day.nameAr || day.name : day.name, day.exercises)}
-                        onDelete={() => {
-                          if (confirm(isAr ? 'حذف هذا البرنامج؟' : 'Delete this program?')) {
-                            deleteWorkoutRoutine(workoutHabit.id, r.id);
-                          }
-                        }}
+                        onDelete={() => confirmDeleteRoutine(r.id)}
                       />
                     )}
                   </div>

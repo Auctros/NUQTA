@@ -1,6 +1,7 @@
 import { localDateKey, localDayFrom, localTimeKey } from '../lib/dateKey';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
+import { usePersistedViewTab } from '../lib/useNavigation';
 import {
   generateUniversalHistory,
   getUniversalArchivedItems,
@@ -14,8 +15,13 @@ import {
   ArchivedItemSummary
 } from '../types';
 import { NuqtaIcon, IconName } from './NuqtaIcon';
-import { NuqtaDatePicker, NuqtaSelect } from './ui';
-import { useEscapeKey } from '../lib/useEscapeKey';
+import { ExpandingSearch, LegacyModal, NuqtaDatePicker } from './ui';
+import { feedback } from './ui/dialogController';
+import { LifeTimeline } from './LifeTimeline';
+import { CommitmentMap } from './CommitmentMap';
+import { isNavTab } from '../lib/navigation';
+import { ContextMenu } from './motion/ContextMenu';
+import type { ContextMenuItem } from './motion/ContextMenu';
 
 export const ArchiveHistoryView: React.FC = () => {
   const {
@@ -37,18 +43,26 @@ export const ArchiveHistoryView: React.FC = () => {
     archiveTask,
     archiveHabit,
     archiveGoal,
-    setActiveNavTab
+    setActiveNavTab,
+    requestFocus,
+    healthMetrics
   } = useNuqtaStore();
 
   const isAr = profile.language === 'ar';
 
   // Workspace sub-tabs
-  const [activeTab, setActiveTab] = useState<'archive' | 'timeline' | 'studios_logs'>('archive');
+  const [activeTab, setActiveTab] = usePersistedViewTab<'archive' | 'timeline' | 'map' | 'studios_logs'>(
+    'archive',
+    ['archive', 'timeline', 'map', 'studios_logs'],
+    'archive'
+  );
+
+  // Handing a specific day between the timeline and the map is a cross-tab gesture, not
+  // persisted state: it describes what the person is looking at right now.
+  const [focusDate, setFocusDate] = useState<string | null>(null);
 
   // Filter criteria
   const [domainFilter, setDomainFilter] = useState<UniversalHistoryDomain | 'all'>('all');
-  const [eventTypeFilter, setEventTypeFilter] = useState<UniversalHistoryEventType | 'all'>('all');
-  const [timeframeFilter, setTimeframeFilter] = useState<'all' | 'today' | 'week' | 'month' | 'year'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [dateQuery, setDateQuery] = useState('');
 
@@ -57,10 +71,12 @@ export const ArchiveHistoryView: React.FC = () => {
     historyItem?: UniversalHistoryItem;
     archivedItem?: ArchivedItemSummary;
   } | null>(null);
-  useEscapeKey(inspectingItem !== null, () => setInspectingItem(null));
-
-  // Restore feedback toast
-  const [restoreFeedback, setRestoreFeedback] = useState<string | null>(null);
+  // The dialog keeps rendering while it fades out, but closing clears
+  // `inspectingItem` immediately. The last non-null item is kept so the body
+  // does not blank out mid-exit.
+  const lastInspected = useRef(inspectingItem);
+  if (inspectingItem) lastInspected.current = inspectingItem;
+  const inspected = inspectingItem ?? lastInspected.current;
 
   const sources = useMemo(
     () => ({
@@ -81,49 +97,6 @@ export const ArchiveHistoryView: React.FC = () => {
   const stats = useMemo(() => getHistoricalStatsSummary(sources), [sources]);
 
   // Filtered History
-  const filteredHistory = useMemo(() => {
-    const now = new Date();
-    const todayStr = localDateKey(now);
-
-    const weekAgo = new Date();
-    weekAgo.setDate(now.getDate() - 7);
-    const weekAgoStr = localDateKey(weekAgo);
-
-    const monthAgo = new Date();
-    monthAgo.setMonth(now.getMonth() - 1);
-    const monthAgoStr = localDateKey(monthAgo);
-
-    const yearAgo = new Date();
-    yearAgo.setFullYear(now.getFullYear() - 1);
-    const yearAgoStr = localDateKey(yearAgo);
-
-    return allHistory.filter((item) => {
-      // Domain filter
-      if (domainFilter !== 'all' && item.domain !== domainFilter) return false;
-
-      // Event Type filter
-      if (eventTypeFilter !== 'all' && item.eventType !== eventTypeFilter) return false;
-
-      // Date Query filter
-      if (dateQuery && item.date !== dateQuery) return false;
-
-      // Timeframe filter
-      if (timeframeFilter === 'today' && item.date !== todayStr) return false;
-      if (timeframeFilter === 'week' && item.date < weekAgoStr) return false;
-      if (timeframeFilter === 'month' && item.date < monthAgoStr) return false;
-      if (timeframeFilter === 'year' && item.date < yearAgoStr) return false;
-
-      // Search query
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const textToSearch = `${item.title} ${item.description || ''} ${item.metricsSummary || ''} ${item.linkedGoalTitle || ''}`.toLowerCase();
-        if (!textToSearch.includes(q)) return false;
-      }
-
-      return true;
-    });
-  }, [allHistory, domainFilter, eventTypeFilter, timeframeFilter, searchQuery, dateQuery]);
-
   // Filtered Archived Items
   const filteredArchived = useMemo(() => {
     return allArchived.filter((item) => {
@@ -164,8 +137,7 @@ export const ArchiveHistoryView: React.FC = () => {
       ? `تمت استعادة "${item.title}" بنجاح إلى ${getDomainLabel(item.domain, isAr)}!`
       : `Restored "${item.title}" back to ${getDomainLabel(item.domain, isAr)}!`;
 
-    setRestoreFeedback(msg);
-    setTimeout(() => setRestoreFeedback(null), 4000);
+    feedback.success(msg, { duration: 4000 });
 
     if (inspectingItem?.archivedItem?.id === item.id) {
       setInspectingItem(null);
@@ -181,7 +153,9 @@ export const ArchiveHistoryView: React.FC = () => {
       reading: { ar: 'القراءة', en: 'Reading', icon: 'book-open' },
       workout: { ar: 'التمارين', en: 'Home Workout', icon: 'activity' },
       drawing: { ar: 'الرسم والإبداع', en: 'Art Studio', icon: 'palette' },
+      walking: { ar: 'المشي', en: 'Walking', icon: 'footprints' },
       goals: { ar: 'الأهداف', en: 'Goals', icon: 'target' },
+      projects: { ar: 'المشاريع', en: 'Projects', icon: 'grid' },
       focus: { ar: 'التركيز', en: 'Focus', icon: 'timer' },
       health: { ar: 'الصحة', en: 'Health', icon: 'activity' },
       finance: { ar: 'المال', en: 'Finance', icon: 'wallet' },
@@ -200,7 +174,9 @@ export const ArchiveHistoryView: React.FC = () => {
       reading: 'book',
       workout: 'dumbbell',
       drawing: 'brush',
+      walking: 'footprints',
       goals: 'target',
+      projects: 'grid',
       focus: 'timer',
       health: 'activity',
       finance: 'wallet',
@@ -210,65 +186,8 @@ export const ArchiveHistoryView: React.FC = () => {
     return icons[domain] || 'layers';
   }
 
-  // Event Type labels helper
-  function getEventTypeLabel(type: UniversalHistoryEventType, arabic: boolean) {
-    const labels: Record<UniversalHistoryEventType, { ar: string; en: string; color: string }> = {
-      created: { ar: 'إنشاء وتأسيس', en: 'Created', color: 'text-[var(--tone-info)] bg-[var(--tone-info-wash)] border-[var(--tone-info-line)]' },
-      completed: { ar: 'إنجاز واكتمال', en: 'Completed', color: 'text-[var(--tone-success)] bg-[var(--tone-success-wash)] border-[var(--tone-success-line)]' },
-      archived: { ar: 'أرشفة وحفظ', en: 'Archived', color: 'text-zinc-400 bg-zinc-900 border-zinc-700/50' },
-      restored: { ar: 'استعادة نشطة', en: 'Restored', color: 'text-[var(--tone-info)] bg-[var(--tone-info-wash)] border-[var(--tone-info-line)]' },
-      milestone: { ar: 'محطة فارقة', en: 'Milestone', color: 'text-[var(--tone-warning)] bg-[var(--tone-warning-wash)] border-[var(--tone-warning-line)]' },
-      session: { ar: 'جلسة متخصصة', en: 'Session Log', color: 'text-[var(--tone-info)] bg-[var(--tone-info-wash)] border-[var(--tone-info-line)]' },
-      streak_freeze: { ar: 'تجميد سلسلة', en: 'Freeze Used', color: 'text-[var(--tone-info)] bg-[var(--tone-info-wash)] border-[var(--tone-info-line)]' },
-      note: { ar: 'تأمل وتدوين', en: 'Note / Reflection', color: 'text-[var(--tone-purple)] bg-[var(--tone-purple-wash)] border-[var(--tone-purple-line)]' },
-      status_change: { ar: 'تعديل حالة', en: 'Status Change', color: 'text-[var(--tone-warning)] bg-[var(--tone-warning-wash)] border-[var(--tone-warning-line)]' }
-    };
-    return arabic ? labels[type]?.ar || type : labels[type]?.en || type;
-  }
-
-  // Group history items by relative date
-  const groupedHistory = useMemo(() => {
-    const groups: { label: string; date: string; items: UniversalHistoryItem[] }[] = [];
-    const map = new Map<string, UniversalHistoryItem[]>();
-
-    const todayStr = localDateKey();
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = localDateKey(yesterday);
-
-    filteredHistory.forEach((item) => {
-      const dateKey = item.date;
-      if (!map.has(dateKey)) {
-        map.set(dateKey, []);
-      }
-      map.get(dateKey)!.push(item);
-    });
-
-    Array.from(map.entries())
-      .sort((a, b) => b[0].localeCompare(a[0]))
-      .forEach(([date, items]) => {
-        let label = date;
-        if (date === todayStr) {
-          label = isAr ? 'اليوم (Today)' : 'Today';
-        } else if (date === yesterdayStr) {
-          label = isAr ? 'أمس (Yesterday)' : 'Yesterday';
-        }
-        groups.push({ label, date, items });
-      });
-
-    return groups;
-  }, [filteredHistory, isAr]);
-
   return (
     <div className="space-y-6" dir={isAr ? 'rtl' : 'ltr'}>
-      {/* Toast Notification */}
-      {restoreFeedback && (
-        <div className="fixed bottom-6 start-6 z-50 p-4 rounded-xl bg-[var(--surface-active)] border border-accent text-[var(--text-primary)] shadow-2xl flex items-center gap-3 animate-fade-in">
-          <NuqtaIcon name="sparkle" className="w-5 h-5 text-[var(--accent)]" />
-          <span className="text-sm font-medium">{restoreFeedback}</span>
-        </div>
-      )}
-
       {/* Page Heading */}
       <div className="page-heading">
         <div>
@@ -371,6 +290,18 @@ export const ArchiveHistoryView: React.FC = () => {
           </button>
 
           <button
+            onClick={() => setActiveTab('map')}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${
+              activeTab === 'map'
+                ? 'bg-accent text-[var(--accent-ink)] font-bold shadow-md shadow-accent/20'
+                : 'bg-[var(--surface-inset)] text-muted hover:text-[var(--text-primary)] border border-[var(--border-default)]'
+            }`}
+          >
+            <NuqtaIcon name="grid" className="w-4 h-4" />
+            <span>{isAr ? 'خريطة الالتزام' : 'Commitment Map'}</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('studios_logs')}
             className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${
               activeTab === 'studios_logs'
@@ -385,16 +316,19 @@ export const ArchiveHistoryView: React.FC = () => {
 
         {/* Global Search and Date Picker */}
         <div className="flex items-center gap-2 w-full md:w-auto">
-          <div className="relative flex-1 md:w-64">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isAr ? 'بحث في الذاكرة والأرشيف...' : 'Search memory & archive...'}
-              className="input w-full text-xs ps-8"
-            />
-            <NuqtaIcon name="search" className="w-3.5 h-3.5 absolute start-2.5 top-2.5 text-muted pointer-events-none" />
-          </div>
+          <ExpandingSearch
+            value={searchQuery}
+            onChange={setSearchQuery}
+            label={isAr ? 'بحث في الذاكرة والأرشيف' : 'Search memory & archive'}
+            placeholder={isAr ? 'بحث في الذاكرة والأرشيف…' : 'Search memory & archive…'}
+            resultCount={
+              searchQuery.trim()
+                ? isAr
+                  ? `${filteredArchived.length} من ${allArchived.length}`
+                  : `${filteredArchived.length} of ${allArchived.length}`
+                : undefined
+            }
+          />
 
           <NuqtaDatePicker
             className="text-xs"
@@ -409,60 +343,36 @@ export const ArchiveHistoryView: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter Row */}
-      <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-subtle)]">
-        {/* Domain Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted pe-1 font-mono text-[11px]">{isAr ? 'المجال:' : 'Domain:'}</span>
-          {(['all', 'tasks', 'habits', 'quran', 'reading', 'workout', 'drawing', 'goals', 'focus', 'journal'] as const).map(
-            (dom) => (
-              <button
-                key={dom}
-                onClick={() => setDomainFilter(dom)}
-                className={`px-2.5 py-1 rounded-lg transition-colors font-medium ${
-                  domainFilter === dom
-                    ? 'bg-[var(--surface-active)] text-accent font-bold border border-accent/40'
-                    : 'text-muted hover:text-[var(--text-primary)] bg-[var(--surface-inset)] border border-transparent'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  {dom === 'all' ? (
-                    <NuqtaIcon name="layers" className="w-3.5 h-3.5" />
-                  ) : (
-                    <NuqtaIcon name={domainIcon(dom)} className="w-3.5 h-3.5" />
-                  )}
-                  {dom === 'all' ? (isAr ? 'الكل' : 'All') : getDomainLabel(dom, isAr)}
-                </span>
-              </button>
-            )
-          )}
-        </div>
-
-        {/* Secondary Filters for Timeline */}
-        {activeTab === 'timeline' && (
-          <div className="flex flex-wrap items-center gap-2 ms-auto pt-2 sm:pt-0">
-            {/* Event Type */}
-            <NuqtaSelect value={eventTypeFilter} onChange={(e) => setEventTypeFilter(e.target.value as any)} className="text-xs">
-              <option value="all">{isAr ? 'كل أنواع الأحداث' : 'All Event Types'}</option>
-              <option value="completed">{isAr ? 'إنجاز واكتمال' : 'Completed'}</option>
-              <option value="session">{isAr ? 'جلسات متخصصة' : 'Sessions'}</option>
-              <option value="milestone">{isAr ? 'محطات فارقة' : 'Milestones'}</option>
-              <option value="created">{isAr ? 'تأسيس وإنشاء' : 'Created'}</option>
-              <option value="archived">{isAr ? 'أرشفة' : 'Archived'}</option>
-              <option value="restored">{isAr ? 'استعادة' : 'Restored'}</option>
-            </NuqtaSelect>
-
-            {/* Timeframe */}
-            <NuqtaSelect value={timeframeFilter} onChange={(e) => setTimeframeFilter(e.target.value as any)} className="text-xs">
-              <option value="all">{isAr ? 'كل الفترات الزمنية' : 'All Time'}</option>
-              <option value="today">{isAr ? 'اليوم' : 'Today'}</option>
-              <option value="week">{isAr ? 'آخر 7 أيام' : 'Past 7 Days'}</option>
-              <option value="month">{isAr ? 'آخر شهر' : 'Past Month'}</option>
-              <option value="year">{isAr ? 'آخر سنة' : 'Past Year'}</option>
-            </NuqtaSelect>
+      {/* Filters apply to the archived list; the timeline and map own their own. */}
+      {activeTab === 'archive' && (
+        <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-subtle)]">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-muted pe-1 font-mono text-[11px]">{isAr ? 'المجال:' : 'Domain:'}</span>
+            {(['all', 'tasks', 'habits', 'quran', 'reading', 'workout', 'drawing', 'walking', 'goals', 'focus', 'journal'] as const).map(
+              (dom) => (
+                <button
+                  key={dom}
+                  onClick={() => setDomainFilter(dom)}
+                  aria-pressed={domainFilter === dom}
+                  className={`px-2.5 py-1 rounded-lg transition-colors font-medium ${
+                    domainFilter === dom
+                      ? 'bg-[var(--surface-active)] text-accent font-bold border border-accent/40'
+                      : 'text-muted hover:text-[var(--text-primary)] bg-[var(--surface-inset)] border border-transparent'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <NuqtaIcon
+                      name={dom === 'all' ? 'layers' : domainIcon(dom)}
+                      className="w-3.5 h-3.5"
+                    />
+                    {dom === 'all' ? (isAr ? 'الكل' : 'All') : getDomainLabel(dom, isAr)}
+                  </span>
+                </button>
+              )
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* TAB 1: UNIVERSAL ARCHIVE                                                   */}
@@ -492,9 +402,32 @@ export const ArchiveHistoryView: React.FC = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredArchived.map((item) => (
-                <article
+              {filteredArchived.map((item) => {
+                // Archived records only support inspecting and restoring, so the
+                // menu is exactly those two actions rather than a generic shell.
+                const archiveMenu: ContextMenuItem[] = [
+                  {
+                    kind: 'item',
+                    id: 'inspect',
+                    label: isAr ? 'عرض الرحلة' : 'Inspect Journey',
+                    icon: 'book-open',
+                    onSelect: () => setInspectingItem({ archivedItem: item })
+                  },
+                  {
+                    kind: 'item',
+                    id: 'restore',
+                    label: isAr ? 'استعادة' : 'Restore',
+                    icon: 'restore',
+                    onSelect: () => handleRestore(item)
+                  }
+                ];
+                return (
+                <ContextMenu
                   key={item.id}
+                  ariaLabel={isAr ? 'خيارات العنصر المؤرشف' : 'Archived item actions'}
+                  items={archiveMenu}
+                >
+                <article
                   className="panel p-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border-default)] hover:border-[var(--border-strong)] transition-all flex flex-col justify-between space-y-3 group shadow-md"
                 >
                   <div className="space-y-2.5">
@@ -558,7 +491,9 @@ export const ArchiveHistoryView: React.FC = () => {
                     </button>
                   </div>
                 </article>
-              ))}
+                </ContextMenu>
+                );
+              })}
             </div>
           )}
         </section>
@@ -568,104 +503,48 @@ export const ArchiveHistoryView: React.FC = () => {
       {/* TAB 2: UNIFIED LIFE TIMELINE & HISTORY                                      */}
       {/* ========================================================================= */}
       {activeTab === 'timeline' && (
-        <section className="space-y-6">
-          <div className="flex items-center justify-between text-xs text-muted font-mono">
-            <span>
-              {isAr ? `الأحداث المطابقة: ${filteredHistory.length}` : `Matched timeline events: ${filteredHistory.length}`}
-            </span>
-          </div>
+        <section>
+          <LifeTimeline
+            items={allHistory}
+            isAr={isAr}
+            onOpenSource={(domain, entityId) => {
+              if (isNavTab(domain)) {
+                requestFocus(domain, entityId);
+                setActiveNavTab(domain);
+              }
+            }}
+            onOpenDay={(dateKey) => {
+              setFocusDate(dateKey);
+              setActiveTab('map');
+            }}
+            focusDate={focusDate}
+            onClearFocusDate={() => setFocusDate(null)}
+          />
+        </section>
+      )}
 
-          {groupedHistory.length === 0 ? (
-            <div className="empty-state py-16">
-              <div className="empty-icon"><NuqtaIcon name="history" className="w-7 h-7" /></div>
-              <strong>{isAr ? 'لا توجد أحداث مطابقة في السجل' : 'No history events found'}</strong>
-              <p>
-                {isAr
-                  ? 'جرّب تعديل الفلاتر أو البحث للاطلاع على السجل الزمني لحياتك في NUQTA.'
-                  : 'Try adjusting filters or search query to browse your life timeline.'}
-              </p>
-            </div>
-          ) : (
-            <div className="relative ps-6 border-s-2 border-[var(--border-subtle)] space-y-8">
-              {groupedHistory.map((group) => (
-                <div key={group.date} className="space-y-3 relative">
-                  {/* Date Badge Node */}
-                  <div className="flex items-center gap-2">
-                    <span className="absolute -start-[31px] w-3 h-3 rounded-full bg-accent border-4 border-[var(--border-subtle)]"></span>
-                    <span className="text-xs font-mono font-bold text-accent bg-[var(--surface-inset)] px-2.5 py-0.5 rounded-md border border-[var(--border-default)]">
-                      {group.label}
-                    </span>
-                    <span className="text-[11px] font-mono text-muted">
-                      ({group.items.length} {isAr ? 'أحداث' : 'events'})
-                    </span>
-                  </div>
-
-                  {/* Items in Date Group */}
-                  <div className="space-y-2.5">
-                    {group.items.map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => setInspectingItem({ historyItem: item })}
-                        className="p-3.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-subtle)] hover:border-accent/40 transition-all cursor-pointer group flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm hover:shadow-md"
-                      >
-                        <div className="space-y-1.5 flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {/* Domain Tag */}
-                            <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--surface-chip)] text-accent border border-[var(--border-default)] font-semibold inline-flex items-center gap-1">
-                              <NuqtaIcon name={domainIcon(item.domain)} className="w-3 h-3" />
-                              {getDomainLabel(item.domain, isAr)}
-                            </span>
-
-                            {/* Event Type Pill */}
-                            <span className="text-[10px] px-2 py-0.5 rounded border font-semibold text-muted bg-[var(--surface-inset)] border-[var(--border-default)]">
-                              {getEventTypeLabel(item.eventType, isAr)}
-                            </span>
-
-                            {/* Extra Badge if any */}
-                            {item.badge && (
-                              <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--tone-success-wash)] text-[var(--tone-success)] border border-[var(--tone-success-line)] font-semibold">
-                                {item.badge}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Event Title */}
-                          <h4 className="text-sm font-bold text-[var(--text-primary)] group-hover:text-accent transition-colors leading-snug truncate">
-                            {item.title}
-                          </h4>
-
-                          {/* Description */}
-                          {item.description && (
-                            <p className="text-xs text-muted line-clamp-1">{item.description}</p>
-                          )}
-                        </div>
-
-                        {/* Right Meta Column */}
-                        <div className="flex sm:flex-col sm:items-end justify-between items-center shrink-0 text-xs font-mono">
-                          {item.metricsSummary && (
-                            <span className="text-accent font-medium text-[11px]">
-                              {item.metricsSummary}
-                            </span>
-                          )}
-
-                          {item.linkedGoalTitle && (
-                            <span className="text-[10px] text-[var(--tone-success)] flex items-center gap-1 mt-0.5">
-                              <NuqtaIcon name="target" className="w-3.5 h-3.5" />
-                              <span className="truncate max-w-[140px]">{item.linkedGoalTitle}</span>
-                            </span>
-                          )}
-
-                          <span className="text-[10px] text-muted mt-1">
-                            {item.timestamp ? localTimeKey(new Date(item.timestamp)) : ''}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+      {/* ========================================================================= */}
+      {/* TAB 3: COMMITMENT MAP                                                      */}
+      {/* ========================================================================= */}
+      {activeTab === 'map' && (
+        <section>
+          <CommitmentMap
+            sources={{ tasks, habits, focusSessions, journalEntries, healthMetrics, history: allHistory }}
+            isAr={isAr}
+            history={allHistory}
+            initialDay={focusDate}
+            variant="full"
+            onOpenTimeline={(dateKey) => {
+              setFocusDate(dateKey);
+              setActiveTab('timeline');
+            }}
+            onOpenSource={(domain, entityId) => {
+              if (isNavTab(domain)) {
+                requestFocus(domain, entityId);
+                setActiveNavTab(domain);
+              }
+            }}
+          />
         </section>
       )}
 
@@ -875,24 +754,33 @@ export const ArchiveHistoryView: React.FC = () => {
       {/* ========================================================================= */}
       {/* JOURNEY & ITEM INSPECTOR MODAL                                            */}
       {/* ========================================================================= */}
-      {inspectingItem && (
-        <div className="modal-backdrop" onClick={() => setInspectingItem(null)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="modal-content max-w-xl p-6 bg-[var(--surface-deep)] border border-[var(--border-default)] rounded-2xl shadow-2xl space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <LegacyModal
+          open={inspectingItem !== null}
+          onClose={() => setInspectingItem(null)}
+          label={
+            inspected?.archivedItem?.title ||
+            inspected?.historyItem?.title ||
+            (isAr ? 'تفاصيل العنصر' : 'Item details')
+          }
+          className="max-w-xl space-y-5"
+        >
+          {/* Children are built by the parent, so the body must be guarded: on a
+              first load nothing has been inspected yet and `inspected` is null.
+              Keeping the guard inside the shell (rather than around it) leaves
+              the exit animation intact — `lastInspected` still holds the item
+              while the panel fades out. */}
+          {inspected && (
+            <>
             {/* Modal Header */}
             <div className="flex items-start justify-between">
               <div>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--surface-chip)] text-accent border border-[var(--border-default)] font-semibold">
-                  {inspectingItem.archivedItem
-                    ? isAr ? inspectingItem.archivedItem.typeLabelAr : inspectingItem.archivedItem.typeLabelEn
-                    : getDomainLabel(inspectingItem.historyItem!.domain, isAr)}
+                  {inspected!.archivedItem
+                    ? isAr ? inspected!.archivedItem.typeLabelAr : inspected!.archivedItem.typeLabelEn
+                    : getDomainLabel(inspected!.historyItem!.domain, isAr)}
                 </span>
                 <h2 className="text-lg font-bold text-[var(--text-primary)] mt-1.5">
-                  {inspectingItem.archivedItem?.title || inspectingItem.historyItem?.title}
+                  {inspected!.archivedItem?.title || inspected!.historyItem?.title}
                 </h2>
               </div>
               <button
@@ -909,52 +797,52 @@ export const ArchiveHistoryView: React.FC = () => {
               <div>
                 <span className="text-muted block text-[11px]">{isAr ? 'المجال الأصلي:' : 'Domain:'}</span>
                 <span className="text-[var(--text-primary)] font-medium">
-                  {getDomainLabel((inspectingItem.archivedItem?.domain || inspectingItem.historyItem?.domain)!, isAr)}
+                  {getDomainLabel((inspected!.archivedItem?.domain || inspected!.historyItem?.domain)!, isAr)}
                 </span>
               </div>
 
               <div>
                 <span className="text-muted block text-[11px]">{isAr ? 'الحالة الحالية:' : 'Status:'}</span>
                 <span className="text-accent font-medium">
-                  {inspectingItem.archivedItem ? (isAr ? 'مؤرشف ومحفوظ' : 'Archived & Saved') : (inspectingItem.historyItem?.badge || 'مسجل')}
+                  {inspected!.archivedItem ? (isAr ? 'مؤرشف ومحفوظ' : 'Archived & Saved') : (inspected!.historyItem?.badge || 'مسجل')}
                 </span>
               </div>
 
               <div>
                 <span className="text-muted block text-[11px]">{isAr ? 'تاريخ التسجيل/الإنشاء:' : 'Date:'}</span>
                 <span className="text-[var(--text-primary)]">
-                  {inspectingItem.archivedItem?.createdAt || inspectingItem.historyItem?.date}
+                  {inspected!.archivedItem?.createdAt || inspected!.historyItem?.date}
                 </span>
               </div>
 
-              {inspectingItem.archivedItem?.archivedAt && (
+              {inspected!.archivedItem?.archivedAt && (
                 <div>
                   <span className="text-muted block text-[11px]">{isAr ? 'تاريخ الأرشفة:' : 'Archived At:'}</span>
                   <span className="text-[var(--tone-warning)]">
-                    {localDayFrom(inspectingItem.archivedItem.archivedAt)}
+                    {localDayFrom(inspected!.archivedItem.archivedAt)}
                   </span>
                 </div>
               )}
             </div>
 
             {/* Description or Notes */}
-            {(inspectingItem.historyItem?.description || inspectingItem.archivedItem?.metricsSummary) && (
+            {(inspected!.historyItem?.description || inspected!.archivedItem?.metricsSummary) && (
               <div className="space-y-1.5">
                 <div className="text-xs font-mono text-muted">{isAr ? 'تفاصيل السجل والتراكم:' : 'Details & Metrics:'}</div>
                 <div className="p-3 rounded-xl bg-[var(--surface-inset)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] leading-relaxed font-mono">
-                  {inspectingItem.historyItem?.description || inspectingItem.archivedItem?.metricsSummary}
+                  {inspected!.historyItem?.description || inspected!.archivedItem?.metricsSummary}
                 </div>
               </div>
             )}
 
             {/* Linked Goal Context */}
-            {(inspectingItem.historyItem?.linkedGoalTitle || inspectingItem.archivedItem?.linkedGoalTitle) && (
+            {(inspected!.historyItem?.linkedGoalTitle || inspected!.archivedItem?.linkedGoalTitle) && (
               <div className="p-3 rounded-xl bg-[var(--surface-deep)] border border-[var(--tone-success-line)] text-xs flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[var(--tone-success)]">
                   <NuqtaIcon name="target" className="w-3.5 h-3.5" />
                   <span>
                     {isAr ? 'مرتبط بالهدف الاستراتيجي:' : 'Linked Goal:'}{' '}
-                    <strong>{inspectingItem.historyItem?.linkedGoalTitle || inspectingItem.archivedItem?.linkedGoalTitle}</strong>
+                    <strong>{inspected!.historyItem?.linkedGoalTitle || inspected!.archivedItem?.linkedGoalTitle}</strong>
                   </span>
                 </div>
               </div>
@@ -962,9 +850,9 @@ export const ArchiveHistoryView: React.FC = () => {
 
             {/* Modal Bottom Actions */}
             <div className="flex items-center justify-between pt-3 border-t border-[var(--border-subtle)]">
-              {inspectingItem.archivedItem ? (
+              {inspected!.archivedItem ? (
                 <button
-                  onClick={() => handleRestore(inspectingItem.archivedItem!)}
+                  onClick={() => handleRestore(inspected!.archivedItem!)}
                   className="btn primary text-xs py-2 px-4 flex items-center gap-2"
                 >
                   <NuqtaIcon name="restore" className="w-4 h-4" />
@@ -983,9 +871,9 @@ export const ArchiveHistoryView: React.FC = () => {
                 {isAr ? 'إغلاق' : 'Close'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+            </>
+          )}
+        </LegacyModal>
     </div>
   );
 };
