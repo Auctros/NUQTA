@@ -118,17 +118,24 @@ export function SidebarNavGroup<T extends string>({
         </div>
       )}
 
-      {showItems && (
-        <nav
-          id={panelId}
-          className={`primary-nav relative ${label ? 'nav-children' : ''}`}
-          aria-label={label ?? items[0]?.label ?? 'Navigation'}
-          ref={navRef}
-          onMouseLeave={() => setHoveredIndex(-1)}
-          onBlur={(e) => {
-            if (!navRef.current?.contains(e.relatedTarget as Node | null)) clearFocus();
-          }}
+      {(collapsible || showItems) && (
+        <div
+          className={`nav-disclosure ${collapsible ? 'is-collapsible' : ''}`}
+          data-expanded={showItems}
+          aria-hidden={collapsible && !showItems ? true : undefined}
+          inert={collapsible && !showItems ? true : undefined}
         >
+          <div className="nav-disclosure-inner">
+            <nav
+              id={panelId}
+              className={`primary-nav relative ${label ? 'nav-children' : ''}`}
+              aria-label={label ?? items[0]?.label ?? 'Navigation'}
+              ref={navRef}
+              onMouseLeave={() => setHoveredIndex(-1)}
+              onBlur={(e) => {
+                if (!navRef.current?.contains(e.relatedTarget as Node | null)) clearFocus();
+              }}
+            >
           <MovingHighlight rect={highlightRect} className="nav-hover-highlight" preset="bouncy" />
           {items.map((item, index) => {
             const isActive = activeId === item.id;
@@ -171,8 +178,10 @@ export function SidebarNavGroup<T extends string>({
                 )}
               </button>
             );
-          })}
-        </nav>
+            })}
+            </nav>
+          </div>
+        </div>
       )}
     </div>
   );
