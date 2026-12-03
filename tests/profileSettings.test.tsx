@@ -65,7 +65,7 @@ describe('Profile is the single destination for identity and application setting
     expect(within(dock).queryByText('Ali')).toBeNull();
   });
 
-  // The dashboard is temporarily a plain to-do panel (all analytics moved to Insights).
+  // The dashboard is temporarily a plain, panel-free to-do list (all analytics moved to Insights).
   // The invariant this test protects is unchanged: no invented persona is greeted.
   it('shows no invented persona on the temporary dashboard', async () => {
     NuqtaStorageEngine.saveProfile({ ...defaultProfile(), name: '', language: 'en' });
@@ -74,7 +74,7 @@ describe('Profile is the single destination for identity and application setting
     await settle();
 
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading.textContent).toBe('To-do');
+    expect(heading.textContent).toBe('To-do list');
     const panel = screen.getByRole('region', { name: /Today's to-do list/i });
     expect(within(panel).queryByText(/Sir|Ali|User/)).toBeNull();
     expect(within(panel).queryByText(/Good (morning|afternoon|evening)/)).toBeNull();

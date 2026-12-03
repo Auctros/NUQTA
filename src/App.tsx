@@ -840,7 +840,7 @@ export default function App() {
         </header>
 
         {/* Page Content */}
-        <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''}`}>
+        <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-todo-centered' : ''}`}>
           {activeNavTab === 'today' && <DashboardView />}
           {activeNavTab === 'tasks' && <TasksView />}
           {activeNavTab === 'habits' && <HabitsView />}
