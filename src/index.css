@@ -6550,3 +6550,113 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
   background: var(--surface-active);
   color: var(--text-primary);
 }
+
+/* Sidebar destination morph: one glass surface travels between active pages. */
+.sidebar .sidebar-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  height: 0;
+  border-radius: 12px;
+  pointer-events: none;
+  opacity: 0;
+  background: color-mix(in srgb, var(--accent) 13%, rgba(255, 255, 255, 0.04));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+    0 4px 12px -6px rgba(0, 0, 0, 0.25);
+  will-change: transform, width, height;
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease;
+}
+
+.light-mode .sidebar .sidebar-active-indicator {
+  background: color-mix(in srgb, var(--accent) 9%, rgba(255, 255, 255, 0.8));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent),
+    0 3px 10px -6px rgba(20, 40, 28, 0.12);
+}
+
+.sidebar .nav-item.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Keep navigation ink above the shared active surface. */
+.sidebar .nav-group,
+.sidebar .brand-row,
+.sidebar .capture-shortcut,
+.sidebar .sidebar-spacer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Height-to-auto disclosure motion: grid interpolation avoids max-height hacks. */
+.sidebar .nav-disclosure.is-collapsible {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-height: 0;
+  transition: grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar .nav-disclosure.is-collapsible[data-expanded='false'] {
+  grid-template-rows: 0fr;
+}
+
+.sidebar .nav-disclosure-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 190ms ease,
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar .nav-disclosure.is-collapsible[data-expanded='false'] .nav-disclosure-inner {
+  opacity: 0;
+  transform: translateY(-5px);
+  transition-delay: 0ms;
+}
+
+.sidebar .nav-disclosure.is-collapsible[data-expanded='true'] .nav-disclosure-inner {
+  transition-delay: 45ms;
+}
+
+.sidebar .nav-disclosure-inner > .primary-nav {
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar .sidebar-active-indicator,
+  .sidebar .nav-disclosure.is-collapsible,
+  .sidebar .nav-disclosure-inner {
+    transition: none !important;
+  }
+}
+
+/* Telegram-inspired text flight: captured text visually travels into its task row. */
+.todo-text-flight {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 6px 10px;
+  border: 1px solid var(--border-default);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.32);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transform-origin: top left;
+  will-change: left, top, width, height, opacity;
+}

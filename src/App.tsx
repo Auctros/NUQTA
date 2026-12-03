@@ -6,7 +6,7 @@ import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { localDateKey } from './lib/dateKey';
 import { isTopmostOverlay, popOverlay, pushOverlay } from './lib/overlayStack';
 import { isTaskPending } from './lib/taskStatus';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useNuqtaStore } from './store/nuqtaStore';
 import { NuqtaIcon } from './components/NuqtaIcon';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
@@ -91,7 +91,50 @@ export default function App() {
     right?: number;
   } | null>(null);
   const sidebarRef = React.useRef<HTMLElement | null>(null);
+  const sidebarActiveIndicatorRef = React.useRef<HTMLSpanElement | null>(null);
   const topbarToggleRef = React.useRef<HTMLButtonElement | null>(null);
+
+  // One active surface glides between destinations across the whole sidebar,
+  // including different navigation groups. Measure in the sidebar's own space
+  // so scrolling and RTL layouts remain correct.
+  useLayoutEffect(() => {
+    const sidebar = sidebarRef.current;
+    const indicator = sidebarActiveIndicatorRef.current;
+    if (!sidebar || !indicator) return;
+
+    let frame = 0;
+    const measure = () => {
+      const target = sidebar.querySelector<HTMLElement>('.nav-item[aria-current="page"]');
+      if (!target) {
+        indicator.style.opacity = '0';
+        return;
+      }
+      const sidebarRect = sidebar.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const x = targetRect.left - sidebarRect.left;
+      const y = targetRect.top - sidebarRect.top + sidebar.scrollTop;
+      indicator.style.width = `${targetRect.width}px`;
+      indicator.style.height = `${targetRect.height}px`;
+      indicator.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      indicator.style.opacity = '1';
+    };
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+
+    scheduleMeasure();
+    const observer = new ResizeObserver(scheduleMeasure);
+    observer.observe(sidebar);
+    sidebar.addEventListener('scroll', scheduleMeasure, { passive: true });
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      sidebar.removeEventListener('scroll', scheduleMeasure);
+      window.removeEventListener('resize', scheduleMeasure);
+    };
+  }, [activeNavTab, sidebarCollapsed, expandedGroups]);
 
   useEffect(() => {
     let cancelled = false;
@@ -572,6 +615,7 @@ export default function App() {
         onKeyDown={handleSidebarKeyDown}
         className={`sidebar ${sidebarOpen ? 'open' : ''} ${sidebarHasMore ? 'has-more' : ''}`}
       >
+        <span ref={sidebarActiveIndicatorRef} className="sidebar-active-indicator" aria-hidden="true" />
         {/* Brand Row with Collapse Toggle */}
         <div className="brand-row">
           <button
