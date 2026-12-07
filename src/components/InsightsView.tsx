@@ -4,6 +4,7 @@ import { InsightsInput, InsightsRange, computeInsightsReport } from '../lib/insi
 import { NuqtaIcon, IconName } from './NuqtaIcon';
 import { SegmentedControl } from './ui/SegmentedControl';
 import { RubberSegment } from './ui/RubberSegment';
+import { DashboardAnalyticsSection } from './dashboard/DashboardAnalyticsSection';
 import {
   BarSeries,
   ChartPoint,
@@ -26,7 +27,16 @@ import {
  * say so explicitly instead of rendering a zero.
  */
 
-type SectionId = 'overview' | 'execution' | 'habits' | 'goals' | 'time' | 'learning' | 'finance' | 'patterns';
+type SectionId =
+  | 'overview'
+  | 'life'
+  | 'execution'
+  | 'habits'
+  | 'goals'
+  | 'time'
+  | 'learning'
+  | 'finance'
+  | 'patterns';
 
 const RANGES: { id: InsightsRange; en: string; ar: string }[] = [
   { id: 'week', en: 'This week', ar: 'هذا الأسبوع' },
@@ -115,6 +125,7 @@ export const InsightsView: React.FC = () => {
 
   const sections: { id: SectionId; en: string; ar: string; icon: IconName }[] = [
     { id: 'overview', en: 'Overview', ar: 'النظرة الشاملة', icon: 'chart' },
+    { id: 'life', en: 'Life Map', ar: 'خريطة الحياة', icon: 'layers' },
     { id: 'execution', en: 'Execution', ar: 'الالتزام بالمهام', icon: 'check' },
     { id: 'habits', en: 'Habits', ar: 'العادات', icon: 'repeat' },
     { id: 'goals', en: 'Goals', ar: 'الأهداف', icon: 'target' },
@@ -245,6 +256,15 @@ export const InsightsView: React.FC = () => {
           icon: <NuqtaIcon name={s.icon} className="w-3.5 h-3.5" />
         }))}
       />
+
+      {/* ===================================================== LIFE MAP
+          The analytical surface that used to sit on the Dashboard: KPIs, the
+          performance trend, activity allocation, the consistency heatmap, life
+          domains, goals & milestones and life connections. Same engines, same
+          stores — only the page changed. */}
+      {section === 'life' && (
+        <DashboardAnalyticsSection isAr={isAr} onOpenPatterns={() => setSection('patterns')} />
+      )}
 
       {/* ===================================================== OVERVIEW */}
       {section === 'overview' && (

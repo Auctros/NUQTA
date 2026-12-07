@@ -154,11 +154,11 @@ with an IndexedDB mirror for recovery.
   notifications, backup/data tools and privacy. There is no separate Settings page or
   `settings` nav tab — do not reintroduce one; extend the Profile page instead. The store's
   `profile` record and its `nuqta_profile_v1` key are unchanged.
-- **A first run has no invented identity.** `profile.name` starts as `''`. The interface never
-  greets a person that was not entered: the dashboard greeting stays nameless ("Good morning")
-  and the Profile dock shows its destination label ("Local profile") until a name is set. The
-  Profile page's identity card shows the generic "User" / "المستخدم" as a label, not a persona.
-  Never invent a name like "Ali"/"علي".
+- **A first run has no invented identity.** `profile.name` starts as `''`. No screen greets a
+  person that was not entered (the temporary dashboard has a plain "To-do" heading, not a
+  greeting) and the Profile dock shows its destination label ("Local profile") until a name
+  is set. The Profile page's identity card shows the generic "User" / "المستخدم" as a label,
+  not a persona. Never invent a name like "Ali"/"علي".
 - **The Profile entry is a standalone dock, not a sidebar row.** It lives in a `.profile-dock`
   element that is a fixed sibling of `<aside class="sidebar">` (so it never scrolls with the
   nav list and stays pinned at the rail's foot). It still carries `data-sidebar-nav="true"` for
@@ -383,6 +383,36 @@ declarative state flag, CSS transitions that flag, and nothing else.
 - Persisted workflow state is validated on read (`oneOf`, `isString`); a stored value that
   no longer names a real filter falls back to the default instead of rendering an empty
   view. Writes are debounced and flushed on unmount.
+- **The sidebar is a two-level tree over the same destinations, not a new model.**
+  `App` owns `navGroups` (Workspace: Tasks/Projects/Goals/Focus; Planning: Calendar/Timeline;
+  Habit Studios: Habits + the six studios; Life & Self: Health/Money/Journal/Insights/Archive)
+  plus a headerless home group for Overview, which stays outside every disclosure so it is
+  always reachable. `SidebarNavGroup` renders one group: a heading button with
+  `aria-expanded`/`aria-controls` and a chevron that points inline-end when closed and down
+  when open (mirrored in RTL by a `--nav-chevron-*` rotation, never a second icon). The tree
+  never contains tasks, habits, projects or folders — those are records, not navigation.
+- **Group state is UI state.** `nuqta.ui.sidebarGroups` holds `{ [groupId]: boolean }`;
+  absent means expanded, so a new group is visible until someone folds it. Navigating into a
+  folded group re-opens it, but never on mount — a choice made last session stays made.
+- **A folded group still says where you are.** If the active destination is inside it, the
+  heading takes `.is-active-branch` (accent ink + dot); the destination itself keeps
+  `aria-current="page"` whenever it is rendered. Never hide the active page without a trace.
+- **The icon rail has no headings.** When the sidebar is collapsed to icons, every
+  destination renders flat at full width with its tooltip; group headings are not rendered
+  at all, so no destination can become unreachable.
+- **The dock is a shortcut layer, not a second navigation model.** `AppDock`
+  (`src/components/dock/AppDock.tsx`) repeats three destinations — Overview (`today`),
+  Tasks, Goals — at the foot of the viewport, drawn from the same `navDefs` the rail uses,
+  so a rename or icon change lands in both places at once. It owns no state: the active item
+  is `activeNavTab`, and it renders no mark when the current page is outside its three
+  (`aria-current="page"` on the dock and the rail always name the same destination).
+  Do not add drag-reorder, magnification, badges, running indicators or a settings surface —
+  the rail is where navigation is organised; the dock is only a reachability shortcut.
+- **The dock never covers content or feedback.** `--dock-clearance` is reserved at the foot
+  of `.app-footer` so the last row can scroll above the dock, toasts step up over it below
+  1020px, and the dock sits at `--z-dock` (24): under the mobile scrim (25) and rail (30), so
+  an open drawer dims it instead of competing with it. Mobile keeps 52px targets and adds
+  `env(safe-area-inset-bottom)` to both its offset and the clearance.
 
 ## Time display
 
@@ -464,6 +494,25 @@ declarative state flag, CSS transitions that flag, and nothing else.
   `year`/`all-time` → months. Read the weekday through `week.ts`; never `Date.getDay()`.
 - `src/components/charts/InsightsCharts.tsx` holds the visual primitives (trend chart,
   domain bars, weekday-rhythm strip) on the `--tone-*` / `--heat-*` tokens.
+
+## Dashboard vs Insights split
+
+- **`DashboardView` is a temporary holding surface, not an analytics page.** It renders one
+  narrow to-do panel (`max-w-md`): today's tasks (scheduled today, or completed today), a
+  `QuickCaptureBar compact` to add one, and `SpringCheck` rows to complete them. The greeting,
+  command center, focus launcher, habit/agenda surfaces and every chart were removed on
+  purpose — the real dashboard design lands in a later step. Do not add statistics,
+  summaries or extra widgets back into it.
+- **All analytics live in Insights.** `src/components/dashboard/DashboardAnalyticsSection.tsx`
+  composes the panels that used to sit on the dashboard (KPI strip, life performance trend,
+  activity allocation, consistency heatmap + correlation scatter, life domains, goals &
+  milestones, life connections) and renders them as the `life` / "Life Map" section of
+  `InsightsView`. It reads the same stores and calls the same `lib/dashboardAnalytics`
+  builders, so moving the surface moved no numbers. Keep new analytics on Insights.
+- Rescue Mode's only trigger was the dashboard's overload banner; the modal and store action
+  are intact but currently have no opener. Top-3 marking (`toggleTopThree`) likewise has no
+  surface until the Step-2 dashboard exists — the data and the analytics that read
+  `isTopThree` are untouched.
 
 ## Service worker
 

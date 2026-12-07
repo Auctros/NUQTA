@@ -6,7 +6,7 @@ import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { localDateKey } from './lib/dateKey';
 import { isTopmostOverlay, popOverlay, pushOverlay } from './lib/overlayStack';
 import { isTaskPending } from './lib/taskStatus';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useNuqtaStore } from './store/nuqtaStore';
 import { courseFromPayload, describeYoutubeError, findCourseByPlaylistId, type PlaylistPayload, YoutubeClient } from './lib/youtubeClient';
 import { readSharedPlaylistTarget } from './lib/youtubeShareTarget';
@@ -14,8 +14,9 @@ import { feedback } from './components/ui/dialogController';
 import { NuqtaIcon } from './components/NuqtaIcon';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { SidebarNavGroup, SidebarNavItem } from './components/sidebar/SidebarNavGroup';
+import { AppDock } from './components/dock/AppDock';
 import { applyThemeClass } from './lib/themeTransition';
-import { readSidebarCollapsed, writeSidebarCollapsed } from './lib/uiPrefs';
+import { readSidebarCollapsed, readSidebarGroups, writeSidebarCollapsed, writeSidebarGroups } from './lib/uiPrefs';
 import { initNavigationSync, isNavTab } from './lib/navigation';
 import { useNavigation } from './lib/useNavigation';
 
@@ -81,6 +82,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarTokenRef = React.useRef<object | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(readSidebarGroups);
   const [sidebarHasMore, setSidebarHasMore] = useState(false);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
@@ -94,7 +96,50 @@ export default function App() {
     right?: number;
   } | null>(null);
   const sidebarRef = React.useRef<HTMLElement | null>(null);
+  const sidebarActiveIndicatorRef = React.useRef<HTMLSpanElement | null>(null);
   const topbarToggleRef = React.useRef<HTMLButtonElement | null>(null);
+
+  // One active surface glides between destinations across the whole sidebar,
+  // including different navigation groups. Measure in the sidebar's own space
+  // so scrolling and RTL layouts remain correct.
+  useLayoutEffect(() => {
+    const sidebar = sidebarRef.current;
+    const indicator = sidebarActiveIndicatorRef.current;
+    if (!sidebar || !indicator) return;
+
+    let frame = 0;
+    const measure = () => {
+      const target = sidebar.querySelector<HTMLElement>('.nav-item[aria-current="page"]');
+      if (!target) {
+        indicator.style.opacity = '0';
+        return;
+      }
+      const sidebarRect = sidebar.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const x = targetRect.left - sidebarRect.left;
+      const y = targetRect.top - sidebarRect.top + sidebar.scrollTop;
+      indicator.style.width = `${targetRect.width}px`;
+      indicator.style.height = `${targetRect.height}px`;
+      indicator.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      indicator.style.opacity = '1';
+    };
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+
+    scheduleMeasure();
+    const observer = new ResizeObserver(scheduleMeasure);
+    observer.observe(sidebar);
+    sidebar.addEventListener('scroll', scheduleMeasure, { passive: true });
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      sidebar.removeEventListener('scroll', scheduleMeasure);
+      window.removeEventListener('resize', scheduleMeasure);
+    };
+  }, [activeNavTab, sidebarCollapsed, expandedGroups]);
 
   useEffect(() => {
     let cancelled = false;
@@ -361,6 +406,17 @@ export default function App() {
     setSidebarTooltip(null);
   };
 
+  // A group with no stored preference is open: the tree never hides a
+  // destination the person has not deliberately folded away.
+  const isGroupExpanded = (id: string) => expandedGroups[id] !== false;
+
+  const toggleGroup = (id: string) =>
+    setExpandedGroups((prev) => ({ ...prev, [id]: prev[id] === false }));
+
+  useEffect(() => {
+    writeSidebarGroups(expandedGroups);
+  }, [expandedGroups]);
+
   const handleNavSelect = (tab: typeof activeNavTab) => {
     navigate(tab);
     if (window.innerWidth <= 900) setSidebarOpen(false);
@@ -428,18 +484,30 @@ export default function App() {
 
   type NavDef = SidebarNavItem<typeof activeNavTab>;
 
+  // The home destination stands on its own: it is the app's landing page, so it
+  // must stay reachable even when every group is collapsed.
+  const homeNav: NavDef[] = [
+    { id: 'today', label: isAr ? 'نظرة عامة' : 'Overview', icon: 'grid', count: todayDueCount }
+  ];
+
   const workspaceNav: NavDef[] = [
-    { id: 'today', label: isAr ? 'نظرة عامة' : 'Overview', icon: 'grid', count: todayDueCount },
     { id: 'tasks', label: isAr ? 'المهام' : 'Tasks', icon: 'check-square' },
-    { id: 'habits', label: isAr ? 'العادات' : 'Habits', icon: 'repeat' },
-    { id: 'goals', label: isAr ? 'الأهداف' : 'Goals', icon: 'target' },
     { id: 'projects', label: isAr ? 'المشاريع' : 'Projects', icon: 'blocks' },
-    { id: 'focus', label: isAr ? 'التركيز' : 'Focus', icon: 'timer' },
+    { id: 'goals', label: isAr ? 'الأهداف' : 'Goals', icon: 'target' },
+    { id: 'focus', label: isAr ? 'التركيز' : 'Focus', icon: 'timer' }
+  ];
+
+  // Calendar and Timeline are the two ways NUQTA looks at time, so they read as
+  // one planning branch rather than as two unrelated pages.
+  const planningNav: NavDef[] = [
     { id: 'calendar', label: isAr ? 'التقويم' : 'Calendar', icon: 'calendar' },
     { id: 'timeline', label: isAr ? 'الجدول الزمني' : 'Timeline', icon: 'history' }
   ];
 
+  // Habits is the general tracker; the studios are its specialised rooms, which
+  // is why they belong under the same branch.
   const studiosNav: NavDef[] = [
+    { id: 'habits', label: isAr ? 'العادات' : 'Habits', icon: 'repeat' },
     { id: 'quran', label: isAr ? 'حفظ القرآن' : 'Quran Studio', shortLabel: isAr ? 'القرآن' : 'Quran', icon: 'mosque' },
     { id: 'reading', label: isAr ? 'استوديو القراءة' : 'Reading Vault', shortLabel: isAr ? 'القراءة' : 'Reading', icon: 'book-open' },
     { id: 'workout', label: isAr ? 'اللياقة البدنية' : 'Home Workout', shortLabel: isAr ? 'اللياقة' : 'Workout', icon: 'dumbbell' },
@@ -449,12 +517,34 @@ export default function App() {
   ];
 
   const lifeNav: NavDef[] = [
-    { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', shortLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' },
-    { id: 'finance', label: isAr ? 'المال' : 'Money', icon: 'wallet' },
     { id: 'health', label: isAr ? 'الصحة' : 'Health', icon: 'activity' },
+    { id: 'finance', label: isAr ? 'المال' : 'Money', icon: 'wallet' },
     { id: 'journal', label: isAr ? 'اليوميات' : 'Journal', icon: 'notebook' },
-    { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' }
+    { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' },
+    { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', shortLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' }
   ];
+
+  /** The tree the rail renders: one disclosure level, no invented containers. */
+  const navGroups: { id: string; label: string; items: NavDef[] }[] = [
+    { id: 'workspace', label: isAr ? 'مساحة العمل' : 'Workspace', items: workspaceNav },
+    { id: 'planning', label: isAr ? 'التخطيط' : 'Planning', items: planningNav },
+    { id: 'studios', label: isAr ? 'استوديوهات الإتقان' : 'Habit Studios', items: studiosNav },
+    { id: 'life', label: isAr ? 'الحياة والذات' : 'Life & Self', items: lifeNav }
+  ];
+
+  const allNavItems: NavDef[] = [
+    ...homeNav,
+    ...workspaceNav,
+    ...planningNav,
+    ...studiosNav,
+    ...lifeNav
+  ];
+
+  // The dock is a shortcut layer over the rail, so its three destinations are
+  // picked from the same definitions instead of being described a second time.
+  const dockItems: NavDef[] = allNavItems.filter((item) =>
+    (['today', 'tasks', 'goals'] as NavDef['id'][]).includes(item.id)
+  );
 
   /**
    * The real creation flows. Each item only exists because a view actually
@@ -519,7 +609,7 @@ export default function App() {
   };
 
   const paletteItems: CommandItem[] = [
-    ...[...workspaceNav, ...studiosNav, ...lifeNav].map((item) => ({
+    ...allNavItems.map((item) => ({
       id: `nav-${item.id}`,
       label: item.label,
       hint: isAr ? 'صفحة' : 'Page',
@@ -582,7 +672,7 @@ export default function App() {
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${sidebarOpen ? 'drawer-open' : ''}`}
     >
       <AmbientBackdrop />
       <StorageIssueBanner isAr={isAr} />
@@ -649,6 +739,7 @@ export default function App() {
         onKeyDown={handleSidebarKeyDown}
         className={`sidebar ${sidebarOpen ? 'open' : ''} ${sidebarHasMore ? 'has-more' : ''}`}
       >
+        <span ref={sidebarActiveIndicatorRef} className="sidebar-active-indicator" aria-hidden="true" />
         {/* Brand Row with Collapse Toggle */}
         <div className="brand-row">
           <button
@@ -729,36 +820,31 @@ export default function App() {
         </div>
 
         <SidebarNavGroup
-          label={isAr ? 'مساحة العمل' : 'Workspace'}
-          items={workspaceNav}
+          items={homeNav}
           activeId={activeNavTab}
           onNavigate={handleNavSelect}
           tooltipId={sidebarTooltip?.id ?? null}
           onShowTooltip={showCollapsedTooltip}
           onHideTooltip={hideCollapsedTooltip}
+          collapsed={sidebarCollapsed}
         />
 
-        <SidebarNavGroup
-          spaced
-          label={isAr ? 'استوديوهات الإتقان' : 'Habit Studios'}
-          items={studiosNav}
-          activeId={activeNavTab}
-          onNavigate={handleNavSelect}
-          tooltipId={sidebarTooltip?.id ?? null}
-          onShowTooltip={showCollapsedTooltip}
-          onHideTooltip={hideCollapsedTooltip}
-        />
-
-        <SidebarNavGroup
-          spaced
-          label={isAr ? 'الحياة والذات' : 'Life & Self'}
-          items={lifeNav}
-          activeId={activeNavTab}
-          onNavigate={handleNavSelect}
-          tooltipId={sidebarTooltip?.id ?? null}
-          onShowTooltip={showCollapsedTooltip}
-          onHideTooltip={hideCollapsedTooltip}
-        />
+        {navGroups.map((group) => (
+          <SidebarNavGroup
+            key={group.id}
+            groupId={group.id}
+            label={group.label}
+            items={group.items}
+            activeId={activeNavTab}
+            onNavigate={handleNavSelect}
+            tooltipId={sidebarTooltip?.id ?? null}
+            onShowTooltip={showCollapsedTooltip}
+            onHideTooltip={hideCollapsedTooltip}
+            expanded={isGroupExpanded(group.id)}
+            onToggleExpanded={() => toggleGroup(group.id)}
+            collapsed={sidebarCollapsed}
+          />
+        ))}
 
         <div className="sidebar-spacer"></div>
 
@@ -922,7 +1008,7 @@ export default function App() {
         </header>
 
         {/* Page Content */}
-        <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''}`}>
+        <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-todo-centered' : ''}`}>
           {activeNavTab === 'today' && <DashboardView />}
           {activeNavTab === 'tasks' && <TasksView />}
           {activeNavTab === 'habits' && <HabitsView />}
@@ -958,6 +1044,10 @@ export default function App() {
           </span>
         </footer>
       </div>
+
+      {/* Shortcut layer: three destinations that also live in the rail, kept
+          within reach while the rail is folded or parked behind the drawer. */}
+      <AppDock items={dockItems} activeId={activeNavTab} onNavigate={handleNavSelect} isAr={isAr} />
     </div>
   );
 }

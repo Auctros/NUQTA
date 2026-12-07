@@ -138,6 +138,9 @@
   /* Z-index layers */
   --z-base: 0;
   --z-sticky: 20;
+  /* Above page content and the topbar, below the mobile scrim (25) and the rail
+     (30): an open drawer owns the screen, so the dock dims with the page. */
+  --z-dock: 24;
   --z-sidebar: 30;
   --z-dropdown: 40;
   --z-modal: 60;
@@ -2422,6 +2425,192 @@ html::-webkit-scrollbar-corner {
   outline: none;
 }
 
+/* ------------------------------------------------------------------
+   Hierarchical navigation: one disclosure level per group.
+   The heading is a quiet, small-caps control; its children are the
+   same destination rows, indented and slightly smaller so the tree
+   reads without adding weight. Nothing here is a data model — the
+   groups only organise existing pages.
+   ------------------------------------------------------------------ */
+.sidebar .nav-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar .nav-group + .nav-group {
+  margin-top: 6px;
+}
+
+.sidebar .nav-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 4px 12px 4px 14px;
+  padding-inline: 14px 12px;
+  margin: 0 0 2px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.sidebar .nav-group-toggle:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.sidebar .nav-group-label {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar .nav-group-chevron {
+  flex-shrink: 0;
+  opacity: 0.5;
+  transform: rotate(var(--nav-chevron-closed, 0deg));
+  transition: transform 220ms var(--ease-spring), opacity 160ms ease;
+}
+
+.sidebar .nav-group-toggle[aria-expanded='true'] .nav-group-chevron {
+  transform: rotate(var(--nav-chevron-open, 90deg));
+  opacity: 0.8;
+}
+
+/* The chevron points at the label in either direction: inline-end when closed,
+   down when open. */
+[dir='rtl'] .sidebar .nav-group-toggle {
+  --nav-chevron-closed: 180deg;
+  --nav-chevron-open: 90deg;
+  /* Arabic is cursive: tracking it apart hurts the joins, and the script needs a
+     touch more size than Latin small caps to stay legible. */
+  letter-spacing: 0;
+  font-size: 11.5px;
+}
+
+.sidebar .nav-group-toggle.is-active-branch {
+  color: var(--brand-strong);
+}
+
+.sidebar .nav-group-active-dot {
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+}
+
+/* Children: indented, a touch smaller, with a hairline guide so the branch is
+   legible at a glance. */
+.sidebar .nav-children {
+  position: relative;
+}
+
+.sidebar .nav-children::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 25px;
+  width: 1px;
+  background: var(--glass-border-strong);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.sidebar .nav-children .nav-item {
+  min-height: 32px;
+  padding-block: 5px;
+  padding-inline-start: 38px;
+  padding-inline-end: 10px;
+  gap: 10px;
+  border-radius: 10px;
+}
+
+.sidebar .nav-children .nav-item .nav-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.sidebar .nav-children .nav-item-label {
+  font-size: 12.5px;
+}
+
+.sidebar .nav-children .nav-item.active:before {
+  inset-inline-start: 21px;
+  top: 9px;
+  height: 16px;
+}
+
+/* The icon rail has no headings and no indentation: every destination stays a
+   full-width row with its own tooltip. */
+.app-shell.sidebar-collapsed .sidebar .nav-group + .nav-group {
+  margin-top: 2px;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children::before {
+  display: none;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children .nav-item {
+  min-height: 40px;
+  padding-block: 9px;
+  padding-inline-start: 21px;
+  padding-inline-end: 12px;
+  gap: 12px;
+  border-radius: 12px;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children .nav-item .nav-icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children .nav-item-label {
+  font-size: inherit;
+}
+
+.app-shell.sidebar-collapsed .sidebar .nav-children .nav-item.active:before {
+  inset-inline-start: 6px;
+  top: 12px;
+}
+
+/* Touch: the drawer is the only way in on a phone, so rows keep a comfortable
+   target even though the desktop tree runs tighter. */
+@media (max-width: 900px) {
+  .sidebar .nav-group-toggle {
+    min-height: 30px;
+  }
+
+  .sidebar .nav-children .nav-item {
+    min-height: 38px;
+    padding-block: 8px;
+  }
+}
+
+@media (min-width: 901px) and (max-height: 850px) {
+  .sidebar .nav-group + .nav-group {
+    margin-top: 4px;
+  }
+
+  .sidebar .nav-children .nav-item {
+    min-height: 32px;
+    padding-block: 5px;
+  }
+}
+
 /* Tactile press feedback: a light dip on click, guarded for reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   .sidebar .nav-item:active {
@@ -2484,6 +2673,207 @@ html::-webkit-scrollbar-corner {
 .profile-dock .more-dots {
   white-space: nowrap;
   transition: opacity 180ms ease, transform var(--dur-sidebar) var(--ease-spring);
+}
+
+/* ============================================================
+   FLOATING NAVIGATION DOCK
+   ------------------------------------------------------------
+   A shortcut layer at the foot of the viewport: three destinations
+   that also live in the rail. It is content-sized and centred, so
+   it reads as chrome rather than as a second layout column, and it
+   floats over the page instead of reserving a strip of it.
+
+   The surface is the same glass family as the rail and the profile
+   dock — one translucent fill, one hairline border, one soft
+   shadow — kept a little more opaque than a decorative panel
+   because 11px labels have to stay legible over arbitrary content.
+   ============================================================ */
+:root {
+  /* Room the page keeps clear at its foot so the last row can scroll
+     above the dock instead of ending underneath it. */
+  --dock-clearance: 104px;
+}
+
+.app-dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: var(--z-dock);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--blur-float)) saturate(135%);
+  backdrop-filter: blur(var(--blur-float)) saturate(135%);
+}
+
+.app-dock .dock-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  /* Equal widths keep the whole dock symmetric around the viewport centre, and
+     leave the longest label ("Overview") room without truncating. */
+  min-width: 72px;
+  min-height: 54px;
+  padding: 6px 10px 10px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.15;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 160ms var(--ease-standard),
+    color 160ms var(--ease-standard);
+}
+
+.app-dock .dock-item:hover {
+  background: var(--surface-faint);
+  color: var(--text-primary);
+}
+
+.app-dock .dock-item:active {
+  background: var(--surface-active);
+}
+
+.app-dock .dock-item.is-active {
+  background: color-mix(in srgb, var(--brand-strong) 15%, transparent);
+  /* `--brand` rather than `--brand-strong`: the stronger mint is tuned for dark
+     surfaces and drops under 3:1 on the light theme's pale wash. */
+  color: var(--brand);
+}
+
+/* Inset so the ring can never be clipped by the dock's own padding. */
+.app-dock .dock-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.app-dock .dock-icon {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.app-dock .dock-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.app-dock .dock-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The indicator is a small mark under the label, not a second highlight: the
+   background already says "here", this only sharpens it. */
+.app-dock .dock-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 16px;
+  height: 2.5px;
+  border-radius: var(--r-full);
+  background: currentColor;
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.35);
+  transition:
+    opacity 160ms var(--ease-standard),
+    transform 180ms var(--ease-standard);
+}
+
+.app-dock .dock-item.is-active .dock-indicator {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dock .dock-item,
+  .app-dock .dock-indicator {
+    transition-duration: 1ms;
+  }
+}
+
+/* The mobile drawer owns the screen while it is open: the dock steps out of the
+   way instead of showing through the scrim, and leaves the tab order with it. */
+.app-dock {
+  transition:
+    opacity 160ms var(--ease-standard),
+    visibility 160ms;
+}
+
+.app-shell.drawer-open .app-dock {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dock {
+    transition-duration: 1ms;
+  }
+}
+
+/* Narrow screens: the three targets stay comfortably tappable, the surface
+   loses a little padding, and the dock sits on the safe-area inset. */
+@media (max-width: 900px) {
+  :root {
+    --dock-clearance: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-dock {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    padding: 5px;
+    border-radius: 16px;
+    gap: 1px;
+  }
+
+  .app-dock .dock-item {
+    min-width: 68px;
+    min-height: 52px;
+    padding: 6px 8px 10px;
+    border-radius: 12px;
+    font-size: 10.5px;
+  }
+}
+
+/* The document keeps clear of the dock: the footer grows by the dock's height
+   plus its offset, so the last row of content can always scroll above it. */
+.app-footer {
+  padding-bottom: calc(22px + var(--dock-clearance));
+}
+
+/* Feedback must never land behind the dock. Below ~1020px the toast column is
+   wide enough to reach the dock's right corner, so it steps up over it. */
+@media (max-width: 1020px) {
+  .toast-region {
+    bottom: calc(var(--dock-clearance) + 6px);
+  }
+}
+
+@media print {
+  .app-dock {
+    display: none !important;
+  }
+
+  .app-footer {
+    padding-bottom: 22px !important;
+  }
 }
 
 /* Desktop Floating Glass Rail + Coordinated Spring Expand/Collapse */
@@ -5986,4 +6376,287 @@ html.theme-liquid-transition.theme-liquid-simple::view-transition-new(root) {
   [style*="spark-rise"] {
     animation: none !important;
   }
+}
+
+
+/* Dashboard's temporary to-do surface: free-standing and centered on desktop. */
+.page-content.dashboard-todo-centered {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dashboard-todo-page {
+  width: min(100%, 34rem);
+  margin-inline: auto;
+}
+
+.dashboard-todo {
+  width: 100%;
+}
+
+.dashboard-todo-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.dashboard-todo-heading h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.todo-capture-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.todo-capture-trigger:hover {
+  border-color: var(--brand-strong);
+  background: var(--surface-active);
+  transform: translateY(-1px);
+}
+
+.todo-capture-trigger:focus-visible,
+.todo-capture-expanded button:focus-visible {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 2px;
+}
+
+.todo-capture-expanded {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(22rem, calc(100vw - 130px));
+  min-width: 0;
+  padding: 4px 5px 4px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  animation: todo-capture-expand 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.todo-capture-expanded:focus-within {
+  border-color: var(--brand-strong);
+  box-shadow: 0 0 0 2px var(--ring-color);
+}
+
+.todo-capture-expanded input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+}
+
+.todo-capture-expanded input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.todo-capture-expanded button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--surface-active);
+  color: var(--text-secondary);
+  font-size: 17px;
+}
+
+.todo-capture-expanded button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@keyframes todo-capture-expand {
+  from { opacity: 0; max-width: 38px; }
+  to { opacity: 1; max-width: 22rem; }
+}
+
+.dashboard-todo-empty {
+  margin: 0;
+  padding: 18px 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.dashboard-todo-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-todo-list li {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .page-content.dashboard-todo-centered {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todo-capture-trigger,
+  .todo-capture-expanded {
+    animation-duration: 1ms;
+    transition-duration: 1ms;
+  }
+}
+
+/* Keep footer copy at the true bottom edge, below the floating dock's level. */
+.app-footer {
+  border-top: 0;
+  padding-bottom: 22px;
+}
+
+.todo-capture-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.todo-capture-expanded .todo-capture-close {
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+.todo-capture-expanded .todo-capture-close:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+/* Sidebar destination morph: one glass surface travels between active pages. */
+.sidebar .sidebar-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  height: 0;
+  border-radius: 12px;
+  pointer-events: none;
+  opacity: 0;
+  background: color-mix(in srgb, var(--accent) 13%, rgba(255, 255, 255, 0.04));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+    0 4px 12px -6px rgba(0, 0, 0, 0.25);
+  will-change: transform, width, height;
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease;
+}
+
+.light-mode .sidebar .sidebar-active-indicator {
+  background: color-mix(in srgb, var(--accent) 9%, rgba(255, 255, 255, 0.8));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent),
+    0 3px 10px -6px rgba(20, 40, 28, 0.12);
+}
+
+.sidebar .nav-item.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Keep navigation ink above the shared active surface. */
+.sidebar .nav-group,
+.sidebar .brand-row,
+.sidebar .capture-shortcut,
+.sidebar .sidebar-spacer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Height-to-auto disclosure motion: grid interpolation avoids max-height hacks. */
+.sidebar .nav-disclosure.is-collapsible {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-height: 0;
+  transition: grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar .nav-disclosure.is-collapsible[data-expanded='false'] {
+  grid-template-rows: 0fr;
+}
+
+.sidebar .nav-disclosure-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 190ms ease,
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar .nav-disclosure.is-collapsible[data-expanded='false'] .nav-disclosure-inner {
+  opacity: 0;
+  transform: translateY(-5px);
+  transition-delay: 0ms;
+}
+
+.sidebar .nav-disclosure.is-collapsible[data-expanded='true'] .nav-disclosure-inner {
+  transition-delay: 45ms;
+}
+
+.sidebar .nav-disclosure-inner > .primary-nav {
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar .sidebar-active-indicator,
+  .sidebar .nav-disclosure.is-collapsible,
+  .sidebar .nav-disclosure-inner {
+    transition: none !important;
+  }
+}
+
+/* Telegram-inspired text flight: captured text visually travels into its task row. */
+.todo-text-flight {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 6px 10px;
+  border: 1px solid var(--border-default);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.32);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transform-origin: top left;
+  will-change: left, top, width, height, opacity;
 }
