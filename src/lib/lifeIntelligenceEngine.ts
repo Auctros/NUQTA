@@ -429,7 +429,7 @@ export function computeLifeIntelligence(
     },
     {
       sphere: 'workout',
-      labelAr: 'اللياقة والتمارين المنزلية',
+      labelAr: 'اللياقة والتمارين',
       labelEn: 'Home Fitness',
       minutes: workoutMinsCurrent,
       hours: Math.round((workoutMinsCurrent / 60) * 10) / 10,

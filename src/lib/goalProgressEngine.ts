@@ -240,7 +240,7 @@ export function evaluateGoalProgress(
         const relevantHabits = linkedHabits.filter((h) => h.workoutData);
         if (relevantHabits.length === 0) {
           hasInsufficientData = true;
-          dataExplanation = 'بانتظار ربط عادة التمارين المنزلية لاحتساب الحصص';
+          dataExplanation = 'بانتظار ربط عادة التمارين البدنية لاحتساب الحصص';
           evaluatedVal = 0;
         } else {
           const count = relevantHabits.reduce(
@@ -248,7 +248,7 @@ export function evaluateGoalProgress(
             0
           );
           evaluatedVal = count;
-          dataExplanation = `محسوب من إجمالي حصص التمارين المنزلية الموثقة (${count} حصة)`;
+          dataExplanation = `محسوب من إجمالي حصص تمارين اللياقة الموثقة (${count} حصة)`;
         }
         break;
       }
@@ -265,7 +265,7 @@ export function evaluateGoalProgress(
             0
           );
           evaluatedVal = totalReps;
-          dataExplanation = `محسوب من مجموع التكرارات المنجزة في التمارين المنزلية (${totalReps} تكرار)`;
+          dataExplanation = `محسوب من مجموع التكرارات المنجزة في التمارين البدنية (${totalReps} تكرار)`;
         }
         break;
       }

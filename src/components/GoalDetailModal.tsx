@@ -492,7 +492,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                         <option value="reading_books_completed">{isAr ? 'عدد الكتب المكتملة (مكتبة القراءة)' : 'Reading: Finished Books'}</option>
                         <option value="reading_pages_read">{isAr ? 'مجموع الصفحات المقروءة' : 'Reading: Pages Read'}</option>
                         <option value="reading_hours">{isAr ? 'ساعات جلسات القراءة' : 'Reading: Hours Logged'}</option>
-                        <option value="workout_sessions_count">{isAr ? 'عدد حصص التمارين المنزلية' : 'Workout: Sessions Count'}</option>
+                        <option value="workout_sessions_count">{isAr ? 'عدد حصص تمارين اللياقة' : 'Workout: Sessions Count'}</option>
                         <option value="workout_total_reps">{isAr ? 'مجموع تكرارات التمارين' : 'Workout: Total Reps'}</option>
                         <option value="workout_total_minutes">{isAr ? 'مدة التمارين الرياضية (دقائق)' : 'Workout: Total Minutes'}</option>
                         <option value="drawing_projects_completed">{isAr ? 'مشاريع الرسم المكتملة' : 'Drawing: Finished Projects'}</option>
@@ -1039,7 +1039,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                         type="button"
                         onClick={() => {
                           setQuickHabitType('workout');
-                          setQuickHabitName(isAr ? 'تمارين الرشاقة والقوة المنزلية' : 'Home Calisthenics');
+                          setQuickHabitName(isAr ? 'تمارين الرشاقة والقوة' : 'Home Calisthenics');
                           setQuickHabitAnchor(isAr ? 'بعد العمل -> أبدأ تمارين وزن الجسم' : 'After work -> workout');
                         }}
                         className={`p-1.5 rounded-lg border text-start transition-all ${

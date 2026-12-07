@@ -1129,7 +1129,7 @@ export const LOWER_BODY: PrebuiltExercise[] = [
   /* ============================== full body ============================== */
   {
     id: 'cat-cardio-1',
-    nameAr: 'قفز جاكس المنزلي',
+    nameAr: 'قفز جاكس',
     nameEn: 'Jumping Jacks',
     movement: 'cardio',
     difficulty: 'beginner',
