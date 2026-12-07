@@ -2146,30 +2146,6 @@ html::-webkit-scrollbar-corner {
   flex-shrink: 0;
 }
 
-/* Scroll affordance: a soft fade pinned to the bottom of the rail's scrollport
-   that appears only while more nav content sits below the fold. `position:
-   sticky` keeps it glued to the visible bottom instead of scrolling away with
-   the list, and it is inert to pointer/keyboard input. */
-.sidebar::after {
-  content: '';
-  position: sticky;
-  bottom: 0;
-  flex: 0 0 auto;
-  height: 44px;
-  margin-top: -44px;
-  pointer-events: none;
-  z-index: 5;
-  border-end-start-radius: 21px;
-  border-end-end-radius: 21px;
-  background: linear-gradient(to bottom, transparent, var(--glass-bg) 62%, var(--glass-bg));
-  opacity: 0;
-  transition: opacity 200ms var(--ease-standard);
-}
-
-.sidebar.has-more::after {
-  opacity: 1;
-}
-
 /* Brand row anchored cleanly along the 42px centerline */
 .sidebar .brand-row {
   display: flex;
