@@ -57,7 +57,7 @@ export const WorkoutAppModal: React.FC<WorkoutAppModalProps> = ({ habit, onClose
   const [exercises, setExercises] = useState<ExerciseEntry[]>([
     {
       id: 'ex-1',
-      name: isAr ? 'تمرين الضغط المنزلي (Push-ups)' : 'Push-ups',
+      name: isAr ? 'تمرين الضغط البدني (Push-ups)' : 'Push-ups',
       category: 'chest',
       movement: 'push',
       sets: [
@@ -260,7 +260,7 @@ export const WorkoutAppModal: React.FC<WorkoutAppModalProps> = ({ habit, onClose
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-[var(--tone-success-wash)] text-[var(--d-workout-accent-strong)] font-bold">
-                  {isAr ? 'نظام اللياقة البدنية والتمارين المنزلية' : 'HOME CALISTHENICS & FITNESS ECOSYSTEM'}
+                  {isAr ? 'نظام اللياقة البدنية' : 'HOME CALISTHENICS & FITNESS ECOSYSTEM'}
                 </span>
                 <span className="text-xs text-muted">· {habit.name}</span>
               </div>
@@ -335,10 +335,10 @@ export const WorkoutAppModal: React.FC<WorkoutAppModalProps> = ({ habit, onClose
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 relative z-10">
                   <div className="space-y-2">
                     <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[var(--tone-success-wash)] text-[var(--d-workout-accent-strong)] font-bold border border-[var(--tone-success-line)]">
-                      {isAr ? 'حالة اللياقة المنزلية والالتزام' : 'Calisthenics Cadence'}
+                      {isAr ? 'حالة اللياقة والالتزام' : 'Calisthenics Cadence'}
                     </span>
                     <h3 className="text-2xl font-bold text-[var(--text-primary)]">
-                      {isAr ? 'قوة الجسم والانضباط المنزلي' : 'Functional Bodyweight Strength'}
+                      {isAr ? 'قوة الجسم والانضباط' : 'Functional Bodyweight Strength'}
                     </h3>
                     <p className="text-xs text-muted max-w-xl leading-relaxed">
                       {isAr
@@ -511,7 +511,7 @@ export const WorkoutAppModal: React.FC<WorkoutAppModalProps> = ({ habit, onClose
 
                       <div className="p-3 rounded-xl bg-gradient-to-r from-[var(--tone-success-line)] to-transparent border border-[var(--tone-success-line)] text-xs">
                         <strong className="text-[var(--text-primary)] block font-bold mb-1">
-                          {isAr ? 'قاعدة التدريب المنزلي الذكي' : 'Bodyweight Adaptation'}
+                          {isAr ? 'قاعدة التدريب الذكي' : 'Bodyweight Adaptation'}
                         </strong>
                         <p className="text-[11px] text-muted leading-relaxed">
                           {isAr
@@ -534,7 +534,7 @@ export const WorkoutAppModal: React.FC<WorkoutAppModalProps> = ({ habit, onClose
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div className="sm:col-span-2 field">
                     <label className="text-xs text-muted mb-1 block">
-                      {isAr ? 'عنوان الحصة أو الروتين المنزلي' : 'Workout Title / Routine'}
+                      {isAr ? 'عنوان الحصة أو الروتين' : 'Workout Title / Routine'}
                     </label>
                     <input
                       type="text"
@@ -769,7 +769,7 @@ export const WorkoutAppModal: React.FC<WorkoutAppModalProps> = ({ habit, onClose
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-bold text-[var(--text-primary)] text-base">
-                    {isAr ? 'مكتبة الحركات والتمارين المنزلية' : 'Home Exercise Movement Library'}
+                    {isAr ? 'مكتبة الحركات والتمارين' : 'Home Exercise Movement Library'}
                   </h3>
                   <p className="text-xs text-muted">
                     {isAr ? 'تمارين مصنفة وفق النمط الحركي مع إرشادات الأداء والتركيز.' : 'Bodyweight, mobility, core, and tempo exercises calibrated for home.'}

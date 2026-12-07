@@ -157,7 +157,7 @@ export const WorkoutView: React.FC = () => {
 
   const handleInitWorkoutHabit = () =>
     createHabit({
-      name: isAr ? 'تمارين وزن الجسم والرشاقة المنزلية' : 'Home Calisthenics & Fitness',
+      name: isAr ? 'تمارين وزن الجسم والرشاقة' : 'Home Calisthenics & Fitness',
       anchor: isAr ? 'بعد إنهاء العمل -> أبدأ تمارين الضغط والسكوات' : 'After work -> start home workout',
       category: 'health',
       timeOfDay: 'afternoon',
@@ -418,7 +418,7 @@ export const WorkoutView: React.FC = () => {
         <header className="studio-head">
           <div className="min-w-0">
             <span className="studio-eyebrow">NUQTA / HOME FITNESS</span>
-            <h1 className="studio-title mt-1">{isAr ? 'استوديو اللياقة المنزلية' : 'Home Fitness Studio'}</h1>
+            <h1 className="studio-title mt-1">{isAr ? 'استوديو اللياقة' : 'Home Fitness Studio'}</h1>
             <p className="studio-lede mt-1">
               {isAr
                 ? 'تمارين وزن الجسم، تتبع التكرارات، وبناء القوة والرشاقة دون أجهزة معقدة.'
@@ -780,7 +780,7 @@ export const WorkoutView: React.FC = () => {
     <StudioFrame
       studio="workout"
       eyebrow="NUQTA / HOME FITNESS"
-      title={isAr ? 'استوديو اللياقة المنزلية' : 'Home Fitness Studio'}
+      title={isAr ? 'استوديو اللياقة' : 'Home Fitness Studio'}
       description={
         isAr
           ? 'خطّط الحصة، نفّذها بتركيز، وحلّل أدائك — كل ذلك في مساحة تدريب واحدة.'

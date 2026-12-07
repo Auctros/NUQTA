@@ -274,7 +274,7 @@ export const HabitsView: React.FC = () => {
                 });
               } else if (type === 'workout') {
                 createHabit({
-                  name: isAr ? 'تمارين وزن الجسم والرشاقة المنزلية' : 'Home Calisthenics & Fitness',
+                  name: isAr ? 'تمارين وزن الجسم والرشاقة' : 'Home Calisthenics & Fitness',
                   anchor: isAr ? 'بعد إنهاء العمل -> أبدأ تمارين الضغط والسكوات' : 'After work -> start home workout',
                   category: 'health',
                   timeOfDay: 'afternoon',
@@ -324,7 +324,7 @@ export const HabitsView: React.FC = () => {
                 <button
                   className="btn subtle text-[var(--tone-info)] border-[var(--tone-info-line)] hover:bg-[var(--tone-info-wash)]"
                   onClick={() => openOrCreateStudio('workout')}
-                  title={isAr ? 'استوديو التمارين واللياقة المنزلية' : 'Home Workout Studio'}
+                  title={isAr ? 'استوديو التمارين واللياقة' : 'Home Workout Studio'}
                 >
                   <NuqtaIcon name="dumbbell" className="w-4 h-4" />
                   <span>{isAr ? 'استوديو التمارين' : 'Workout Studio'}</span>

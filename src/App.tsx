@@ -650,7 +650,7 @@ export default function App() {
       case 'habits': return isAr ? 'العادات' : 'Habits';
       case 'quran': return isAr ? 'استوديو حفظ القرآن' : 'Quran Studio';
       case 'reading': return isAr ? 'استوديو وخزانة القراءة' : 'Reading Vault';
-      case 'workout': return isAr ? 'استوديو اللياقة المنزلية' : 'Home Workout';
+      case 'workout': return isAr ? 'استوديو اللياقة' : 'Home Workout';
       case 'drawing': return isAr ? 'مرسم الإبداع والفن' : 'Creative Art Studio';
       case 'walking': return isAr ? 'استوديو المشي' : 'Walking Studio';
       case 'courses': return isAr ? 'استوديو الدورات' : 'Courses Studio';

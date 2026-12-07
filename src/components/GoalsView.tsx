@@ -672,7 +672,7 @@ export const GoalsView: React.FC = () => {
                         <option value="habit_consistency">{isAr ? 'نسبة التزام العادات (%)' : 'Habits: Cadence (%)'}</option>
                         <option value="reading_books_completed">{isAr ? 'عدد الكتب المكتملة' : 'Reading: Books Finished'}</option>
                         <option value="reading_pages_read">{isAr ? 'صفحات القراءة' : 'Reading: Pages Read'}</option>
-                        <option value="workout_sessions_count">{isAr ? 'حصص التمارين المنزلية' : 'Workout: Sessions'}</option>
+                        <option value="workout_sessions_count">{isAr ? 'حصص تمارين اللياقة' : 'Workout: Sessions'}</option>
                         <option value="workout_total_reps">{isAr ? 'تكرارات التمارين' : 'Workout: Total Reps'}</option>
                         <option value="drawing_projects_completed">{isAr ? 'مشاريع الرسم المكتملة' : 'Drawing: Finished Projects'}</option>
                         <option value="manual">{isAr ? 'نتيجة يدوية' : 'Manual Entry'}</option>
