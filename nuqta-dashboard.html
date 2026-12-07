@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نَقْتَا — لوحة الذكاء الحياتي</title>
+<style>
+/* نَقْتَا — لوحة الذكاء الحياتي. ملف واحد، بيانات توضيحية فقط. */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; scrollbar-gutter: stable; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Tajawal", sans-serif;
+  background: var(--bg); color: var(--text);
+  line-height: 1.6; min-height: 100vh; overflow-x: hidden;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; background: none; border: none; color: inherit; cursor: pointer; padding: 0; }
+:root {
+  --bg: #080c12; --surface: #0f1620; --surface-2: #16202d; --surface-3: #1c2838;
+  --border: #1f2a37; --border-strong: #304255; --text: #e8eef6;
+  --text-secondary: #a9b8c9; --text-muted: #6b7a8c; --text-dim: #475666;
+  --accent: #22d3ee; --accent-soft: rgba(34,211,238,0.10); --accent-strong: #06b6d4;
+  --success: #34d399; --success-line: rgba(52,211,153,0.45);
+  --warning: #fbbf24; --warning-line: rgba(251,191,36,0.45);
+  --danger: #fb7185; --danger-line: rgba(251,113,133,0.45); --info: #93c5fd;
+  --d-health: #34d399; --d-mind: #60a5fa; --d-craft: #c084fc; --d-work: #facc15;
+  --d-bond: #fb7185; --d-spirit: #22d3ee; --d-home: #fb923c; --d-rest: #94a3b8;
+  --radius-sm: 10px; --radius-md: 16px; --radius-lg: 24px;
+  --shadow: 0 10px 30px -10px rgba(0,0,0,0.5);
+  --transition: 300ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-theme="light"] {
+  --bg: #f4f7fa; --surface: #ffffff; --surface-2: #eef2f7; --surface-3: #e2e8f0;
+  --border: #d5dee6; --border-strong: #adb8c4; --text: #0f172a;
+  --text-secondary: #334155; --text-muted: #64748b; --text-dim: #94a3b8;
+  --accent: #0891b2; --accent-soft: rgba(8,145,178,0.12); --accent-strong: #0e7490;
+  --success: #15803d; --success-line: rgba(21,128,61,0.45);
+  --warning: #b45309; --warning-line: rgba(180,83,9,0.45);
+  --danger: #dc2626; --danger-line: rgba(220,38,38,0.45); --info: #1d4ed8;
+  --d-health: #15803d; --d-mind: #2563eb; --d-craft: #7c3aed; --d-work: #b45309;
+  --d-bond: #e11d48; --d-spirit: #0891b2; --d-home: #d97706; --d-rest: #475569;
+}
+.shell { max-width: 1300px; margin: 0 auto; padding: 0 24px 60px; position: relative; }
+.shell::before {
+  content: ""; position: fixed; inset: 0;
+  background: radial-gradient(800px 600px at 20% 20%, rgba(34,211,238,0.06), transparent 40%),
+              radial-gradient(600px 500px at 80% 10%, rgba(192,132,252,0.05), transparent 40%);
+  pointer-events: none; z-index: -1;
+}
+header { display: flex; align-items: center; justify-content: space-between; padding: 30px 0 10px; flex-wrap: wrap; gap: 16px; }
+.brand { display: inline-flex; align-items: center; gap: 14px; font-size: 1.35rem; font-weight: 900; letter-spacing: -0.02em; color: var(--text); }
+.mark { width: 34px; height: 34px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); display: grid; place-items: center; font-size: 1.1rem; box-shadow: var(--shadow); }
+.tag-demo { font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); margin-left: 6px; }
+.toolbar { display: flex; align-items: center; gap: 10px; }
+.theme-toggle, .regenerate {
+  height: 38px; padding: 0 16px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--surface);
+  color: var(--text-secondary); font-size: 0.85rem; font-weight: 700; transition: var(--transition);
+}
+.theme-toggle:hover, .regenerate:hover { border-color: var(--accent); color: var(--text); background: var(--surface-2); }
+.theme-toggle:active, .regenerate:active { opacity: 0.85; }
+.today { font-size: 0.85rem; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+section { margin-top: 56px; }
+.section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 22px; }
+.kicker { font-size: 0.72rem; font-weight: 900; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
+h2 { font-size: 1.5rem; font-weight: 900; letter-spacing: -0.02em; color: var(--text); }
+.subtitle { font-size: 0.95rem; color: var(--text-secondary); max-width: 68ch; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 24px; box-shadow: var(--shadow); backdrop-filter: blur(12px);
+}
+.now-readout { display: flex; flex-wrap: wrap; gap: 14px 24px; margin-bottom: 14px; font-size: 0.9rem; color: var(--text-muted); }
+.now-readout b { color: var(--text); font-variant-numeric: tabular-nums; }
+.readme { margin-top: 46px; padding: 24px; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--surface); font-size: 0.88rem; color: var(--text-muted); line-height: 1.7; }
+.readme b { color: var(--text); } .readme a { color: var(--accent); text-decoration: underline; }
+.controls { margin-top: 46px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 20px; }
+/* 1. بوصلة الحياة الرئيسية (Hero Compass) */
+.compass-wrap {
+  position: relative; width: 100%; max-width: 700px; margin: 0 auto 24px;
+  aspect-ratio: 1 / 1; border-radius: var(--radius-lg);
+  border: 1px solid var(--border); background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.compass-svg { width: 100%; height: 100%; display: block; border-radius: var(--radius-lg); overflow: visible; }
+.domain-ring { fill: none; stroke-linecap: round; transition: var(--transition); }
+.domain-ring.dom-dim { opacity: 0.35; }
+.domain-dot { cursor: pointer; transition: var(--transition); }
+.domain-dot.dom-dim { opacity: 0.4; }
+.momentum-arrow { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.compass-center {
+  position: absolute; left: 50%; top: 50%; width: 16px; height: 16px;
+  margin: -8px 0 0 -8px; border-radius: 50%;
+  background: var(--text-secondary);
+  box-shadow: 0 0 0 3px var(--surface), 0 0 20px rgba(34,211,238,0.45);
+  z-index: 5; pointer-events: none; animation: pulse 4s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--surface), 0 0 20px rgba(34,211,238,0.45); transform: scale(1); }
+  50% { box-shadow: 0 0 0 3px var(--surface), 0 0 32px rgba(34,211,238,0.65); transform: scale(1.08); }
+}
+.compass-label {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  text-align: center; pointer-events: none; z-index: 4;
+}
+.compass-label .big { font-size: 2.6rem; font-weight: 900; letter-spacing: -0.03em; color: var(--text); line-height: 1.1; }
+.compass-label .small { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted); margin-top: 6px; }
+.heading-note { margin-top: 18px; font-size: 1.1rem; font-weight: 800; letter-spacing: -0.01em; text-align: center; color: var(--text); }
+.heading-note .val { color: var(--accent); }
+.domain-legend {
+  display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;
+  margin-top: 22px; font-size: 0.78rem; font-weight: 800;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted);
+}
+.legend-item {
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 12px; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  cursor: pointer; transition: var(--transition);
+}
+.legend-item:hover { border-color: var(--accent); color: var(--text); }
+.legend-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--border); }
+/* 2. خريطة الطاقة (Energy Map) */
+.map-wrap {
+  position: relative; width: 100%; height: 420px;
+  border-radius: var(--radius-lg); border: 1px solid var(--border);
+  background: var(--surface); overflow: hidden; box-shadow: var(--shadow);
+}
+.map-svg { width: 100%; height: 100%; display: block; }
+.zone { cursor: pointer; transition: var(--transition); }
+.zone.dim { opacity: 0.45; }
+.zone-labels {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  pointer-events: none; font-size: 0.8rem; font-weight: 900;
+  letter-spacing: 0.16em; text-transform: uppercase;
+}
+.label-z { position: absolute; text-align: center; }
+.label-growing { left: 62%; top: 10%; color: var(--success); }
+.label-emerging { left: 34%; top: 10%; color: var(--info); }
+.label-stagnating { left: 78%; top: 50%; transform: translateY(-50%); color: var(--warning); }
+.label-drifting { left: 22%; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
+.label-fading { left: 78%; bottom: 10%; color: var(--danger); }
+.label-neglected { left: 22%; bottom: 10%; color: var(--danger); }
+.map-axis { fill: none; stroke: var(--border-strong); stroke-width: 1; }
+.dot-layer { cursor: pointer; transition: var(--transition); }
+.dot-layer.dim { opacity: 0.35; }
+.dot { cursor: pointer; transition: var(--transition); }
+.map-tooltip {
+  position: absolute; pointer-events: none;
+  padding: 10px 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--surface-2);
+  color: var(--text); font-size: 0.82rem; white-space: nowrap;
+  opacity: 0; transition: opacity 140ms ease, transform 140ms ease;
+  transform: translate(-50%, -110%) scale(0.95); z-index: 50;
+  font-variant-numeric: tabular-nums;
+}
+.map-tooltip.open { opacity: 1; transform: translate(-50%, -110%) scale(1); }
+.map-tooltip .t-name { font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.72rem; color: var(--text-secondary); display: block; margin-bottom: 3px; }
+.map-tooltip .t-line { display: flex; justify-content: space-between; min-width: 150px; }
+.map-tooltip .t-line span { color: var(--text-muted); }
+.map-readout { margin-top: 18px; font-size: 0.92rem; color: var(--text-secondary); max-width: 68ch; }
+/* 3. النبض الأسبوعي (Sat–Fri) */
+.rhythm-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+.day-col { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.day-head { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.day-name { font-size: 0.8rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-secondary); }
+.day-name.off { color: var(--text-muted); } .day-name.today { color: var(--text); }
+.day-date { font-size: 0.74rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.day-date.today { color: var(--accent); font-weight: 800; }
+.day-spark {
+  width: 100%; height: 92px; position: relative;
+  border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: var(--surface-2); overflow: hidden;
+}
+.day-spark svg { width: 100%; height: 100%; display: block; }
+.day-spark .spark-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.day-spark .spark-pts circle { fill: var(--accent); r: 3; }
+.day-spark .today-ring {
+  position: absolute; inset: -2px; border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 14px rgba(34,211,238,0.55);
+  pointer-events: none; opacity: 0; transition: opacity 140ms;
+}
+.day-spark .today-ring.show { opacity: 1; }
+.day-off-overlay {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0.0), rgba(15,23,42,0.4));
+  opacity: 0.7; pointer-events: none;
+}
+.day-sum { font-size: 0.82rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.day-sum.today { color: var(--text); }
+.rhythm-note { margin-top: 16px; font-size: 0.92rem; color: var(--text-secondary); max-width: 68ch; }
+/* 4. كوكبة الأهداف (Goal Constellation) */
+.goals-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.goal-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 20px; position: relative; overflow: hidden;
+}
+.goal-card::before {
+  content: ""; position: absolute; left: 0; top: 0; width: 4px; height: 100%;
+  background: var(--d-color);
+}
+.goal-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+.goal-title { font-size: 0.95rem; font-weight: 900; color: var(--text); }
+.goal-domain { font-size: 0.7rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--d-color); }
+.goal-prog { height: 10px; border-radius: 6px; background: var(--surface-3); border: 1px solid var(--border); overflow: hidden; margin-bottom: 12px; }
+.goal-prog-bar { height: 100%; width: 0%; background: var(--d-color); transition: width 700ms ease; }
+.goal-foot { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-secondary); }
+.goal-foot b { color: var(--text); }
+.alignment { margin-top: 12px; height: 7px; border-radius: 4px; background: var(--surface-3); border: 1px solid var(--border); overflow: hidden; }
+.alignment-bar { height: 100%; width: 0%; background: var(--accent); transition: width 700ms ease; }
+.alignment-cap { font-size: 0.74rem; color: var(--text-muted); margin-top: 5px; max-width: 60ch; }
+/* 5. الخط الزمني (Timeline) */
+.timeline-wrap { overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; }
+.timeline { display: flex; gap: 10px; padding: 6px 0; min-width: max-content; }
+.day-cell { display: flex; flex-direction: column; align-items: center; gap: 9px; min-width: 60px; }
+.day-cell-head { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.cell-name { font-size: 0.75rem; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
+.cell-name.today { color: var(--text); }
+.cell-date { font-size: 0.74rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.cell-date.today { color: var(--accent); font-weight: 800; }
+.cell-dots { display: flex; gap: 4px; height: 40px; align-items: center; justify-content: center; }
+.cell-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--surface-3); }
+.cell-dot.on { border-color: transparent; box-shadow: 0 0 0 1.5px var(--text); }
+.cell-bar { width: 100%; height: 32px; border-radius: 5px; background: var(--surface-3); border: 1px solid var(--border); position: relative; overflow: hidden; }
+.cell-fill { height: 100%; background: linear-gradient(90deg, var(--accent-strong), var(--accent)); width: 0%; transition: width 500ms ease; opacity: 0.9; }
+.day-cell.today { position: relative; }
+.day-cell.today::after {
+  content: ""; position: absolute; top: -7px; left: 50%; transform: translateX(-50%);
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 2.5px solid var(--accent); background: var(--bg); z-index: 3;
+}
+.timeline-readout { margin-top: 16px; font-size: 0.92rem; color: var(--text-secondary); max-width: 68ch; }
+/* 6. الأفكار المستخلصة (Insights) */
+.insights-list { display: flex; flex-direction: column; gap: 12px; }
+.insight {
+  display: flex; gap: 14px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 16px 18px; align-items: flex-start;
+}
+.insight-mark { width: 32px; height: 32px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-strong); display: grid; place-items: center; font-weight: 900; font-size: 1rem; flex-shrink: 0; }
+.insight-body { font-size: 0.92rem; color: var(--text-secondary); line-height: 1.55; }
+.insight-body b { color: var(--text); }
+/* درادل التفاصيل (Domain Drawer) */
+.backdrop {
+  position: fixed; inset: 0; background: rgba(4,8,14,0.5);
+  backdrop-filter: blur(6px); z-index: 100;
+  opacity: 0; pointer-events: none; transition: opacity var(--transition);
+}
+.backdrop.open { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed; top: 0; right: 0; width: min(430px, 94vw); height: 100vh;
+  background: var(--surface); border-left: 1px solid var(--border); z-index: 110;
+  transform: translateX(100%); transition: transform var(--transition);
+  display: flex; flex-direction: column; overflow-y: auto;
+  box-shadow: -24px 0 48px rgba(0,0,0,0.4);
+}
+.drawer.open { transform: translateX(0); }
+.drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 24px; border-bottom: 1px solid var(--border);
+}
+.drawer-title { font-size: 1.15rem; font-weight: 900; letter-spacing: -0.01em; }
+.drawer-close {
+  width: 34px; height: 34px; border-radius: 9px;
+  border: 1px solid var(--border-strong); background: var(--surface-2);
+  display: grid; place-items: center; line-height: 1;
+}
+.drawer-body { padding: 20px 24px; display: grid; gap: 18px; }
+.drawer-stat { font-size: 0.72rem; font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-muted); }
+.drawer-stat b { font-size: 1.7rem; font-variant-numeric: tabular-nums; color: var(--text); display: block; margin-top: 3px; }
+.drawer-stat .ok { color: var(--success); } .drawer-stat .bad { color: var(--danger); } .drawer-stat .warn { color: var(--warning); }
+.drawer-spark { width: 100%; height: 120px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface-2); }
+.drawer-spark svg { width: 100%; height: 100%; display: block; }
+.drawer-history { font-size: 0.82rem; color: var(--text-secondary); }
+.drawer-history b { color: var(--text); }
+.drawer-entry {
+  display: flex; justify-content: space-between; gap: 10px;
+  padding: 8px 0; border-bottom: 1px solid var(--surface-3); font-size: 0.82rem;
+}
+.drawer-entry:last-child { border-bottom: none; }
+.drawer-entry .when { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.drawer-foot {
+  padding: 16px 24px; border-top: 1px solid var(--border);
+  font-size: 0.85rem; color: var(--text-secondary);
+  background: linear-gradient(to bottom, var(--surface), transparent);
+}
+@media (max-width: 640px) {
+  .shell { padding: 0 14px 40px; }
+  header { flex-direction: column; align-items: flex-start; }
+  .toolbar { margin-top: 10px; width: 100%; justify-content: space-between; }
+  .rhythm-grid { gap: 6px; } .day-spark { height: 74px; }
+  .compass-label .big { font-size: 2rem; }
+  .drawer { width: 100vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<header>
+  <div class="brand">
+    <div class="mark" aria-hidden="true">ن</div>
+    <div>نَقْتَا<span class="tag-demo">توضيحي</span></div>
+  </div>
+  <div class="toolbar">
+    <button class="theme-toggle" id="themeToggle" aria-label="تبديل السمة" title="تبديل السمة">
+      <span id="themeIcon">☀︎</span>
+    </button>
+    <button class="regenerate" id="regenerate" title="بيان توضيحي جديد">بيان جديد</button>
+    <div class="today" id="todayStr">جاري التحميل…</div>
+  </div>
+</header>
+
+<!-- 1. بوصلة الحياة الرئيسية -->
+<section id="sec-compass">
+  <div class="section-head">
+    <span class="kicker">أين أنت الآن</span>
+    <h2>بوصلة الحياة</h2>
+    <p class="subtitle">كل مجال نقطة في مساحة حياتك. بعد النقطة عن المركز = مدى انتظام استثمارك فيها. اتجاه السهم = ما إذا كان الاستثمار ينمو أم يخبو. النقطة الشاحبة تظهر向 куда يتجه مسارك بعد نحو أربعة أسابيع.</p>
+  </div>
+  <div class="compass-wrap" id="compassWrap">
+    <svg class="compass-svg" id="compassSvg" viewBox="-260 -260 520 520" role="img" aria-label="بوصلة الحياة: المجالات الثمانية والاستثمار والزخم">
+      <defs>
+        <marker id="arr" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto" markerUnits="strokeWidth">
+          <path d="M0,0 L0,9 L9,4.5 z" />
+        </marker>
+      </defs>
+      <g id="domainLayer" class="domain-layer"></g>
+    </svg>
+    <div class="compass-center" aria-hidden="true"></div>
+    <div class="compass-label">
+      <div class="big" id="compassBig">—</div>
+      <div class="small" id="compassSmall">—</div>
+    </div>
+  </div>
+  <div class="now-readout" id="nowReadout"></div>
+  <p class="heading-note" id="headingNote"><span class="val" id="headingVal">—</span></p>
+  <div class="domain-legend" id="domainLegend"></div>
+</section>
+
+<!-- 2. خريطة الطاقة -->
+<section id="sec-map">
+  <div class="section-head">
+    <span class="kicker">نمو، ركود، إهمال</span>
+    <h2>خريطة الطاقة</h2>
+    <p class="subtitle">الانتظام (مدى تواتر ظهورك) مقابل الزخم (هل استثمارك يتسارع أم يتراجع). الموقع أهم من الحجم: الاستثمار الصغير والمستمر يتراكم؛ والاندفاع الذي يخبو لا يبني شيئًا.</p>
+  </div>
+  <div class="card">
+    <div class="map-wrap" id="mapWrap">
+      <svg class="map-svg" id="mapSvg" viewBox="0 0 720 420" role="img" aria-label="خريطة الطاقة: الانتظام مقابل الزخم">
+        <g id="zoneLayer" class="zone"></g>
+        <g class="map-axis">
+          <line x1="60" y1="210" x2="660" y2="210" />
+          <line x1="360" y1="36" x2="360" y2="384" />
+        </g>
+        <g class="zone-labels">
+          <text class="label-z label-growing" x="62%" y="10%">نمو</text>
+          <text class="label-z label-emerging" x="34%" y="10%">ظهور</text>
+          <text class="label-z label-stagnating" x="78%" y="50%">ركود</text>
+          <text class="label-z label-drifting" x="22%" y="50%">توهان</text>
+          <text class="label-z label-fading" x="78%" y="90%">خبو</text>
+          <text class="label-z label-neglected" x="22%" y="90%">إهمال</text>
+        </g>
+        <g id="dotLayer" class="dot-layer"></g>
+      </svg>
+      <div class="map-tooltip" id="mapTooltip"></div>
+    </div>
+    <p class="map-readout" id="mapReadout"></p>
+  </div>
+</section>
+<!-- 3. النبض الأسبوعي -->
+<section id="sec-rhythm">
+  <div class="section-head">
+    <span class="kicker">الانتظام على الشدة</span>
+    <h2>النبض الأسبوعي</h2>
+    <p class="subtitle">أسبوع نَقْتَا يبدأ السبت والجمعة عطلة أسبوعية. كل عمود يظهر بصمتك الاستثمارية لذلك اليوم على مدى أربعة أسابيع. الانتظام المنتظم أهم من أي يوم واحد كبير.</p>
+  </div>
+  <div class="card">
+    <div class="rhythm-grid" id="rhythmGrid"></div>
+    <p class="rhythm-note" id="rhythmNote"></p>
+  </div>
+</section>
+
+<!-- 4. كوكبة الأهداف -->
+<section id="sec-goals">
+  <div class="section-head">
+    <span class="kicker">العمل → النتيجة</span>
+    <h2>الأهداف في الحركة</h2>
+    <p class="subtitle">التقدم هو الوجهة؛ وانتظام العمل المرتبط هو الوسيلة. مقياس التماس يوضح ما إذا كان إيقاع عملك الأخير يتماشى مع الوتيرة التي يحتاجها الهدف.</p>
+  </div>
+  <div class="goals-grid" id="goalsGrid"></div>
+</section>
+
+<!-- 5. الخط الزمني -->
+<section id="sec-timeline">
+  <div class="section-head">
+    <span class="kicker">الأسبوعان الماضيان</span>
+    <h2>شريط المسار</h2>
+    <p class="subtitle">كل يوم شريحة: النقاط الملونة تظهر المجالات التي استثمرت فيها ذلك اليوم، والشريط يُظهر مجموع الاستثمار. اليوم الحالي يُشير إليه عند الحافة الرائدة.</p>
+  </div>
+  <div class="card">
+    <div class="timeline-wrap" id="timelineWrap">
+      <div class="timeline" id="timeline"></div>
+    </div>
+    <p class="timeline-readout" id="timelineReadout"></p>
+  </div>
+</section>
+
+<!-- 6. الأفكار -->
+<section id="sec-insights">
+  <div class="section-head">
+    <span class="kicker">أنماط قد تفوتك</span>
+    <h2>إشارات الحياة</h2>
+    <p class="subtitle">مستخلصة من سجلاتك — لا شيء هنا مقياس إبهام. فراغ يعني "لا بيانات"، jamais "صفر".</p>
+  </div>
+  <div class="card">
+    <div class="insights-list" id="insightsList"></div>
+  </div>
+</section>
+
+<!-- درادل التفاصيل -->
+<div class="backdrop" id="backdrop"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div class="drawer-title" id="drawerTitle">مجال</div>
+    <button class="drawer-close" id="drawerClose" aria-label="إغلاق التفاصيل">✕</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot" id="drawerFoot">اضغط على أي مجال في البوصلة أو الخريطة لفتح قصته. &nbsp;·&nbsp; <kbd>Esc</kbd> لإغلاق.</div>
+</div>
+
+<div class="controls">
+  <div class="readme" id="readme"></div>
+  <div style="display:flex; gap:10px;">
+    <button class="theme-toggle" id="themeToggleMobile" aria-label="تبديل السمة" title="تبديل السمة">
+      <span id="themeIconMobile">☀︎</span>
+    </button>
+    <button class="regenerate" id="regenerateMobile">بيان جديد</button>
+  </div>
+</div>
+
+</div>
+<script id="nuqta-app">
+(function(){
+'use strict';
+
+/* ---------------------------------------------------------------- الثوابت والتواريخ */
+const MS_DAY = 86400000;
+const TODAY = (function(){ const d = new Date(); d.setHours(0,0,0,0); return d; })();
+const KEY = d => { const x = new Date(d); x.setHours(0,0,0,0); return x.toISOString().slice(0,10); };
+const PARSE = k => new Date(k + 'T00:00:00');
+const ADD = (k, n) => KEY(new Date(PARSE(k).getTime() + n * MS_DAY));
+
+// أسبوع نَقْتَا: السبت اليوم 0، الجمعة (اليوم 6) عطلة أسبوعية.
+const DAY_OF_WEEK = d => (d.getDay() + 1) % 7; // 0=سبت .. 6=جمعة
+const IS_WORKING = d => DAY_OF_WEEK(d) !== 6;
+const WEEK_START_KEY = d => {
+  const daysSinceSat = DAY_OF_WEEK(d);
+  return KEY(new Date(d.getTime() - daysSinceSat * MS_DAY));
+};
+const WEEK_DAYS = k => {
+  const start = PARSE(k);
+  return [0,1,2,3,4,5,6].map(i => KEY(new Date(start.getTime() + i * MS_DAY)));
+};
+const WD_SHORT = ['سبت','أحد','اثنين','ثلاثاء','أربعاء','خميس','جمعة'];
+const WD_LONG  = ['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
+const FMT = k => PARSE(k).toLocaleDateString('ar-SA', {month:'short', day:'numeric'});
+const FMT_SHORT = k => PARSE(k).toLocaleDateString('ar-SA', {weekday:'narrow'});
+
+const DOMAINS = [
+  {id:'health', label:'الصحة والجسم',      colorVar:'--d-health'},
+  {id:'mind',   label:'العقل والتعلم',    colorVar:'--d-mind'},
+  {id:'craft',  label:'الحرفة والإبداع', colorVar:'--d-craft'},
+  {id:'work',   label:'العمل والهدف',     colorVar:'--d-work'},
+  {id:'bond',   label:'العلاقات والعاطفة', colorVar:'--d-bond'},
+  {id:'spirit', label:'الروح والسكينة', colorVar:'--d-spirit'},
+  {id:'home',   label:'البيت والنظام',   colorVar:'--d-home'},
+  {id:'rest',   label:'الراحة والتعافي', colorVar:'--d-rest'},
+];
+const DOMAIN_BY_ID = {};
+DOMAINS.forEach(d => { DOMAIN_BY_ID[d.id] = d; });
+
+const BASE_RATE = {health:0.62, mind:0.48, craft:0.34, work:0.80, bond:0.44, spirit:0.30, home:0.52, rest:0.40};
+const BASE_MINS = {health:40, mind:35, craft:50, work:110, bond:60, spirit:25, home:45, rest:30};
+const WD_MOD = {
+  health:   [1.15, 1.10, 0.80, 0.75, 0.70, 0.75, 0.60],
+  mind:     [0.50, 0.60, 1.10, 1.15, 1.05, 0.75, 0.30],
+  craft:    [1.25, 1.00, 0.55, 0.50, 0.45, 0.35, 0.25],
+  work:     [0.30, 0.35, 1.00, 1.05, 1.00, 0.95, 0.00],
+  bond:     [1.10, 0.90, 0.60, 0.70, 0.80, 1.25, 1.30],
+  spirit:   [0.80, 1.20, 0.70, 0.55, 0.50, 0.60, 0.40],
+  home:     [1.30, 1.10, 0.60, 0.55, 0.50, 0.45, 0.40],
+  rest:     [1.15, 1.00, 0.55, 0.50, 0.45, 1.20, 1.35],
+};
+const TREND_DIR = {health:0.5, mind:0.7, craft:-0.4, work:-0.2, bond:0.3, spirit:0.1, home:0.0, rest:-0.1};
+
+function mulberry(seed){
+  let a = seed >>> 0;
+  return function(){
+    a ^= a << 13; a ^= a >>> 17; a ^= a << 5;
+    return (a >>> 0) / 4294967296;
+  };
+}
+function seedFrom(s){
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h >>> 0;
+}
+
+let state = {
+  seed: null, rng: null, today: KEY(TODAY),
+  records: {},
+  goals: [],
+  metrics: [],
+  hover: null,
+  focus: null,
+};
+
+function generate(seed){
+  state.seed = seed;
+  state.rng = mulberry(seed);
+  state.today = KEY(TODAY);
+  state.records = {};
+
+  state.goals = [
+    {id:'g1', title:'إكمال جري 10 كيلومترات', domain:'health', unit:'كم', target:10, progress:0.55},
+    {id:'g2', title: 'قراءة 12 كتابًا هذا العام', domain:'mind', unit:'كتب', target:12, progress:0.40},
+    {id:'g3', title: 'نشر سلسلة مقالات شخصية', domain:'craft', unit:'مقالات', target:6, progress:0.30},
+    {id:'g4', title: 'إطلاق تصميم المحفظة الشخصية', domain:'work', unit:'مراحل', target:4, progress:0.70},
+    {id:'g5', title: 'محادثة حقيقية واحدة كل أسبوع', domain:'bond', unit:'محادثات', target:4, progress:0.60},
+    {id:'g6', title: 'سكينة صباحية لمدة 20 يومًا متتالية', domain:'spirit', unit:'أيام', target:20, progress:0.45},
+    {id:'g7', title: 'إعادة ضبط المنزل في أقل من 20 دقيقة', domain:'home', unit:'أيام', target:5, progress:0.80},
+    {id:'g8', title: 'حماية الجمعة كيوم عطلة حقيقي', domain:'rest', unit:'أيام', target:4, progress:0.90},
+  ];
+
+  const days = 90;
+  for (let i = days - 1; i >= 0; i--){
+    const d = ADD(state.today, -i);
+    const wd = DAY_OF_WEEK(PARSE(d));
+    const dayTrend = i / (days - 1);
+    const rec = {};
+    DOMAINS.forEach(dom => {
+      let p = BASE_RATE[dom.id] * WD_MOD[dom.id][wd];
+      p += TREND_DIR[dom.id] * 0.18 * dayTrend;
+      p += Math.sin(dayTrend * Math.PI) * 0.06;
+      p = Math.min(Math.max(p, 0.05), 0.95);
+      if (state.rng() < p){
+        rec[dom.id] = Math.round(BASE_MINS[dom.id] * (0.45 + state.rng() * 1.1));
+      }
+    });
+    state.records[d] = rec;
+  }
+  computeMetrics();
+}
+
+function seriesFor(domainId, daysBack){
+  const out = [];
+  for (let i = daysBack - 1; i >= 0; i--){
+    const d = ADD(state.today, -i);
+    out.push({date: d, mins: (state.records[d] && state.records[d][domainId]) || 0});
+  }
+  return out;
+}
+
+function computeMetrics(){
+  state.metrics = DOMAINS.map(dom => {
+    const s28 = seriesFor(dom.id, 28);
+    const s14 = s28.slice(14);
+    const p14 = s28.slice(0, 14);
+    const active28 = s28.filter(d => d.mins > 0).length;
+    const avg14 = s14.reduce((a,b) => a + b.mins, 0) / 14;
+    const avgP14 = p14.reduce((a,b) => a + b.mins, 0) / 14;
+    const maxDaily = Math.max(...s28.map(d => d.mins), 1);
+    let momentum = (avg14 - avgP14) / Math.max(avgP14, 8);
+    momentum = Math.min(Math.max(momentum, -1.5), 1.5);
+    momentum = Math.tanh(momentum);
+    const consistency = active28 / 28;
+    const level = Math.min(Math.sqrt(avg14 / Math.max(maxDaily * 0.6, 1)), 1);
+
+    let status = 'steady';
+    if (consistency < 0.30) status = 'neglected';
+    else if (momentum < -0.22) status = 'fading';
+    else if (consistency >= 0.55 && Math.abs(momentum) <= 0.14) status = 'stagnating';
+    else if (momentum > 0.18) status = 'growing';
+    else if (momentum < -0.10) status = 'fading';
+
+    const proj = Math.min(Math.max(consistency + momentum * 0.30, 0), 1);
+    return {id: dom.id, ...dom, consistency, momentum, level, status,
+            active28, avg14, maxDaily, proj, series: s28};
+  });
+}
+
+function momentumWord(m){
+  if (m > 0.35) return 'ينمو بقوة';
+  if (m > 0.12) return 'ينمو';
+  if (m > -0.12) return 'ثابت';
+  if (m > -0.35) return 'يخبو';
+  return 'يخبو سريعًا';
+}
+
+function statusStyle(status){
+  switch(status){
+    case 'growing': return {color:'var(--success)', line:'var(--success-line)'};
+    case 'fading': return {color:'var(--danger)', line:'var(--danger-line)'};
+    case 'neglected': return {color:'var(--text-muted)', line:'rgba(107,122,140,0.35)'};
+    case 'stagnating': return {color:'var(--warning)', line:'var(--warning-line)'};
+    default: return {color:'var(--info)', line:'rgba(147,197,253,0.35)'};
+  }
+}
+/* ---------------------------------------------------------------- الرسم: البوصلة */
+const $constSvg = document.getElementById('compassSvg');
+const $domainLayer = document.getElementById('domainLayer');
+const $compassBig = document.getElementById('compassBig');
+const $compassSmall = document.getElementById('compassSmall');
+const $headingNote = document.getElementById('headingNote');
+const $headingVal = document.getElementById('headingVal');
+const $nowReadout = document.getElementById('nowReadout');
+const $domainLegend = document.getElementById('domainLegend');
+
+function cssVar(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim() || '#22d3ee'; }
+
+function renderCompass(){
+  $domainLayer.innerHTML = '';
+  const cx = 0, cy = 0;
+  const baseR = 105, spanR = 135;
+
+  state.metrics.forEach((m, i)=>{
+    const theta = -Math.PI/2 + i * (Math.PI/4);
+    const c = Math.cos(theta), s = Math.sin(theta);
+    const r = baseR + m.consistency * spanR;
+    const x = r * c, y = r * s;
+    const col = cssVar(m.colorVar);
+
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.className = 'domain-ring' + (state.hover && state.hover !== m.id ? ' dom-dim' : '');
+    g.dataset.id = m.id;
+    g.style.cursor = 'pointer';
+
+    // الحلقة الخلفية (المسار الكامل)
+    const track = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    track.setAttribute('cx', cx); track.setAttribute('cy', cy);
+    track.setAttribute('r', baseR + spanR);
+    track.setAttribute('fill', 'none'); track.setAttribute('stroke', col);
+    track.setAttribute('stroke-width', '3'); track.setAttribute('opacity', 0.08);
+    g.appendChild(track);
+
+    // حلقة الانتظام (تم partial arc عبر stroke-dasharray)
+    const ring = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    ring.setAttribute('cx', cx); ring.setAttribute('cy', cy);
+    ring.setAttribute('r', baseR + m.consistency * spanR);
+    ring.setAttribute('fill', 'none'); ring.setAttribute('stroke', col);
+    ring.setAttribute('stroke-width', '5');
+    ring.setAttribute('stroke-dasharray', (baseR + m.consistency * spanR) * 2 * Math.PI);
+    ring.setAttribute('stroke-dashoffset', (baseR + m.consistency * spanR) * 2 * Math.PI * (1 - m.consistency));
+    ring.setAttribute('opacity', 0.9);
+    g.appendChild(ring);
+
+    // السهم الزخموي
+    const mlen = m.momentum * 55;
+    if (Math.abs(m.momentum) > 0.04){
+      const vec = document.createElementNS('http://www.w3.org/2000/svg','line');
+      vec.className = 'momentum-arrow';
+      vec.setAttribute('x1', x); vec.setAttribute('y1', y);
+      vec.setAttribute('x2', x + c * mlen); vec.setAttribute('y2', y + s * mlen);
+      const mcol = m.momentum > 0 ? cssVar('--success') : (m.momentum < -0.15 ? cssVar('--danger') : cssVar('--text-muted'));
+      vec.setAttribute('stroke', mcol);
+      vec.setAttribute('stroke-width', '2.6');
+      vec.setAttribute('marker-end', 'url(#arr)');
+      vec.setAttribute('opacity', 0.9);
+      g.appendChild(vec);
+    }
+
+    // النقطة المتوقعة (المسار المستقبلي)
+    const projR = Math.min(Math.max(r + m.momentum * 85, 55), 300);
+    const projDot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    projDot.className = 'projection-dot';
+    projDot.setAttribute('cx', c * projR); projDot.setAttribute('cy', s * projR);
+    projDot.setAttribute('r', '2.8');
+    projDot.setAttribute('fill', col);
+    projDot.setAttribute('opacity', 0.4);
+    projDot.dataset.id = m.id;
+    g.appendChild(projDot);
+
+    // النقطة الرئيسية للمجال
+    const dot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.className = 'domain-dot';
+    const rn = 7 + m.level * 8;
+    dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+    dot.setAttribute('r', rn);
+    dot.setAttribute('fill', cssVar('--surface'));
+    dot.setAttribute('stroke', col);
+    dot.setAttribute('stroke-width', 2.5 + m.level * 2);
+    dot.setAttribute('opacity', 0.55 + 0.45 * Math.min(m.active28 / 28 * 1.5, 1));
+    dot.dataset.id = m.id;
+    g.appendChild(dot);
+
+    g.addEventListener('mouseenter', ()=>setHover(m.id));
+    g.addEventListener('mouseleave', ()=>setHover(null));
+    g.addEventListener('click', (ev)=>{ ev.stopPropagation(); openDrawer(m.id); });
+    projDot.addEventListener('mouseenter', ()=>setHover(m.id));
+    projDot.addEventListener('mouseleave', ()=>setHover(null));
+
+    $domainLayer.appendChild(g);
+  });
+
+  // قراءات now
+  const avgCons = state.metrics.reduce((a,b)=>a+b.consistency,0)/state.metrics.length;
+  const avgMom = state.metrics.reduce((a,b)=>a+b.momentum,0)/state.metrics.length;
+  const active = state.metrics.filter(m=>m.series.slice(-7).some(d=>d.mins>0)).length;
+  const growing = state.metrics.filter(m=>m.status==='growing').length;
+  const fading = state.metrics.filter(m=>m.status==='fading').length;
+  const neglected = state.metrics.filter(m=>m.status==='neglected').length;
+
+  $nowReadout.innerHTML = `
+    <span><b>${Math.round(avgCons*100)}%</b> متوسط الانتظام</span>
+    <span><b>${momentumWord(avgMom)}</b> الزخم الإجمالي</span>
+    <span><b>${active}</b> من 8 المجالات نشطة هذا الأسبوع</span>
+    <span><b>${growing}</b> ينمو · <b>${fading}</b> يخبو · <b>${neglected}</b> مهمل</span>
+  `;
+
+  const parts = [];
+  if (growing) parts.push(`${growing} ينمو`);
+  if (fading) parts.push(`${fading} يخبو`);
+  if (neglected) parts.push(`${neglected} مهمل`);
+  if (!parts.length) parts.push('ثابت');
+  $compassBig.textContent = Math.round(avgCons*100) + '%';
+  $compassSmall.textContent = 'متوسط الانتظام';
+  $headingVal.textContent = `اتجاه المسار: ${parts.join(' · ')}.  الانتظام 평균 ${Math.round(avgCons*100)}% عبر ثماني مجالات حياتك.`;
+
+  // الأسطورة
+  $domainLegend.innerHTML = DOMAINS.map(dom=>{
+    const col = cssVar(dom.colorVar);
+    return `<div class="legend-item" data-id="${dom.id}">
+      <div class="legend-dot" style="background:${col}"></div>
+      ${dom.label}
+    </div>`;
+  }).join('');
+  $domainLegend.querySelectorAll('.legend-item').forEach(el=>{
+    el.addEventListener('mouseenter', ()=>setHover(el.dataset.id));
+    el.addEventListener('mouseleave', ()=>setHover(null));
+    el.addEventListener('click', ()=>openDrawer(el.dataset.id));
+  });
+}
+
+function setHover(id){
+  state.hover = id;
+  $domainLayer.querySelectorAll('.domain-ring').forEach(el=>{
+    el.classList.toggle('dom-dim', id && el.dataset.id !== id);
+  });
+  document.querySelectorAll('#dotLayer .dot').forEach(el=>{
+    el.classList.toggle('dim', id && el.dataset.id !== id);
+  });
+  renderMapHighlights();
+  renderTimelineHighlights();
+}
+
+/* ---------------------------------------------------------------- الرسم: خريطة الطاقة */
+const $mapSvg = document.getElementById('mapSvg');
+const $dotLayer = document.getElementById('dotLayer');
+const $mapTooltip = document.getElementById('mapTooltip');
+const $mapReadout = document.getElementById('mapReadout');
+
+const MAP_X0 = 60, MAP_X1 = 660;
+const MAP_Y_TOP = 36, MAP_Y_MID = 210, MAP_Y_BOT = 384;
+
+function renderMap(){
+  $dotLayer.innerHTML = '';
+  $mapTooltip.classList.remove('open');
+
+  state.metrics.forEach(m=>{
+    const cx = MAP_X0 + m.consistency * (MAP_X1 - MAP_X0);
+    const cy = MAP_Y_MID - m.momentum * (MAP_Y_MID - MAP_Y_TOP);
+    const r = 6 + m.consistency * 9;
+    const col = cssVar(m.colorVar);
+
+    const dot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.className = 'dot' + (state.hover && state.hover !== m.id ? ' dim' : '');
+    dot.dataset.id = m.id;
+    dot.setAttribute('cx', cx); dot.setAttribute('cy', cy);
+    dot.setAttribute('r', r);
+    dot.setAttribute('fill', col);
+    dot.setAttribute('stroke', cssVar('--surface'));
+    dot.setAttribute('stroke-width', '2.5');
+    dot.setAttribute('opacity', 0.92);
+
+    dot.addEventListener('mouseenter', (ev)=>{
+      state.hover = m.id;
+      renderCompass();
+      renderMapHighlights();
+      renderTimelineHighlights();
+      showMapTooltip(ev, m);
+    });
+    dot.addEventListener('mouseleave', ()=>{
+      state.hover = null;
+      renderCompass();
+      renderMapHighlights();
+      renderTimelineHighlights();
+      $mapTooltip.classList.remove('open');
+    });
+    dot.addEventListener('click', (ev)=>{ ev.stopPropagation(); openDrawer(m.id); });
+    $dotLayer.appendChild(dot);
+  });
+
+  const st = state.metrics;
+  const best = st.reduce((a,b)=> a.consistency > b.consistency ? a : b);
+  const topMom = st.reduce((a,b)=> a.momentum > b.momentum ? a : b);
+  const least = st.reduce((a,b)=> a.consistency < b.consistency ? a : b);
+  $mapReadout.innerHTML = `
+    <b>${best.label}</b> الأكثر انتظامًا — حاضر في <b>${Math.round(best.consistency*100)}%</b> من آخر 28 يومًا.
+    ${topMom.label} ${momentumWord(topMom.momentum)} (${(topMom.momentum*100).toFixed(0)}%).
+    ${least.label} الأقل حضورًا (<b>${Math.round(least.consistency*100)}%</b>).
+  `;
+}
+
+function renderMapHighlights(){
+  $dotLayer.querySelectorAll('.dot').forEach(el=>{
+    el.classList.toggle('dot-focus', state.hover && el.dataset.id === state.hover);
+  });
+}
+
+function showMapTooltip(ev, m){
+  const st = statusStyle(m.status);
+  const rect = $mapSvg.getBoundingClientRect();
+  const cx = MAP_X0 + m.consistency * (MAP_X1 - MAP_X0);
+  const cy = MAP_Y_MID - m.momentum * (MAP_Y_MID - MAP_Y_TOP);
+  const left = rect.left + cx;
+  const top = rect.top + cy - 10;
+  $mapTooltip.style.left = left + 'px';
+  $mapTooltip.style.top = top + 'px';
+  $mapTooltip.style.borderColor = st.color;
+  $mapTooltip.innerHTML = `
+    <span class="t-name">${m.label}</span>
+    <div class="t-line"><span>الحالة</span><b style="color:${st.color}">${m.status}</b></div>
+    <div class="t-line"><span>الانتظام</span><b>${Math.round(m.consistency*100)}% من 28 يومًا</b></div>
+    <div class="t-line"><span>الزخم</span><b>${momentumWord(m.momentum)}</b></div>
+    <div class="t-line"><span>متوسط الجلسة</span><b>${Math.round(m.avg14)} دقيقة</b></div>
+  `;
+  $mapTooltip.classList.add('open');
+}
+/* ---------------------------------------------------------------- الرسم: النبض الأسبوعي */
+const $rhythmGrid = document.getElementById('rhythmGrid');
+const $rhythmNote = document.getElementById('rhythmNote');
+
+function renderRhythm(){
+  const wk = WEEK_DAYS(WEEK_START_KEY(PARSE(state.today)));
+  $rhythmGrid.innerHTML = '';
+  wk.forEach((dKey, i)=>{
+    const off = !IS_WORKING(PARSE(dKey));
+    const today = dKey === state.today;
+    // آخر 4 تكرارات لهذا اليوم من الأسبوع (الأقدم -> الأحدث)
+    const four = [0,1,2,3].map(k=>{
+      const d = ADD(dKey, -7*k);
+      const tot = DOMAINS.reduce((a,dom)=>a+((state.records[d]&&state.records[d][dom.id])||0),0);
+      return {date: d, mins: tot,
+              active: DOMAINS.some(dom=>(state.records[d]&&state.records[d][dom.id]||0)>0)};
+    }).reverse();
+
+    const col = document.createElement('div');
+    col.className = 'day-col';
+    const head = document.createElement('div'); head.className = 'day-head';
+    const name = document.createElement('div');
+    name.className = 'day-name' + (off ? ' off' : '') + (today ? ' today' : '');
+    name.textContent = WD_SHORT[i] + (off ? ' · عطلة' : '');
+    const date = document.createElement('div');
+    date.className = 'day-date' + (today ? ' today' : '');
+    date.textContent = FMT(dKey);
+    head.appendChild(name); head.appendChild(date);
+
+    const sparkWrap = document.createElement('div'); sparkWrap.className = 'day-spark';
+    if (off){
+      const ov = document.createElement('div'); ov.className = 'day-off-overlay'; sparkWrap.appendChild(ov);
+    }
+    if (today){
+      const ring = document.createElement('div'); ring.className = 'today-ring'; sparkWrap.appendChild(ring);
+    }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const pts = four.map(f=>f.mins);
+    const maxM = Math.max(...pts, 1);
+    const h = 92;
+    const linePts = pts.map((v,j)=> (j/(pts.length-1))*100 + ',' + (h - (v/maxM)*(h-10))).join(' ');
+    const line = document.createElementNS('http://www.w3.org/2000/svg','polyline');
+    line.setAttribute('points', linePts);
+    line.setAttribute('fill', 'none'); line.setAttribute('stroke', cssVar('--accent'));
+    line.setAttribute('stroke-width', '2.5'); line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('opacity', '0.85');
+    svg.appendChild(line);
+    four.forEach((f,j)=>{
+      const cir = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      cir.setAttribute('cx', (j/(pts.length-1))*100);
+      cir.setAttribute('cy', h - (f.mins/maxM)*(h-10));
+      cir.setAttribute('r', f.active ? '3' : '1.5');
+      cir.setAttribute('fill', f.active ? cssVar('--accent') : cssVar('--text-muted'));
+      cir.setAttribute('opacity', f.active ? 0.9 : 0.45);
+      svg.appendChild(cir);
+    });
+    sparkWrap.appendChild(svg);
+
+    const sum = document.createElement('div');
+    sum.className = 'day-sum' + (today ? ' today' : '');
+    sum.textContent = four[3].mins + ' دقيقة';
+
+    col.appendChild(head); col.appendChild(sparkWrap); col.appendChild(sum);
+    $rhythmGrid.appendChild(col);
+
+    if (today){
+      document.querySelectorAll('.day-spark .today-ring').forEach(r=>r.classList.add('show'));
+    }
+  });
+
+  const wkDays = wk.filter(dk=>IS_WORKING(PARSE(dk)));
+  const avgWorkday = wkDays.length ? Math.round(wkDays.reduce((a,dk)=>a+DOMAINS.reduce((s,dom)=>s+((state.records[dk]&&state.records[dk][dom.id])||0),0),0)/wkDays.length) : 0;
+  const friMins = DOMAINS.reduce((s,dom)=>s+((state.records[wk[6]]&&state.records[wk[6]][dom.id])||0),0);
+  $rhythmNote.textContent = `هذا الأسبوع حتى الآن: ~${avgWorkday} دقيقة في يوم العمل المتوسط. الجمعة (يوم العطلة) تظهر ${friMins} دقيقة — الإيقاع صُمم حول التعافي، لا حول الفراغ.`;
+}
+
+/* ---------------------------------------------------------------- الرسم: الأهداف */
+const $goalsGrid = document.getElementById('goalsGrid');
+
+function renderGoals(){
+  $goalsGrid.innerHTML = '';
+  state.goals.forEach(g=>{
+    const dom = DOMAIN_BY_ID[g.domain];
+    const m = state.metrics.find(x=>x.id === g.domain);
+    const col = cssVar(dom.colorVar);
+    const expected = 0.6;
+    const actual = m ? m.consistency : 0;
+    const alignment = Math.min(actual / Math.max(expected, 0.05), 1.2);
+    const alignClass = alignment >= 0.9 ? 'ok' : (alignment >= 0.6 ? 'warn' : 'bad');
+    const alignLabel = alignment >= 0.9 ? 'على المسار' : (alignment >= 0.6 ? 'أقل من الوتيرة' : 'يحتاج اهتمامًا');
+
+    const card = document.createElement('div');
+    card.className = 'goal-card';
+    card.style.setProperty('--d-color', col);
+    card.innerHTML = `
+      <div class="goal-head">
+        <div class="goal-title">${g.title}</div>
+        <div class="goal-domain">${dom.label}</div>
+      </div>
+      <div class="goal-prog"><div class="goal-prog-bar" style="width:${Math.round(g.progress*100)}%"></div></div>
+      <div class="goal-foot">
+        <span>التقدم <b>${Math.round(g.progress*100)}%</b></span>
+        <span>إيقاع العمل <b>${Math.round(actual*100)}%</b></span>
+      </div>
+      <div class="alignment"><div class="alignment-bar" style="width:${Math.round(Math.min(alignment,1)*100)}%"></div></div>
+      <div class="alignment-cap"><b>${alignLabel}</b> — إيقاع العمل مقابل الوتيرة التي يحتاجها هذا الهدف.</div>
+    `;
+    $goalsGrid.appendChild(card);
+  });
+}
+
+/* ---------------------------------------------------------------- الرسم: الخط الزمني */
+const $timeline = document.getElementById('timeline');
+const $timelineReadout = document.getElementById('timelineReadout');
+
+function renderTimeline(){
+  $timeline.innerHTML = '';
+  const days = [];
+  for (let i = 13; i >= 0; i--) days.push(ADD(state.today, -i));
+  const totals = days.map(d=> DOMAINS.reduce((a,dom)=>a+((state.records[d]&&state.records[d][dom.id])||0),0));
+  const maxTot = Math.max(...totals, 1);
+
+  days.forEach((dKey, i)=>{
+    const today = dKey === state.today;
+    const cell = document.createElement('div');
+    cell.className = 'day-cell' + (today ? ' today' : '');
+    const head = document.createElement('div'); head.className = 'day-cell-head';
+    const name = document.createElement('div'); name.className = 'cell-name' + (today ? ' today' : '');
+    name.textContent = WD_SHORT[DAY_OF_WEEK(PARSE(dKey))];
+    const date = document.createElement('div'); date.className = 'cell-date' + (today ? ' today' : '');
+    date.textContent = FMT(dKey);
+    head.appendChild(name); head.appendChild(date);
+
+    const dotsWrap = document.createElement('div'); dotsWrap.className = 'cell-dots';
+    DOMAINS.forEach(dom=>{
+      const dot = document.createElement('div');
+      const on = ((state.records[dKey]&&state.records[dKey][dom.id])||0) > 0;
+      dot.className = 'cell-dot' + (on ? ' on' : '');
+      dot.style.background = cssVar(dom.colorVar);
+      dotsWrap.appendChild(dot);
+    });
+
+    const barWrap = document.createElement('div'); barWrap.className = 'cell-bar';
+    const fill = document.createElement('div'); fill.className = 'cell-fill';
+    fill.style.width = Math.round(totals[i]/maxTot*100) + '%';
+    barWrap.appendChild(fill);
+
+    cell.appendChild(head); cell.appendChild(dotsWrap); cell.appendChild(barWrap);
+    cell.addEventListener('mouseenter', ()=>{
+      const activeDoms = DOMAINS.filter(dom=>(state.records[dKey]&&state.records[dKey][dom.id]) > 0);
+      setHoverTimeline(dKey, activeDoms);
+    });
+    cell.addEventListener('mouseleave', ()=>setHoverTimeline(null, []));
+    $timeline.appendChild(cell);
+  });
+
+  const activeDays = days.filter((d, i)=> totals[i] > 0).length;
+  const peakIdx = totals.indexOf(Math.max(...totals));
+  $timelineReadout.textContent = `نشط في ${activeDays} من آخر 14 يومًا. أعلى استثمار: ${FMT(days[peakIdx])} (${Math.max(...totals)} دقيقة).`;
+}
+
+let timelineHoverDate = null;
+let timelineHoverDoms = [];
+function setHoverTimeline(dKey, doms){
+  timelineHoverDate = dKey;
+  timelineHoverDoms = doms;
+  renderTimelineHighlights();
+}
+
+function renderTimelineHighlights(){
+  const hovered = state.hover;
+  document.querySelectorAll('.day-cell .cell-dot').forEach(dot=>{
+    const cell = dot.closest('.day-cell');
+    const domIdx = Array.from(cell.querySelectorAll('.cell-dot')).indexOf(dot);
+    const domId = DOMAINS[domIdx].id;
+    const on = dot.classList.contains('on');
+    let dim = false;
+    if (hovered){
+      dim = domId !== hovered;
+    } else if (timelineHoverDate && on && !timelineHoverDoms.includes(domId)){
+      dim = true;
+    }
+    dot.classList.toggle('dim', dim);
+  });
+}
+
+/* ---------------------------------------------------------------- الرسم: الأفكار */
+const $insightsList = document.getElementById('insightsList');
+
+function renderInsights(){
+  $insightsList.innerHTML = '';
+  const st = state.metrics;
+  const insights = [];
+
+  const best = st.reduce((a,b)=> a.consistency > b.consistency ? a : b);
+  const worst = st.reduce((a,b)=> a.consistency < b.consistency ? a : b);
+  const topMom = st.reduce((a,b)=> a.momentum > b.momentum ? a : b);
+  const bottomMom = st.reduce((a,b)=> a.momentum < b.momentum ? a : b);
+
+  insights.push({
+    mark: '●',
+    html: `أكثر مجالاتك انتظامًا هو <b>${best.label}</b> — حاضر في <b>${Math.round(best.consistency*100)}%</b> من آخر 28 يومًا. ${worst.label} الأقل حضورًا (<b>${Math.round(worst.consistency*100)}%</b>).`
+  });
+
+  if (topMom.momentum > 0.15){
+    insights.push({
+      mark: '↗',
+      html: `<b>${topMom.label}</b> لديه أقوى زخم صاعد — متوسط شدة الجلسة الأخير ارتفع ${Math.round(topMom.momentum*100)}% مقارنة بالأسبوعين السابقين.`
+    });
+  }
+  if (bottomMom.momentum < -0.15){
+    insights.push({
+      mark: '↘',
+      html: `<b>${bottomMom.label}</b> الأسرع خبوًا — انخفض ${Math.round(Math.abs(bottomMom.momentum)*100)}% في الشدة الأخيرة.`
+    });
+  }
+
+  const wkSums = [0,0,0,0,0,0,0];
+  const wkCnt = [0,0,0,0,0,0,0];
+  for (let i = 27; i >= 0; i--){
+    const d = ADD(state.today, -i);
+    const wd = DAY_OF_WEEK(PARSE(d));
+    const tot = DOMAINS.reduce((a,dom)=>a+((state.records[d]&&state.records[d][dom.id])||0),0);
+    wkSums[wd] += tot; wkCnt[wd]++;
+  }
+  let bestWd = 0;
+  for (let w = 0; w < 7; w++) if (wkCnt[w] && wkSums[w]/wkCnt[w] > wkSums[bestWd]/Math.max(wkCnt[bestWd],1)) bestWd = w;
+  insights.push({
+    mark: '◆',
+    html: `تستثمر بانتظام أكبر أيام <b>${WD_LONG[bestWd]}</b> (متوسط ${Math.round(wkSums[bestWd]/Math.max(wkCnt[bestWd],1))} دقيقة). الجمعة، يوم العطلة الأسبوعية، تحمل العبء الأخف بطبيعة الحال.`
+  });
+
+  let bestPair = null, bestR = 0;
+  for (let a = 0; a < DOMAINS.length; a++){
+    for (let b = a + 1; b < DOMAINS.length; b++){
+      const da = DOMAINS[a].id, db = DOMAINS[b].id;
+      const xs = [], ys = [];
+      for (let i = 27; i >= 0; i--){
+        const d = ADD(state.today, -i);
+        xs.push(((state.records[d]&&state.records[d][da])||0) > 0 ? 1 : 0);
+        ys.push(((state.records[d]&&state.records[d][db])||0) > 0 ? 1 : 0);
+      }
+      const r = pearson(xs, ys);
+      if (Math.abs(r) > Math.abs(bestR)){ bestR = r; bestPair = [da, db]; }
+    }
+  }
+  if (bestPair && Math.abs(bestR) > 0.35){
+    const [da, db] = bestPair;
+    insights.push({
+      mark: '∞',
+      html: `<b>${DOMAIN_BY_ID[da].label}</b> و<b>${DOMAIN_BY_ID[db].label}</b> يميلان إلى التحرك معًا (${bestR > 0 ? 'في نفس الأيام' : 'نادرًا في نفس الأيام). أنماط كهذه هي حيث يكمن النفوذ.'}`
+    });
+  }
+
+  const proj = st.slice().sort((a,b)=> b.proj - a.proj);
+  insights.push({
+    mark: '○',
+    html: `إذا استمر مسارك الحالي، <b>${proj[0].label}</b> في طريقه إلى <b>${Math.round(proj[0].proj*100)}%</b> انتظام بعد نحو أربعة أسابيع — بينما <b>${proj[proj.length-1].label}</b> يتجه نحو <b>${Math.round(proj[proj.length-1].proj*100)}%</b>. المسار ليس مصيرًا؛ هو اتجاه يمكنك توجيهه.`
+  });
+
+  insights.forEach(ins=>{
+    const el = document.createElement('div');
+    el.className = 'insight';
+    const mark = document.createElement('div');
+    mark.className = 'insight-mark'; mark.textContent = ins.mark;
+    const body = document.createElement('div');
+    body.className = 'insight-body'; body.innerHTML = ins.html;
+    el.appendChild(mark); el.appendChild(body);
+    $insightsList.appendChild(el);
+  });
+}
+
+function pearson(xs, ys){
+  const n = xs.length;
+  const mx = xs.reduce((a,b)=>a+b,0)/n;
+  const my = ys.reduce((a,b)=>a+b,0)/n;
+  let num = 0, sx = 0, sy = 0;
+  for (let i = 0; i < n; i++){
+    num += (xs[i]-mx)*(ys[i]-my);
+    sx += (xs[i]-mx)**2; sy += (ys[i]-my)**2;
+  }
+  if (sx === 0 || sy === 0) return 0;
+  return num / Math.sqrt(sx*sy);
+}
+
+/* ---------------------------------------------------------------- الدرادل: تفاصيل المجال */
+const $backdrop = document.getElementById('backdrop');
+const $drawer = document.getElementById('drawer');
+const $drawerBody = document.getElementById('drawerBody');
+const $drawerClose = document.getElementById('drawerClose');
+
+function openDrawer(id){
+  const m = state.metrics.find(x=>x.id === id);
+  if (!m) return;
+  state.focus = id;
+  const dom = DOMAIN_BY_ID[id];
+  const col = cssVar(dom.colorVar);
+  const st = statusStyle(m.status);
+  const series = m.series;
+  const maxM = Math.max(...series.map(s=>s.mins), 1);
+  const h = 120;
+  const pts = series.map((s,j)=>(j/(series.length-1))*100 + ',' + (h - (s.mins/maxM)*(h-40))).join(' ');
+  const dotsHtml = series.map((s,j)=> s.mins>0 ? `<circle cx="${j/(series.length-1)*100}" cy="${h-(s.mins/maxM)*(h-40)}" r="2.4" fill="${col}"/>` : '').join('');
+
+  const entries = series.slice(-14).filter(s=>s.mins>0).map(s=>
+    `<div class="drawer-entry"><span class="when">${FMT(s.date)} · ${WD_SHORT[DAY_OF_WEEK(PARSE(s.date))]}</span><span>${s.mins} دقيقة</span></div>`
+  ).join('');
+  const empty = entries ? '' : '<div style="color:var(--text-muted); font-size:0.82rem; padding:8px 0;">لا نشاط مسجل في آخر أسبوعين.</div>';
+
+  let meaning = '';
+  switch(m.status){
+    case 'growing': meaning = 'الاستثمار هنا يتراكم. احمِ الإيقاع؛ لا تلاحق الشدة.'; break;
+    case 'fading': meaning = 'الطاقة تصرف بعيدًا. التزام صغير ومتكرر سيعكس هذا.'; break;
+    case 'neglected': meaning = 'هذا المجال تقريبًا خارج الخريطة. إذا كان مهمًا، أعطه لَوْحَةً صغيرة هذا الأسبوع.'; break;
+    case 'stagnating': meaning = 'تحضر، لكن لا شيء يتغير. غيّر الممارسة، لا فقط التكرار.'; break;
+    default: meaning = 'ثابت كما هو — لا يبني ولا يتراجع.'; break;
+  }
+
+  document.getElementById('drawerTitle').textContent = dom.label;
+  $drawerBody.innerHTML = `
+    <div style="display:grid; gap:8px; grid-template-columns: 1fr 1fr;">
+      <div class="drawer-stat"><b>${Math.round(m.consistency*100)}%</b>الانتظام (28 يومًا)</div>
+      <div class="drawer-stat"><b style="color:${st.color}">${momentumWord(m.momentum)}</b>الزخم</div>
+    </div>
+    <div class="drawer-stat"><b>${Math.round(m.avg14)} دقيقة</b>متوسط الجلسة (14 يومًا)</div>
+    <div class="drawer-stat"><b style="color:${st.color}">${m.status}</b>الحالة</div>
+    <div class="drawer-spark">
+      <svg viewBox="0 0 100 120" preserveAspectRatio="none">
+        <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round" opacity="0.85"/>
+        ${dotsHtml}
+      </svg>
+    </div>
+    <div class="drawer-history"><b>النشاط الأخير</b>${entries}${empty}</div>
+    <div style="padding-top:6px; font-size:0.9rem; color:var(--text-secondary); line-height:1.55;">${meaning}</div>
+  `;
+  $backdrop.classList.add('open');
+  $drawer.classList.add('open');
+}
+
+function closeDrawer(){
+  $backdrop.classList.remove('open');
+  $drawer.classList.remove('open');
+  state.focus = null; state.hover = null;
+  renderCompass();
+  renderMapHighlights();
+  renderTimelineHighlights();
+}
+
+/* ---------------------------------------------------------------- قذيفة التشغيل */
+const $themeToggle = document.getElementById('themeToggle');
+const $themeToggleMobile = document.getElementById('themeToggleMobile');
+const $themeIcon = document.getElementById('themeIcon');
+const $themeIconMobile = document.getElementById('themeIconMobile');
+const $todayStr = document.getElementById('todayStr');
+
+function setTheme(light){
+  document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
+  const icon = light ? '☾' : '☀︎';
+  if ($themeIcon) $themeIcon.textContent = icon;
+  if ($themeIconMobile) $themeIconMobile.textContent = icon;
+  localStorage.setItem('nuqta_theme', light ? 'light' : 'dark');
+  renderAll();
+}
+
+function toggleTheme(){
+  setTheme(document.documentElement.getAttribute('data-theme') !== 'light');
+}
+
+function todayLabel(){
+  const wkStart = WEEK_START_KEY(PARSE(state.today));
+  const wkEnd = ADD(wkStart, 6);
+  const d = PARSE(state.today);
+  const long = WD_LONG[DAY_OF_WEEK(d)];
+  $todayStr.textContent = `${long}، ${FMT(state.today)}  ·  أسبوع ${FMT(wkStart)} – ${FMT(wkEnd)}`;
+}
+
+function renderAll(){
+  todayLabel();
+  renderCompass();
+  renderMap();
+  renderRhythm();
+  renderGoals();
+  renderTimeline();
+  renderInsights();
+}
+
+function newSeed(){
+  generate(seedFrom('nuqta-' + Date.now() + '-' + Math.random().toString(36).slice(2)));
+  renderAll();
+}
+
+function applyStoredTheme(){
+  const stored = localStorage.getItem('nuqta_theme');
+  setTheme(stored ? stored === 'light' : false);
+}
+
+$themeToggle.addEventListener('click', toggleTheme);
+$themeToggleMobile.addEventListener('click', toggleTheme);
+$drawerClose.addEventListener('click', closeDrawer);
+$backdrop.addEventListener('click', closeDrawer);
+document.getElementById('regenerate').addEventListener('click', newSeed);
+document.getElementById('regenerateMobile').addEventListener('click', newSeed);
+document.addEventListener('keydown', ev=>{
+  if (ev.key === 'Escape' && ($backdrop.classList.contains('open') || $drawer.classList.contains('open'))) closeDrawer();
+});
+
+document.getElementById('readme').innerHTML = `
+<b>عن نَقْتَا.</b> أداة ذكاء حياتية، ليست أداة إنتاجية. غرضها مساعدتك على الإجابة: أين أنا؟ هل أتقدم أم أنا مشغول فقط؟ وأين يأخذني مساري الحالي؟<br><br>
+كل ما تراه مولّد من <b>بيانات توضيحية</b> متماسكة — لا قياسات شخصية حقيقية، ولا شيء يُسجل خارج متصفحك، والبيانات تتجدد ببذرة جديدة عند الطلب. أسبوع نَقْتَا يبدأ السبت؛ الجمعة عطلة أسبوعية. الانتظام يُقاس على آخر 28 يومًا؛ الزخم يقارن الأسبوعين الأخيرين بالأسبوعين قبلهما؛ النقطة الشاحبة على كل مجال تُظهر إلى أين يتجه المسار بعد نحو أربعة أسابيع.
+`;
+
+applyStoredTheme();
+generate(seedFrom('nuqta-demo-rich'));
+renderAll();
+
+})();
+</script>
+</body>
+</html>
