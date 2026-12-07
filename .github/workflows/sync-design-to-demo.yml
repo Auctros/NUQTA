@@ -1,15 +1,15 @@
-name: Sync design branch to demo
+name: Sync master branch to demo
 
 on:
   push:
-    branches: [design/landing-redesign]
+    branches: [master]
 
 permissions:
   contents: write
   actions: write
 
 concurrency:
-  group: design-to-demo-sync
+  group: master-to-demo-sync
   cancel-in-progress: false
 
 jobs:
@@ -28,14 +28,14 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Fetch latest design branch
-        run: git fetch origin design/landing-redesign:refs/remotes/origin/design/landing-redesign
+      - name: Fetch latest master branch
+        run: git fetch origin master:refs/remotes/origin/master
 
-      - name: Merge design into demo
+      - name: Merge master into demo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git merge --no-ff --no-edit origin/design/landing-redesign
+          git merge --no-ff --no-edit origin/master
 
       - name: Install dependencies
         run: npm ci

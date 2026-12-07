@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timeline Reference Demo — NUQTA Reverse Engineering</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>Timeline Reference Demo</h1>
+    <p>نموذج مرجعي مستقل لنتائج الهندسة العكسية لـ React Timeline Scheduler و Plane Gantt Chart</p>
+  </header>
+
+  <nav class="model-nav">
+    <button class="nav-btn active" data-model="rts">React Timeline Scheduler (وقت بالساعة والدقيقة)</button>
+    <button class="nav-btn" data-model="plane">Plane Gantt Chart (دقة أيام)</button>
+  </nav>
+
+  <main class="app-main">
+    <!-- ===== React Timeline Scheduler model ===== -->
+    <section id="view-rts" class="model-view active">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <label>نطاق العرض:</label>
+          <select id="rts-view-mode">
+            <option value="day">يوم</option>
+            <option value="week" selected>أسبوع</option>
+            <option value="month">شهر</option>
+          </select>
+        </div>
+        <div class="toolbar-group">
+          <button id="rts-prev">‹ السابق</button>
+          <button id="rts-today">اليوم</button>
+          <button id="rts-next">التالي ›</button>
+        </div>
+        <div class="toolbar-group">
+          <label>بداية الأسبوع:</label>
+          <select id="rts-week-start">
+            <option value="6" selected>السبت (NUQTA)</option>
+            <option value="1">الأحد</option>
+            <option value="0">الاثنين</option>
+          </select>
+        </div>
+        <div class="toolbar-group">
+          <span class="badge" id="rts-range-label">—</span>
+        </div>
+      </div>
+
+      <div class="timeline-container rts-container" id="rts-container">
+        <div class="rts-header" id="rts-header"></div>
+        <div class="rts-scroll" id="rts-scroll">
+          <div class="rts-rows" id="rts-rows"></div>
+        </div>
+      </div>
+
+      <div class="hint">
+        <strong>كيفية التجريب:</strong> اسحب بطاقة عنصر إلى صف آخر أو إلى وقت مختلف لتغيير تاريخه/وقته (مع الحفاظ على المدة). انقر مرتين على مساحة فارغة في صف لإنشاء عنصر جديد في ذلك الوقت. الخط الأحمر العمودي يشير إلى الوقت الحالي.
+      </div>
+    </section>
+
+    <!-- ===== Plane Gantt model ===== -->
+    <section id="view-plane" class="model-view">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <label>نطاق العرض:</label>
+          <select id="plane-view-mode">
+            <option value="week" selected>أسبوع</option>
+            <option value="month">شهر</option>
+            <option value="quarter">ربع سنة</option>
+          </select>
+        </div>
+        <div class="toolbar-group">
+          <button id="plane-prev">‹ السابق</button>
+          <button id="plane-today">اليوم</button>
+          <button id="plane-next">التالي ›</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="badge" id="plane-range-label">—</span>
+        </div>
+      </div>
+
+      <div class="timeline-container plane-container" id="plane-container">
+        <div class="plane-header" id="plane-header"></div>
+        <div class="plane-scroll" id="plane-scroll">
+          <div class="plane-rows" id="plane-rows"></div>
+        </div>
+      </div>
+
+      <div class="hint">
+        <strong>كيفية التجريب:</strong> اسحب كتلة لتغيير تاريخ بدايتها (بمقدار أيام كاملة). اسحب حافة الكتلة اليمنى أو اليسرى لتغيير مدة الكتلة (بمقدار أيام كاملة). كل مهمة occupy صفًا خاصًا بها (لا تكدس رأسيًا).
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

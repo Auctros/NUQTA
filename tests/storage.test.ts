@@ -6,7 +6,17 @@ import { emptyHealthRecord } from '../src/lib/healthDefaults';
 import { computeDailyEnergyScore } from '../src/lib/energyAlgorithm';
 import type { Task } from '../src/types';
 
-const task = (id: string, title = id) => ({ id, title, status: 'todo', priority: 'P2' }) as unknown as Task;
+const task = (id: string, title = id) => ({
+  id,
+  title,
+  status: 'todo',
+  priority: 2,
+  isTopThree: false,
+  tags: [],
+  subtasks: [],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z'
+} as unknown as Task);
 const tick = () => new Promise((r) => setTimeout(r, 50));
 
 describe('first run is genuinely empty (no demo data, no invented values)', () => {
@@ -152,6 +162,30 @@ describe('IndexedDB mirror', () => {
     expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(true);
     expect(NuqtaStorageEngine.getTasks().map((t) => t.id).sort()).toEqual(['a', 'b']);
   });
+  it('recovers the course library when only its localStorage key was lost', async () => {
+    await NuqtaIndexedDB.wipeAll();
+    localStorage.clear();
+    const courses = [{ id: 'course-recover', title: 'Recovered Course', playlistId: 'PL-RECOVER', videos: [] }];
+    NuqtaStorageEngine.saveCourses(courses as any);
+    await tick();
+    localStorage.removeItem('nuqta_courses_v1');
+
+    expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(true);
+    expect(NuqtaStorageEngine.getCourses()).toEqual(courses);
+  });
+
+  it('restores courses during a full mirror recovery when localStorage was lost', async () => {
+    await NuqtaIndexedDB.wipeAll();
+    localStorage.clear();
+    const courses = [{ id: 'course-full-recover', title: 'Full Recovery Course', playlistId: 'PL-FULL', videos: [] }];
+    NuqtaStorageEngine.saveCourses(courses as any);
+    await tick();
+    localStorage.clear();
+
+    expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(true);
+    expect(NuqtaStorageEngine.getCourses()).toEqual(courses);
+  });
+
   it('does not "recover" on a clean first run', async () => {
     expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(false);
   });

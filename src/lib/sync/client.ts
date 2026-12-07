@@ -87,6 +87,9 @@ export interface SyncClientOptions {
 }
 
 const DEFAULT_BATCH_SIZE = 50;
+// The server's default WebSocket frame limit is 64 KiB. A record-count batch can exceed
+// that when courses carry video metadata, so cap the serialized wire frame with margin.
+const MAX_SYNC_FRAME_BYTES = 48 * 1024;
 const DEFAULT_BASE_DELAY_MS = 1000;
 const DEFAULT_MAX_DELAY_MS = 30_000;
 
@@ -98,7 +101,9 @@ const FATAL_ERRORS = new Set([
   'sync_not_configured',
   'origin_not_allowed',
   'unauthorized',
-  'authentication_required'
+  'authentication_required',
+  'batch_rejected',
+  'invalid_sync_message'
 ]);
 
 export class SyncClient {
@@ -113,6 +118,7 @@ export class SyncClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = true;
   private flushing = false;
+  private maxSyncFrameBytes = MAX_SYNC_FRAME_BYTES;
   /** Set once a session authenticated; a later drop is a network problem, not auth. */
   private everConnected = false;
   /** Detaches the outbox subscription; set while the client is running. */
@@ -399,6 +405,19 @@ export class SyncClient {
           this.handleWorkspaceReset(generation);
           return;
         }
+        if (message.error === 'message_too_large') {
+          // A server/proxy may enforce a smaller frame limit than our conservative
+          // default. Shrink and retry the durable queue instead of leaving it stalled.
+          const nextLimit = Math.max(32 * 1024, Math.floor(this.maxSyncFrameBytes / 2));
+          if (nextLimit < this.maxSyncFrameBytes) {
+            this.maxSyncFrameBytes = nextLimit;
+            void this.flush();
+            return;
+          }
+          this.stopped = true;
+          this.setState('error');
+          return;
+        }
         if (FATAL_ERRORS.has(message.error)) {
           // Retrying cannot help: surface the failure and stop instead of looping.
           this.stopped = true;
@@ -487,20 +506,33 @@ export class SyncClient {
     const socket = this.socket;
     if (!socket || socket.readyState !== 1 /* OPEN */) return;
 
-    const batch = peekBatch(this.options.batchSize);
+    let batch = peekBatch(this.options.batchSize);
     if (batch.length === 0) return;
+
+    const clientCursor = readCursor().appliedCursor;
+    const workspaceGeneration = readWorkspaceGeneration();
+    const serializeBatch = (entries: typeof batch): string =>
+      JSON.stringify({
+        type: 'sync',
+        clientCursor,
+        workspaceGeneration,
+        changes: entries.map((entry) => toOutboundChange(entry, this.deviceId))
+      });
+
+    let serialized = serializeBatch(batch);
+    const encoder = new TextEncoder();
+    // Trim by UTF-8 wire size, not by record count. A single course can contain many
+    // video records; sending 50 of them together can exceed the server's 64 KiB frame
+    // limit and leave a durable outbox stuck waiting for an acknowledgement.
+    while (batch.length > 1 && encoder.encode(serialized).byteLength > this.maxSyncFrameBytes) {
+      batch = batch.slice(0, -1);
+      serialized = serializeBatch(batch);
+    }
 
     this.flushing = true;
     if (this.state === 'connected') this.setState('synchronizing');
     try {
-      socket.send(
-        JSON.stringify({
-          type: 'sync',
-          clientCursor: readCursor().appliedCursor,
-          workspaceGeneration: readWorkspaceGeneration(),
-          changes: batch.map((entry) => toOutboundChange(entry, this.deviceId))
-        })
-      );
+      socket.send(serialized);
     } catch {
       this.flushing = false;
     }

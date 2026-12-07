@@ -238,6 +238,8 @@ function readSection(section: SyncSectionName): unknown {
       return NuqtaStorageEngine.getSundayReviews();
     case 'history_audit':
       return NuqtaStorageEngine.getHistoryAuditLogs();
+    case 'courses':
+      return NuqtaStorageEngine.getCourses();
     default:
       return null;
   }
@@ -269,6 +271,8 @@ function writeSection(section: SyncSectionName, value: unknown): boolean {
       return NuqtaStorageEngine.saveSundayReviews(value as never);
     case 'history_audit':
       return NuqtaStorageEngine.saveHistoryAuditLogs(value as never);
+    case 'courses':
+      return NuqtaStorageEngine.saveCourses(value as never);
     default:
       return false;
   }

@@ -241,9 +241,9 @@ describe('NUQTA Sync Server (Stage 1)', () => {
       const meta = server.db
         .prepare("SELECT value FROM server_meta WHERE key = 'schema_version'")
         .get();
-      // 2 adds the authoritative-tombstone and workspace-generation protocol;
-      // 3 adds the `projects` store.
-      expect(meta.value).toBe('3');
+      // 2 adds authoritative tombstones/workspace generation; 3 adds projects;
+      // 4 adds synchronized YouTube courses.
+      expect(meta.value).toBe('4');
 
       const generation = server.db
         .prepare("SELECT value FROM server_meta WHERE key = 'workspace_generation'")
@@ -266,7 +266,9 @@ describe('NUQTA Sync Server (Stage 1)', () => {
       const v2Schema = readFileSync(SCHEMA_PATH, 'utf8')
         .replace(/,\s*'projects'/g, '')
         .replace(/'projects', /g, '')
-        .replace(/VALUES \('schema_version', '3'\)/, "VALUES ('schema_version', '2')");
+        .replace(/,\s*'courses'/g, '')
+        .replace(/'courses', /g, '')
+        .replace(/VALUES \('schema_version', '4'\)/, "VALUES ('schema_version', '2')");
 
       const v2 = new Database(temp.dbPath);
       v2.pragma('journal_mode = WAL');
@@ -303,7 +305,7 @@ describe('NUQTA Sync Server (Stage 1)', () => {
       const version = server.db
         .prepare("SELECT value FROM server_meta WHERE key = 'schema_version'")
         .get();
-      expect(version.value).toBe('3');
+      expect(version.value).toBe('4');
 
       // Existing history survives the table rebuild.
       const changes = server.db.prepare('SELECT * FROM changes').all();
@@ -345,7 +347,7 @@ describe('NUQTA Sync Server (Stage 1)', () => {
       );
     });
 
-    it('treats the migration as a no-op when the database is already v3', async () => {
+    it('treats the migration as a no-op when the database is already v4', async () => {
       server = await createSyncServer({
         port: 0,
         dbPath: temp.dbPath,
@@ -365,7 +367,7 @@ describe('NUQTA Sync Server (Stage 1)', () => {
       const version = server.db
         .prepare("SELECT value FROM server_meta WHERE key = 'schema_version'")
         .get();
-      expect(version.value).toBe('3');
+      expect(version.value).toBe('4');
       const leftovers = server.db
         .prepare("SELECT name FROM sqlite_master WHERE name LIKE '%_v2'")
         .all();
@@ -961,6 +963,37 @@ describe('NUQTA Sync Server (Stage 1)', () => {
   // -------------------------------------------------------------------------
 
   describe('Multiple connected clients and broadcasting', () => {
+    it('keeps simultaneous sockets for the same deviceId open (multiple tabs/PWA)', async () => {
+      server = await createSyncServer({
+        port: 0,
+        dbPath: temp.dbPath,
+        allowedOrigins: [TEST_ORIGIN],
+        authToken: TEST_TOKEN,
+      });
+
+      const deviceId = randomUUID();
+      const first = await openAuthenticatedClient(server.port, deviceId);
+      const second = await openAuthenticatedClient(server.port, deviceId);
+
+      expect(first.ws.readyState).toBe(WebSocket.OPEN);
+      expect(second.ws.readyState).toBe(WebSocket.OPEN);
+      expect(first.welcome.type).toBe('welcome');
+      expect(second.welcome.type).toBe('welcome');
+
+      first.ws.send(JSON.stringify({
+        type: 'sync',
+        clientCursor: 0,
+        changes: [makeChange(deviceId, 'tasks', 'same-device-tab', 'create', { title: 'Shared tab update' })]
+      }));
+      expect((await first.inbox.next()).type).toBe('sync_ack');
+      const tabBroadcast = await second.inbox.next();
+      expect(tabBroadcast.type).toBe('sync_broadcast');
+      expect(tabBroadcast.changes[0].recordId).toBe('same-device-tab');
+
+      first.ws.close();
+      second.ws.close();
+    });
+
     it('broadcasts committed changes to other authenticated clients only', async () => {
       server = await createSyncServer({
         port: 0,

@@ -70,7 +70,7 @@ export class YoutubeClient {
   private readonly basePath: string;
 
   constructor(options: YoutubeClientOptions = {}) {
-    this.fetchImpl = options.fetchImpl ?? (typeof globalThis !== 'undefined' ? globalThis.fetch : undefined);
+    this.fetchImpl = options.fetchImpl ?? (typeof globalThis !== 'undefined' ? globalThis.fetch?.bind(globalThis) : undefined);
     this.basePath = (options.basePath ?? DEFAULT_BASE).replace(/\/+$/, '');
   }
 
@@ -139,9 +139,13 @@ export class YoutubeClient {
 
       const value = (await response.json()) as T;
       return { ok: true, value };
-    } catch {
-      // A timeout and a dropped connection are the same thing to the user.
-      return { ok: false, error: 'network' };
+    } catch (error) {
+      // Keep the browser's concrete fetch failure available during diagnostics.
+      const detail = error instanceof Error
+        ? `${error.name}: ${error.message}`
+        : String(error);
+      console.error('[NUQTA YouTube proxy fetch failed]', detail);
+      return { ok: false, error: 'network', detail };
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -192,7 +196,10 @@ export function courseFromPayload(
     payload.videos.find((v) => v.thumbnailUrl && !v.unavailable)?.thumbnailUrl ||
     '';
   return {
-    id: existing?.id ?? `course-${payload.playlistId}`,
+    // A re-import after deletion must use a fresh sync record id. Reusing the
+    // playlist-derived id would collide with the server's durable tombstone and
+    // make a legitimately re-added course disappear on every other device.
+    id: existing?.id ?? `course-${globalThis.crypto.randomUUID()}`,
     playlistId: payload.playlistId,
     title: payload.title || payload.playlistId,
     description: payload.description,
@@ -218,7 +225,7 @@ export function findCourseByPlaylistId(
 }
 
 /** Plain-language reason for a failed fetch, in both languages. */
-export function describeYoutubeError(error: YoutubeErrorCode): { ar: string; en: string } {
+export function describeYoutubeError(error: YoutubeErrorCode, detail?: string): { ar: string; en: string } {
   switch (error) {
     case 'not_configured':
       return {
@@ -242,8 +249,8 @@ export function describeYoutubeError(error: YoutubeErrorCode): { ar: string; en:
       };
     case 'network':
       return {
-        ar: 'تعذّر الوصول إلى خدمة الاستيراد. تحقّق من الاتصال ثم أعد المحاولة.',
-        en: 'Could not reach the import service. Check the connection and try again.'
+        ar: `تعذّر الوصول إلى خدمة الاستيراد. تحقّق من الاتصال ثم أعد المحاولة.${detail ? `\nتفاصيل تشخيصية: ${detail}` : ''}`, 
+        en: `Could not reach the import service. Check the connection and try again.${detail ? `\nDiagnostic: ${detail}` : ''}`
       };
     case 'bad_response':
     default:

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CourseVideo, YoutubeCourse } from '../types';
 import { NuqtaIcon } from './NuqtaIcon';
 import { Badge, Button, ExpandingSearch, Field, FloatingField, Input, Modal, ProgressBar, SpringCheck, Surface } from './ui';
@@ -83,6 +83,7 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
   const [status, setStatus] = useState<YoutubeStatus | null>(null);
   const [progress, setProgress] = useState<CourseProgress>(() => readProgress());
   const [query, setQuery] = useState('');
+  const importFileRef = useRef<HTMLInputElement>(null);
 
   const client = useMemo(() => new YoutubeClient(), []);
   const openCourse = courses.find((c) => c.id === openCourseId) ?? null;
@@ -126,6 +127,23 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
       writeProgress(updated);
       return updated;
     });
+  };
+
+  const handleCompanionFile = async (file: File): Promise<void> => {
+    try {
+      const parsed = JSON.parse(await file.text());
+      const payload = parsed?.format === 'nuqta-course-import' ? parsed.course : null;
+      if (!payload || typeof payload.playlistId !== 'string' || !Array.isArray(payload.videos) || payload.videos.length === 0) {
+        throw new Error('Invalid NUQTA course import file.');
+      }
+      const existing = findCourseByPlaylistId(courses, payload.playlistId);
+      const course = courseFromPayload(payload, existing ? { id: existing.id, createdAt: existing.createdAt, linkedGoalId: existing.linkedGoalId } : undefined);
+      upsertCourse(course);
+      setOpenCourseId(course.id);
+      feedback.success(isAr ? 'تم استيراد الدورة من Browser Companion.' : 'Course imported from Browser Companion.');
+    } catch (error) {
+      feedback.error(isAr ? 'ملف الاستيراد غير صالح أو تالف.' : (error instanceof Error ? error.message : 'Invalid import file.'));
+    }
   };
 
   const handleImport = async (): Promise<void> => {
@@ -241,10 +259,17 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
           : 'YouTube playlists as courses you work through. A local snapshot keeps them readable offline.'
       }
       actions={
-        <Button size="sm" onClick={() => setIsImportOpen(true)}>
+        <div className="flex flex-wrap items-center gap-2">
+          <input ref={importFileRef} type="file" accept="application/json,.json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleCompanionFile(file); event.currentTarget.value = ''; }} />
+          <Button size="sm" variant="secondary" onClick={() => importFileRef.current?.click()}>
+            <NuqtaIcon name="plus" className="w-4 h-4" />
+            {isAr ? 'استيراد من الإضافة' : 'Import from Companion'}
+          </Button>
+          <Button size="sm" onClick={() => setIsImportOpen(true)}>
           <NuqtaIcon name="plus" className="w-4 h-4" />
           {isAr ? 'استيراد قائمة' : 'Import playlist'}
-        </Button>
+          </Button>
+        </div>
       }
       tabs={[
         { id: 'library', label: isAr ? 'المكتبة' : 'Library', icon: 'layers', count: courses.length },
@@ -804,7 +829,7 @@ const LessonRow: React.FC<{
 
           <div className="course-row-meta">
             <span className="tabular-nums">
-              {String(video.position + 1).padStart(2, '0')}
+              {String(video.position).padStart(2, '0')}
             </span>
             {uploader && <span>{uploader}</span>}
             {year && <span>{year}</span>}

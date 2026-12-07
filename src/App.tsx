@@ -8,6 +8,9 @@ import { isTopmostOverlay, popOverlay, pushOverlay } from './lib/overlayStack';
 import { isTaskPending } from './lib/taskStatus';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useNuqtaStore } from './store/nuqtaStore';
+import { courseFromPayload, describeYoutubeError, findCourseByPlaylistId, type PlaylistPayload, YoutubeClient } from './lib/youtubeClient';
+import { readSharedPlaylistTarget } from './lib/youtubeShareTarget';
+import { feedback } from './components/ui/dialogController';
 import { NuqtaIcon } from './components/NuqtaIcon';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { SidebarNavGroup, SidebarNavItem } from './components/sidebar/SidebarNavGroup';
@@ -74,6 +77,8 @@ export default function App() {
   // One path for every destination change: the URL and the store move together.
   const { navigate } = useNavigation();
 
+  const [isStoreReady, setIsStoreReady] = useState(false);
+  const sharedPlaylistHandledRef = React.useRef(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarTokenRef = React.useRef<object | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
@@ -141,12 +146,91 @@ export default function App() {
     NuqtaStorageEngine.recoverFromMirrorIfNeeded()
       .catch(() => false)
       .then(() => {
-        if (!cancelled) initializeStore();
+        if (!cancelled) {
+          initializeStore();
+          setIsStoreReady(true);
+        }
       });
     return () => {
       cancelled = true;
     };
   }, [initializeStore]);
+
+  // The browser companion sends a captured playlist into this already-open app tab.
+  // Keep the bridge mounted at the app root so it works from every NUQTA section.
+  useEffect(() => {
+    if (!isStoreReady) return;
+
+    const handleCompanionImport = (event: Event) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse((event as CustomEvent<string>).detail || '');
+      } catch {
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object') return;
+
+      const message = parsed as { requestId?: unknown; payload?: unknown };
+      if (typeof message.requestId !== 'string' || !message.requestId) return;
+      const requestId = message.requestId;
+      const respond = (result: Record<string, unknown>) => {
+        window.dispatchEvent(new CustomEvent('nuqta:companion-import-result', {
+          detail: JSON.stringify({ requestId, ...result })
+        }));
+      };
+
+      try {
+        const envelope = message.payload as {
+          format?: unknown;
+          version?: unknown;
+          course?: PlaylistPayload;
+        } | null;
+        const payload = envelope?.format === 'nuqta-course-import' && envelope.version === 1
+          ? envelope.course
+          : undefined;
+
+        if (
+          !payload ||
+          typeof payload.playlistId !== 'string' ||
+          !payload.playlistId.trim() ||
+          !Array.isArray(payload.videos) ||
+          payload.videos.length === 0 ||
+          payload.videos.some((video) =>
+            !video || typeof video.videoId !== 'string' || typeof video.title !== 'string'
+          )
+        ) {
+          throw new Error('The playlist data is invalid or incomplete.');
+        }
+
+        const store = useNuqtaStore.getState();
+        const existing = findCourseByPlaylistId(store.courses, payload.playlistId);
+        const course = courseFromPayload(
+          payload,
+          existing
+            ? { id: existing.id, createdAt: existing.createdAt, linkedGoalId: existing.linkedGoalId }
+            : undefined
+        );
+
+        store.upsertCourse(course);
+        navigate('courses');
+        respond({
+          ok: true,
+          title: course.title,
+          playlistId: course.playlistId,
+          videoCount: course.videos.length,
+          updated: Boolean(existing)
+        });
+      } catch (error) {
+        respond({
+          ok: false,
+          error: error instanceof Error ? error.message : 'NUQTA could not save this playlist.'
+        });
+      }
+    };
+
+    window.addEventListener('nuqta:companion-import', handleCompanionImport);
+    return () => window.removeEventListener('nuqta:companion-import', handleCompanionImport);
+  }, [isStoreReady, navigate]);
 
   // Keep the address bar and the screen in step: Back/Forward re-enter the app
   // through here, and a deep link sets the section on first paint. Mounted once.
@@ -162,7 +246,7 @@ export default function App() {
   // Starts only when VITE_NUQTA_SYNC_URL is configured; otherwise this hook is inert
   // and the app stays purely local-first. The returned status is rendered in the
   // header so "paused", "offline" and "rejected" are visible rather than silent.
-  const syncStatus = useSyncStatus();
+  const syncStatus = useSyncStatus(isStoreReady);
 
   // Sync html and body theme classes reliably on load and theme changes
   useEffect(() => {
@@ -251,6 +335,46 @@ export default function App() {
   }, [navigate]);
 
   const isAr = profile.language === 'ar';
+  // Android's installed-PWA share target opens NUQTA with ?url= or ?text=.
+  // Reuse the same YouTube client and course persistence path as manual imports.
+  useEffect(() => {
+    if (!isStoreReady || sharedPlaylistHandledRef.current) return;
+    const shared = readSharedPlaylistTarget(window.location.search);
+    if (shared.status === 'none') return;
+    sharedPlaylistHandledRef.current = true;
+    // Consume the share payload immediately so refreshing cannot import it twice.
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('title');
+    cleanUrl.searchParams.delete('text');
+    cleanUrl.searchParams.delete('url');
+    window.history.replaceState(window.history.state, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    navigate('courses');
+    if (shared.status === 'invalid') {
+      feedback.error(isAr ? 'الرابط المُشارك لا يحتوي على قائمة تشغيل صالحة من يوتيوب.' : 'The shared link is not a valid YouTube playlist.');
+      return;
+    }
+    const client = new YoutubeClient();
+    void client.fetchPlaylist(shared.playlistId).then((result) => {
+      if (!result.ok) {
+        const message = describeYoutubeError(result.error, result.detail);
+        feedback.error(isAr ? message.ar : message.en);
+        return;
+      }
+      const store = useNuqtaStore.getState();
+      const existing = findCourseByPlaylistId(store.courses, shared.playlistId);
+      const course = courseFromPayload(result.value, existing
+        ? { id: existing.id, createdAt: existing.createdAt, linkedGoalId: existing.linkedGoalId }
+        : undefined);
+      store.upsertCourse(course);
+      feedback.success(existing
+        ? (isAr ? 'تم تحديث الدورة من يوتيوب.' : 'Course refreshed from YouTube.')
+        : (isAr ? 'تمت إضافة الدورة إلى مكتبتك.' : 'Course added to your library.'));
+    }).catch(() => {
+      feedback.error(isAr
+        ? 'تعذّر استيراد القائمة. تحقّق من الاتصال وحاول مرة أخرى.'
+        : 'Could not import the playlist. Check your connection and try again.');
+    });
+  }, [isStoreReady, isAr, navigate]);
   const todayStr = localDateKey();
   const todayDueCount = tasks.filter((t) => isTaskPending(t) && t.scheduledDate === todayStr).length;
 

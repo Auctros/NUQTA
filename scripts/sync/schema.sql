@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS changes (
   store_name TEXT NOT NULL CHECK (store_name IN (
     'tasks', 'habits', 'goals', 'projects', 'focus_sessions', 'health_metrics',
     'expenses', 'savings_goals', 'journal_entries', 'profile',
-    'sunday_reviews', 'history_audit'
+    'sunday_reviews', 'history_audit', 'courses'
   )),
   record_id TEXT NOT NULL,
   operation TEXT NOT NULL CHECK (operation IN ('create', 'update', 'delete', 'tombstone')),
@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS tombstones (
   store_name TEXT NOT NULL CHECK (store_name IN (
     'tasks', 'habits', 'goals', 'projects', 'focus_sessions', 'health_metrics',
     'expenses', 'savings_goals', 'journal_entries', 'profile',
-    'sunday_reviews', 'history_audit'
+    'sunday_reviews', 'history_audit', 'courses'
   )),
   record_id TEXT NOT NULL,
   server_change_id INTEGER NOT NULL,
@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS server_meta (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-INSERT OR IGNORE INTO server_meta (key, value) VALUES ('schema_version', '3');
+INSERT OR IGNORE INTO server_meta (key, value) VALUES ('schema_version', '4');
 INSERT OR IGNORE INTO server_meta (key, value) VALUES ('created_at', datetime('now'));
 -- Workspace generation. Bumped by a global reset; a device that presents an older
 -- generation is told to adopt the new one instead of uploading its stale data.
