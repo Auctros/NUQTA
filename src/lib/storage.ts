@@ -63,12 +63,7 @@ const STORAGE_KEYS = {
    * allow-list. Keeping it out of the sync map is what makes that true by construction.
    */
   NOTIFICATIONS: 'nuqta_notifications_v1',
-  /**
-   * Imported YouTube courses are LOCAL-ONLY for the same reason notifications are:
-   * the sync server accepts only its fixed allow-list of stores, and a course is a
-   * cache of what YouTube returned rather than user-authored data — it can always be
-   * re-imported, so it must never be a reason a sync or a restore fails.
-   */
+  /** YouTube course snapshots are synchronized as records; watch-progress remains per-device. */
   COURSES: 'nuqta_courses_v1',
   META: 'nuqta_meta_v1'
 } as const;
@@ -93,7 +88,8 @@ export type SyncSectionName =
   | 'journal_entries'
   | 'profile'
   | 'sunday_reviews'
-  | 'history_audit';
+  | 'history_audit'
+  | 'courses';
 
 export const SYNC_SECTION_KEYS: Record<SyncSectionName, string> = {
   tasks: STORAGE_KEYS.TASKS,
@@ -107,7 +103,8 @@ export const SYNC_SECTION_KEYS: Record<SyncSectionName, string> = {
   journal_entries: STORAGE_KEYS.JOURNAL,
   profile: STORAGE_KEYS.PROFILE,
   sunday_reviews: STORAGE_KEYS.SUNDAY_REVIEWS,
-  history_audit: STORAGE_KEYS.HISTORY_AUDIT
+  history_audit: STORAGE_KEYS.HISTORY_AUDIT,
+  courses: STORAGE_KEYS.COURSES
 };
 
 /** Something went wrong with persistence that the user should be told about. */
@@ -557,7 +554,7 @@ export class NuqtaStorageEngine {
     );
   }
 
-  // Imported YouTube courses — local-only (never synchronized; see STORAGE_KEYS.COURSES).
+  // Imported YouTube courses — synchronized snapshots; watch progress is device-local.
   static getCourses(): YoutubeCourse[] {
     return readValue(STORAGE_KEYS.COURSES, asList<YoutubeCourse>, isRecordList);
   }
@@ -651,6 +648,7 @@ export class NuqtaStorageEngine {
       [STORAGE_KEYS.HISTORY_AUDIT, data.historyAuditLogs],
       [STORAGE_KEYS.META, nextMeta]
     ];
+    if (data.courses !== undefined) entries.push([STORAGE_KEYS.COURSES, data.courses]);
 
     const serialized: Array<[string, string]> = [];
     try {
@@ -694,6 +692,7 @@ export class NuqtaStorageEngine {
       NuqtaIndexedDB.replaceAll(STORES.PROFILE, [{ id: 'primary', ...data.profile }]),
       NuqtaIndexedDB.replaceAll(STORES.SUNDAY_REVIEWS, data.sundayReviews),
       NuqtaIndexedDB.replaceAll(STORES.HISTORY_AUDIT, data.historyAuditLogs),
+      NuqtaIndexedDB.replaceAll(STORES.COURSES, data.courses ?? this.getCourses()),
       NuqtaIndexedDB.replaceAll(STORES.META, [{ id: 'meta', ...meta }])
     ]);
   }
@@ -713,9 +712,30 @@ export class NuqtaStorageEngine {
    *  - The mirror is only restored when localStorage genuinely holds no NUQTA data
    *    and the mirror actually has something to offer.
    */
+  static async recoverCoursesFromMirrorIfNeeded(): Promise<boolean> {
+    // Courses became synchronized after the original mirror-recovery path was written.
+    // If their localStorage key alone was lost, restore this exact mirrored section
+    // without overwriting any other live NUQTA data.
+    let missing = false;
+    try {
+      missing = localStorage.getItem(STORAGE_KEYS.COURSES) === null;
+    } catch {
+      return false;
+    }
+    if (!missing) return false;
+
+    const courses = await NuqtaIndexedDB.getAll<YoutubeCourse>(STORES.COURSES);
+    if (courses.length === 0 || !isRecordList(courses)) return false;
+    try {
+      return writeRaw(STORAGE_KEYS.COURSES, JSON.stringify(courses));
+    } catch {
+      return false;
+    }
+  }
+
   static async recoverFromMirrorIfNeeded(): Promise<boolean> {
     const metaState = readMetaState();
-    if (metaState.status === 'ok') return false;
+    if (metaState.status === 'ok') return this.recoverCoursesFromMirrorIfNeeded();
 
     // A corrupt/missing metadata record alone is NOT proof that localStorage lost its
     // data. Only recover when localStorage is genuinely empty of NUQTA dataset keys.
@@ -727,13 +747,13 @@ export class NuqtaStorageEngine {
           detail: 'unreadable metadata with localStorage data still present; recovery skipped to preserve it'
         });
       }
-      return false;
+      return this.recoverCoursesFromMirrorIfNeeded();
     }
 
     const metaRows = await NuqtaIndexedDB.getAll<StorageMeta & { id: string }>(STORES.META);
     if (metaRows.length === 0) return false;
 
-    const [tasks, habits, goals, projects, focusSessions, health, expenses, savingsGoals, journalEntries, profiles, sundayReviews, historyAuditLogs] =
+    const [tasks, habits, goals, projects, focusSessions, health, expenses, savingsGoals, journalEntries, profiles, sundayReviews, historyAuditLogs, courses] =
       await Promise.all([
         NuqtaIndexedDB.getAll<Task>(STORES.TASKS),
         NuqtaIndexedDB.getAll<Habit>(STORES.HABITS),
@@ -746,7 +766,8 @@ export class NuqtaStorageEngine {
         NuqtaIndexedDB.getAll<JournalEntry>(STORES.JOURNAL),
         NuqtaIndexedDB.getAll<UserProfile & { id: string }>(STORES.PROFILE),
         NuqtaIndexedDB.getAll<SundayRitualReview>(STORES.SUNDAY_REVIEWS),
-        NuqtaIndexedDB.getAll<HistoryAuditLogEntry>(STORES.HISTORY_AUDIT)
+        NuqtaIndexedDB.getAll<HistoryAuditLogEntry>(STORES.HISTORY_AUDIT),
+        NuqtaIndexedDB.getAll<YoutubeCourse>(STORES.COURSES)
       ]);
 
     const mirrorHasData =
@@ -759,6 +780,7 @@ export class NuqtaStorageEngine {
       expenses.length > 0 ||
       savingsGoals.length > 0 ||
       journalEntries.length > 0 ||
+      courses.length > 0 ||
       profiles.length > 0 ||
       sundayReviews.length > 0 ||
       historyAuditLogs.length > 0;
@@ -786,7 +808,8 @@ export class NuqtaStorageEngine {
       journalEntries,
       profile: stripId(profiles[0]),
       sundayReviews,
-      historyAuditLogs
+      historyAuditLogs,
+      courses
     };
     const { id: _metaId, ...meta } = metaRows[0];
     return this.restoreData(data, meta);

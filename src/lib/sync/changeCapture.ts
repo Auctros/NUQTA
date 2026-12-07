@@ -16,6 +16,7 @@ import { onLocalWrite, SYNC_SECTION_KEYS, type SyncSectionName } from '../storag
 import { enqueueChange } from './outbox';
 
 const BASELINE_KEY = 'nuqta_sync_baseline_v1';
+const COURSES_BACKFILL_MARKER = 'nuqta_courses_sync_backfill_v4';
 
 /** Sections whose localStorage value is a keyed map rather than a list of records. */
 const MAP_SECTIONS = new Set<SyncSectionName>(['health_metrics']);
@@ -154,6 +155,10 @@ export function captureSectionWrite(section: SyncSectionName, value: unknown): C
 
   for (const recordId of Object.keys(previous)) {
     if (recordId in current) continue;
+    // Course removals are captured only by the explicit removeCourse action.
+    // A stale tab or transient empty course snapshot must not tombstone a
+    // synchronized playlist just because its section-level diff is incomplete.
+    if (section === 'courses') continue;
     const entry = enqueueChange({
       section,
       recordId,
@@ -165,6 +170,55 @@ export function captureSectionWrite(section: SyncSectionName, value: unknown): C
 
   writeBaseline({ ...baseline, [section]: current });
   return { created, updated, deleted, skipped: false };
+}
+
+/** Capture an intentional user removal from the courses library. */
+export function captureCourseDeletion(recordId: string, nextCourses: unknown): void {
+  enqueueChange({ section: 'courses', recordId, operation: 'delete', payload: {} });
+  const baseline = readBaseline();
+  writeBaseline({ ...baseline, courses: toRecordMap('courses', nextCourses) });
+}
+
+/**
+ * Backfill a newly synchronized section and reconcile courses if their local dataset
+ * becomes available after sync startup. Other sections remain local-first.
+ */
+export function backfillCoursesIfNeeded(value: unknown): CaptureResult | null {
+  const baseline = readBaseline();
+  // A baseline can already contain courses even though the server never received them
+  // (e.g. an earlier build seeded the new section but lacked its backfill). Use a
+  // dedicated migration marker so every existing device uploads its library exactly
+  // once, independent of the baseline's shape.
+  let markerDone = false;
+  try {
+    markerDone = localStorage.getItem(COURSES_BACKFILL_MARKER) === 'done';
+  } catch {
+    // Continue conservatively; capture is still idempotent against the durable outbox.
+  }
+
+  if (markerDone) {
+    // Reconcile the course section if data was restored after sync initialized (for
+    // example, IndexedDB mirror recovery). The migration marker alone cannot guarantee
+    // the local dataset was ready at the time it was first written.
+    const previousCourses = baseline.courses ?? {};
+    const currentCourses = toRecordMap('courses', value);
+    const keys = new Set([...Object.keys(previousCourses), ...Object.keys(currentCourses)]);
+    const unchanged = [...keys].every((id) => previousCourses[id] === currentCourses[id]);
+    if (unchanged) return null;
+    return captureSectionWrite('courses', value);
+  }
+
+  // One-time migration: old clients may have a baseline entry that was seeded before
+  // their course library was ready, so upload the current course set from scratch.
+  writeBaseline({ ...baseline, courses: {} });
+  const result = captureSectionWrite('courses', value);
+  try {
+    localStorage.setItem(COURSES_BACKFILL_MARKER, 'done');
+  } catch {
+    // If the marker cannot be stored, the next start repeats the backfill; the outbox
+    // deduplicates pending changes and server-side clientChangeIds deduplicate delivery.
+  }
+  return result;
 }
 
 /** Re-seed every baseline from current storage without enqueuing anything. */
@@ -189,6 +243,7 @@ export function hasBaseline(): boolean {
 export function clearBaseline(): void {
   try {
     localStorage.removeItem(BASELINE_KEY);
+    localStorage.removeItem(COURSES_BACKFILL_MARKER);
   } catch {
     /* nothing else we can do */
   }

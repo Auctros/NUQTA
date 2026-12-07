@@ -92,6 +92,7 @@ import {
   QURAN_SURAHS
 } from '../lib/quranData';
 import confetti from 'canvas-confetti';
+import { captureCourseDeletion } from '../lib/sync/changeCapture';
 
 /**
  * Clear `linkedGoalId` from a goal's *nested* activity records (books, reading
@@ -248,7 +249,7 @@ interface NuqtaStoreState {
   notifications: AppNotification[];
   notificationPreferences: NotificationPreferences;
 
-  // Imported YouTube courses (local-only cache; never synchronized)
+  // Imported YouTube course snapshots (synchronized; lesson completion is local-only)
   courses: YoutubeCourse[];
 
   // Computed & UI State
@@ -556,6 +557,7 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
 
   removeCourse: (id) => {
     const next = get().courses.filter((c) => c.id !== id);
+    captureCourseDeletion(id, next);
     NuqtaStorageEngine.saveCourses(next);
     set({ courses: next });
   },

@@ -152,6 +152,30 @@ describe('IndexedDB mirror', () => {
     expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(true);
     expect(NuqtaStorageEngine.getTasks().map((t) => t.id).sort()).toEqual(['a', 'b']);
   });
+  it('recovers the course library when only its localStorage key was lost', async () => {
+    await NuqtaIndexedDB.wipeAll();
+    localStorage.clear();
+    const courses = [{ id: 'course-recover', title: 'Recovered Course', playlistId: 'PL-RECOVER', videos: [] }];
+    NuqtaStorageEngine.saveCourses(courses as any);
+    await tick();
+    localStorage.removeItem('nuqta_courses_v1');
+
+    expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(true);
+    expect(NuqtaStorageEngine.getCourses()).toEqual(courses);
+  });
+
+  it('restores courses during a full mirror recovery when localStorage was lost', async () => {
+    await NuqtaIndexedDB.wipeAll();
+    localStorage.clear();
+    const courses = [{ id: 'course-full-recover', title: 'Full Recovery Course', playlistId: 'PL-FULL', videos: [] }];
+    NuqtaStorageEngine.saveCourses(courses as any);
+    await tick();
+    localStorage.clear();
+
+    expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(true);
+    expect(NuqtaStorageEngine.getCourses()).toEqual(courses);
+  });
+
   it('does not "recover" on a clean first run', async () => {
     expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(false);
   });

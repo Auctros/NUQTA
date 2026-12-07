@@ -10,7 +10,8 @@ import type {
   JournalEntry,
   UserProfile,
   SundayRitualReview,
-  HistoryAuditLogEntry
+  HistoryAuditLogEntry,
+  YoutubeCourse
 } from '../types';
 
 /**
@@ -36,6 +37,8 @@ export interface BackupData {
   profile?: Partial<UserProfile>;
   sundayReviews: SundayRitualReview[];
   historyAuditLogs: HistoryAuditLogEntry[];
+  /** Present for mirror recovery; older backup files may omit the course library. */
+  courses?: YoutubeCourse[];
 }
 
 export interface BackupFile {

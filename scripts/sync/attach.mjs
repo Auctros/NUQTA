@@ -88,15 +88,20 @@ export function attachSyncToServer(httpServer, options = {}) {
       return false;
     }
 
-    const previous = clients.get(normalizedId);
-    if (previous && previous !== ws) {
-      previous.close(1000, 'superseded by newer connection');
-    }
-
+    // Multiple tabs / the installed PWA can share one browser storage profile and thus
+    // one deviceId. Closing the previous socket here creates an endless reconnect loop:
+    // each tab evicts the other. Keep both sockets; idempotent change IDs and the shared
+    // cursor/outbox make duplicate delivery safe. Broadcasts are filtered by socket,
+    // not deviceId, so other tabs/PWA windows can apply the same shared-profile update.
     ws.isAuthenticated = true;
     ws.deviceId = normalizedId;
     ws.authSubject = authResult.authSubject;
-    clients.set(normalizedId, ws);
+    let deviceSockets = clients.get(normalizedId);
+    if (!deviceSockets) {
+      deviceSockets = new Set();
+      clients.set(normalizedId, deviceSockets);
+    }
+    deviceSockets.add(ws);
 
     sendJson(ws, {
       type: 'welcome',
@@ -178,8 +183,7 @@ export function attachSyncToServer(httpServer, options = {}) {
         if (
           client !== ws &&
           client.readyState === WebSocket.OPEN &&
-          client.isAuthenticated &&
-          client.deviceId !== ws.deviceId
+          client.isAuthenticated
         ) {
           client.send(broadcastPayload);
         }
@@ -341,8 +345,10 @@ export function attachSyncToServer(httpServer, options = {}) {
 
     const cleanup = () => {
       clearAuthTimer();
-      if (ws.deviceId && clients.get(ws.deviceId) === ws) {
-        clients.delete(ws.deviceId);
+      if (ws.deviceId) {
+        const deviceSockets = clients.get(ws.deviceId);
+        deviceSockets?.delete(ws);
+        if (deviceSockets?.size === 0) clients.delete(ws.deviceId);
       }
     };
 
@@ -354,8 +360,10 @@ export function attachSyncToServer(httpServer, options = {}) {
     for (const ws of wss.clients) {
       if (!ws.isAlive) {
         ws.terminate();
-        if (ws.deviceId && clients.get(ws.deviceId) === ws) {
-          clients.delete(ws.deviceId);
+        if (ws.deviceId) {
+          const deviceSockets = clients.get(ws.deviceId);
+          deviceSockets?.delete(ws);
+          if (deviceSockets?.size === 0) clients.delete(ws.deviceId);
         }
         continue;
       }

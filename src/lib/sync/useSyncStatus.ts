@@ -23,7 +23,7 @@ export interface SyncStatus {
   pendingChanges: number;
 }
 
-export function useSyncStatus(): SyncStatus {
+export function useSyncStatus(startWhenReady = true): SyncStatus {
   const initializeStore = useNuqtaStore((s) => s.initializeStore);
   const [state, setState] = useState<SyncConnectionState>('idle');
   const [pendingChanges, setPendingChanges] = useState(0);
@@ -32,7 +32,7 @@ export function useSyncStatus(): SyncStatus {
   const paused = isSyncPaused();
 
   useEffect(() => {
-    if (!enabled || paused) return;
+    if (!startWhenReady || !enabled || paused) return;
 
     const client = startSync({
       ...config,
@@ -62,7 +62,7 @@ export function useSyncStatus(): SyncStatus {
       detachOutbox();
       stopSync();
     };
-  }, [enabled, paused, config.url, initializeStore]);
+  }, [startWhenReady, enabled, paused, config.url, initializeStore]);
 
   return { enabled, paused, state, pendingChanges };
 }

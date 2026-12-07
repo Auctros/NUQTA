@@ -675,6 +675,29 @@ describe('sync client against a real server', () => {
     expect(delta.changes[0].clientChangeId).toBe(entry.clientChangeId);
   });
 
+  it('splits a large course outbox into UTF-8 frame-bounded batches', async () => {
+    // Queue before starting so the welcome flush sees all records at once. Each change
+    // is individually below the server's 32 KiB payload limit, but the count-based batch
+    // would exceed its 64 KiB WebSocket message limit without byte-aware splitting.
+    for (let i = 0; i < 12; i += 1) {
+      enqueueChange({
+        section: 'courses',
+        recordId: `course-${i}`,
+        operation: 'create',
+        payload: { id: `course-${i}`, title: `Course ${i}`, metadata: 'x'.repeat(10_000) }
+      });
+    }
+    expect(outboxSize()).toBe(12);
+
+    const c = makeClient();
+    c.start();
+    await waitFor(() => outboxSize() === 0, { label: 'large course outbox drained', timeout: 10_000 });
+
+    const delta = server.repo.getDelta({ cursor: 0, limit: 50 });
+    expect(delta.changes).toHaveLength(12);
+    expect(delta.changes.every((change) => change.storeName === 'courses')).toBe(true);
+  });
+
   it('keeps the entry when the server never acknowledges (interrupted batch)', async () => {
     const c = makeClient();
     c.start();

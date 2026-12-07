@@ -8,6 +8,7 @@
 import { SyncClient, type SyncClientOptions } from './client';
 import { clearApplied, clearConflicts } from './applyRemote';
 import {
+  backfillCoursesIfNeeded,
   clearBaseline,
   hasBaseline,
   seedBaselineFromStorage,
@@ -55,6 +56,8 @@ function readSectionForBaseline(section: SyncSectionName): unknown {
       return NuqtaStorageEngine.getSundayReviews();
     case 'history_audit':
       return NuqtaStorageEngine.getHistoryAuditLogs();
+    case 'courses':
+      return NuqtaStorageEngine.getCourses();
     default:
       return null;
   }
@@ -106,11 +109,17 @@ export function startSync(options: SyncRuntimeOptions): SyncClient | null {
   // Seed the baseline from what is already stored BEFORE capturing. Without this, the
   // first edit of a pre-existing dataset would look like "create every record" and
   // push the user's entire history to the server.
-  if (!hasBaseline()) {
+  const baselineAlreadyExists = hasBaseline();
+  if (!baselineAlreadyExists) {
     seedBaselineFromStorage(readSectionForBaseline);
   }
 
-  // Capture starts only once a baseline exists, so enabling sync on an existing
+  // Courses were local-only before schema v4. Backfill that newly synchronized
+  // section once so existing imported libraries reach the other device as well.
+  // This is deliberately limited to courses; other sections retain their baseline.
+  backfillCoursesIfNeeded(readSectionForBaseline('courses'));
+
+  // Capture starts only once the baseline exists, so enabling sync on an existing
   // dataset does not enqueue the whole dataset.
   detachCapture = startChangeCapture();
 

@@ -21,7 +21,7 @@
  */
 
 const CACHE_PREFIX = 'nuqta-shell-';
-const CACHE_VERSION = 7;
+const CACHE_VERSION = 11;
 const CACHE = `${CACHE_PREFIX}v${CACHE_VERSION}`;
 const SCOPE = self.registration.scope;
 const INDEX_URL = new URL(SCOPE).toString();

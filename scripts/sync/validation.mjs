@@ -13,6 +13,7 @@ export const ALLOWED_STORES = new Set([
   'profile',
   'sunday_reviews',
   'history_audit',
+  'courses',
 ]);
 
 export const ALLOWED_OPERATIONS = new Set(['create', 'update', 'delete', 'tombstone']);

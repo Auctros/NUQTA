@@ -103,6 +103,58 @@ function migrateToV3(db) {
   }
 }
 
+/**
+ * v4 widens the changes/tombstones store-name CHECK constraints to include courses.
+ * Rebuild these tables while retaining log rows and FK integrity.
+ */
+function migrateToV4(db) {
+  const row = db.prepare("SELECT value FROM server_meta WHERE key = 'schema_version'").get();
+  if (row && Number(row.value) >= 4) return;
+  const schemaSql = readFileSync(SCHEMA_PATH, 'utf8');
+  db.pragma('foreign_keys = OFF');
+  db.pragma('legacy_alter_table = ON');
+  try {
+    const tx = db.transaction(() => {
+      db.exec(`
+        ALTER TABLE changes RENAME TO changes_v3;
+        ALTER TABLE tombstones RENAME TO tombstones_v3;
+        DROP INDEX IF EXISTS idx_changes_device_client;
+        DROP INDEX IF EXISTS idx_changes_store_seq;
+        DROP INDEX IF EXISTS idx_changes_store_record;
+        DROP INDEX IF EXISTS idx_tombstones_expires;
+      `);
+      db.exec(schemaSql);
+      db.exec(`
+        INSERT INTO changes (server_change_id, device_id, client_change_id, store_name,
+                             record_id, operation, payload, client_timestamp,
+                             base_version, created_at)
+        SELECT server_change_id, device_id, client_change_id, store_name,
+               record_id, operation, payload, client_timestamp,
+               base_version, created_at FROM changes_v3;
+
+        INSERT INTO tombstones (tombstone_id, device_id, store_name, record_id,
+                                server_change_id, deleted_at, expires_at)
+        SELECT tombstone_id, device_id, store_name, record_id,
+               server_change_id, deleted_at, expires_at FROM tombstones_v3;
+
+        DROP TABLE changes_v3;
+        DROP TABLE tombstones_v3;
+        INSERT INTO server_meta (key, value, updated_at)
+        VALUES ('schema_version', '4', datetime('now'))
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now');
+      `);
+      const violations = db.pragma('foreign_key_check');
+      if (Array.isArray(violations) && violations.length > 0) {
+        throw new Error('sync schema migration v4 left foreign key violations');
+      }
+    });
+    tx();
+  } finally {
+    db.pragma('legacy_alter_table = OFF');
+    db.pragma('foreign_keys = ON');
+  }
+}
+
 export function openSyncDatabase(dbPath, schemaPath = SCHEMA_PATH) {
   if (dbPath !== ':memory:') {
     mkdirSync(dirname(dbPath), { recursive: true });
@@ -117,6 +169,7 @@ export function openSyncDatabase(dbPath, schemaPath = SCHEMA_PATH) {
   const schemaSql = readFileSync(schemaPath, 'utf8');
   db.exec(schemaSql);
   migrateToV3(db);
+  migrateToV4(db);
 
   return db;
 }
