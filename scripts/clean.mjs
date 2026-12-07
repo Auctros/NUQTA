@@ -16,3 +16,5 @@ try {
   console.error(`Failed to clean ${distDir}:`, e);
   process.exit(1);
 }
+
+console.log('Removed build output: dist');

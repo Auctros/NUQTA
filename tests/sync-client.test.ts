@@ -695,7 +695,7 @@ describe('sync client against a real server', () => {
 
     const delta = server.repo.getDelta({ cursor: 0, limit: 50 });
     expect(delta.changes).toHaveLength(12);
-    expect(delta.changes.every((change) => change.storeName === 'courses')).toBe(true);
+    expect(delta.changes.every((change: { storeName: string }) => change.storeName === 'courses')).toBe(true);
   });
 
   it('keeps the entry when the server never acknowledges (interrupted batch)', async () => {
