@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 /**
- * Cross-platform clean: removes only the generated production build output.
- * Uses Node's fs.rmSync so it behaves identically on Windows and Unix-like systems
- * (the previous `rm -rf dist` is not available in a Windows shell).
- * Scope is intentionally limited to build artifacts: no source, data or dependencies.
+ * Cross-platform clean script for NUQTA.
+ * Removes only the Vite production build output directory (`dist`).
+ * Works on Windows and Unix-like systems without shell-specific commands.
  */
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-const targets = ['dist'];
+const root = process.cwd();
+const distDir = join(root, 'dist');
 
-for (const target of targets) {
-  rmSync(join(process.cwd(), target), { recursive: true, force: true });
+try {
+  rmSync(distDir, { recursive: true, force: true });
+} catch (e) {
+  console.error(`Failed to clean ${distDir}:`, e);
+  process.exit(1);
 }
-
-console.log(`Removed build output: ${targets.join(', ')}`);
