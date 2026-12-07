@@ -78,10 +78,22 @@ const grep = (re, { except = [] } = {}) =>
   if (unreviewedHosts.length) {
     hits.push(`img-src allows an unreviewed host: ${unreviewedHosts.join(', ')}`);
   }
-  // A thumbnail host must never be reachable from script or XHR.
-  for (const directive of ['script-src', 'connect-src', 'default-src']) {
+  // The app's own Tailscale sync server is the sole reviewed connect-src exception.
+  // It is not a third-party provider: it is the user's private NUQTA sync endpoint.
+  // Keep the exception exact so another origin cannot be added silently.
+  for (const directive of ['script-src', 'default-src']) {
     const value = new RegExp(`${directive}([^;]*)`).exec(csp?.[1] ?? '')?.[1] ?? '';
     if (/https?:\/\//.test(value)) hits.push(`${directive} allows an external origin`);
+  }
+  const connect = /connect-src([^;]*)/.exec(csp?.[1] ?? '')?.[1] ?? '';
+  const connectOrigins = [...connect.matchAll(/(?:https?|wss?):\/\/([^\s;'"]+)/g)].map((m) => m[0]);
+  const reviewedSyncOrigins = new Set([
+    'https://ali.tail7da1d8.ts.net',
+    'wss://ali.tail7da1d8.ts.net'
+  ]);
+  const unreviewedConnectOrigins = connectOrigins.filter((origin) => !reviewedSyncOrigins.has(origin));
+  if (unreviewedConnectOrigins.length) {
+    hits.push(`connect-src allows an unreviewed origin: ${unreviewedConnectOrigins.join(', ')}`);
   }
 
   if (hits.length) fail('No third-party requests: fonts and images must be self-hosted', hits.join('\n    '));

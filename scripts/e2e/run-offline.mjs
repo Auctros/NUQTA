@@ -26,7 +26,7 @@ function run(cmd, args, opts = {}) {
 }
 
 // 1. Build the production bundle (the gate must test what actually ships).
-const buildStatus = run(isWindows ? 'npm.cmd' : 'npm', ['run', 'build']);
+const buildStatus = run(isWindows ? 'npm.cmd' : 'npm', ['run', 'build'], { shell: isWindows });
 if (buildStatus !== 0) {
   console.error('offline gate: build failed');
   process.exit(buildStatus);
@@ -38,7 +38,7 @@ if (!existsSync(viteBin)) {
   console.error(`offline gate: vite binary not found at ${viteBin}; run npm ci first`);
   process.exit(1);
 }
-const server = spawn(viteBin, ['preview', '--port', PORT], { stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(viteBin, ['preview', '--port', PORT], { shell: isWindows, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stdout.on('data', () => {});
 server.stderr.on('data', (d) => process.stderr.write(d));
 
