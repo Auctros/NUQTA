@@ -1,14 +1,19 @@
 import React from 'react';
-type Props={provider:string; className?:string};
-export const ProviderLogo:React.FC<Props>=({provider,className=''})=>{
- const common={width:34,height:34,viewBox:'0 0 40 40',className,role:'img' as const,'aria-label':provider};
- switch(provider){
- case 'google-calendar':return <svg {...common}><rect x="4" y="5" width="32" height="30" rx="7" fill="#4285F4"/><rect x="4" y="12" width="32" height="23" rx="5" fill="#fff"/><path d="M4 12h32v6H4z" fill="#34A853"/><path d="M10 4v8M30 4v8" stroke="#EA4335" strokeWidth="3" strokeLinecap="round"/><path d="M12 23h5v5h-5zM22 23h5v5h-5z" fill="#4285F4"/><path d="M20 19h7v2h-7z" fill="#FBBC04"/></svg>;
- case 'todoist':return <svg {...common}><circle cx="20" cy="20" r="18" fill="#E44332"/><path d="M10 13.5l3.2 2.3 3.2-2.3M10 20l3.2 2.3 3.2-2.3M20 13.5l3.2 2.3 3.2-2.3" stroke="#fff" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" fill="none"/><path d="M20 20l3.2 2.3 3.2-2.3" stroke="#fff" strokeWidth="2.7" strokeLinecap="round" fill="none"/></svg>;
- case 'notion':return <svg {...common}><rect x="3" y="3" width="34" height="34" rx="6" fill="#fff" stroke="#d8d8d8"/><path d="M11 11.5l14-1.2 4 2v16l-14 1.2-4-2z" fill="#fff" stroke="#111" strokeWidth="1.5"/><path d="M15 25V15l8 10V15" fill="none" stroke="#111" strokeWidth="2.5" strokeLinejoin="round"/></svg>;
- case 'outlook':return <svg {...common}><rect x="4" y="7" width="32" height="26" rx="4" fill="#0078D4"/><path d="M4 12l16 11 16-11" fill="none" stroke="#8CC8FF" strokeWidth="2.5"/><rect x="2" y="10" width="18" height="20" rx="3" fill="#0A5BA8"/><path d="M7 15l8 0 0 10-8 0z" fill="#fff" opacity=".18"/><text x="11" y="24" fontSize="13" fontWeight="800" fill="#fff">O</text></svg>;
- case 'ticktick':return <svg {...common}><rect x="3" y="3" width="34" height="34" rx="10" fill="#fff"/><path d="M10 20l7 7 14-15" fill="none" stroke="#22C55E" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg>;
- case 'trello':return <svg {...common}><rect x="3" y="3" width="34" height="34" rx="7" fill="#1676D2"/><rect x="9" y="9" width="9" height="17" rx="2" fill="#fff"/><rect x="22" y="9" width="9" height="12" rx="2" fill="#fff"/></svg>;
- default:return <svg {...common}><circle cx="20" cy="20" r="17" fill="#64748b"/><text x="20" y="26" textAnchor="middle" fontSize="17" fontWeight="800" fill="#fff">{provider[0]}</text></svg>
- }
+import { siGooglecalendar, siTodoist, siNotion, siTicktick, siTrello } from 'simple-icons';
+
+type Props = { provider: string; className?: string };
+const logos: Record<string, { path: string; hex: string; title: string }> = {
+  'google-calendar': { path: siGooglecalendar.path, hex: siGooglecalendar.hex, title: siGooglecalendar.title },
+  todoist: { path: siTodoist.path, hex: siTodoist.hex, title: siTodoist.title },
+  notion: { path: siNotion.path, hex: siNotion.hex, title: siNotion.title },
+  ticktick: { path: siTicktick.path, hex: siTicktick.hex, title: siTicktick.title },
+  trello: { path: siTrello.path, hex: siTrello.hex, title: siTrello.title },
+};
+export const ProviderLogo: React.FC<Props> = ({ provider, className = '' }) => {
+  if (provider === 'outlook') return <span className={'provider-logo-frame ' + className} aria-label="Microsoft Outlook" role="img">
+    <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" focusable="false"><path fill="#0078D4" d="M8.56 12.03q0 .38-.06.73q-.11.34-.3.62q-.2.27-.49.43q-.3.16-.71.16q-.42 0-.71-.17t-.48-.45t-.27-.63q-.09-.35-.09-.72q0-.36.09-.72q.08-.35.27-.63t.5-.45q.3-.17.72-.17q.43 0 .72.17q.3.18.48.46q.18.29.27.64q.06.36.06.73M22 12v7.81q0 .39-.27.69q-.28.25-.67.25H7.94q-.39 0-.67-.25q-.27-.3-.27-.69V17H2.83q-.33 0-.59-.24Q2 16.5 2 16.17V7.83q0-.33.24-.59Q2.5 7 2.83 7h5.42V4.13q0-.37.25-.63q.26-.25.63-.25h10.74q.37 0 .63.25q.25.26.25.63v6.91l1.04.6m-5-6.87v2.5h2.5v-2.5M17 8.88v2.5h2.5v-2.5M17 12.63v1.52l2.54-1.52m-6.91-7.5v2.5h3.12v-2.5m-3.12 3.75v2.5h3.12v-2.5m-3.12 3.75v1.69l2.01 1.24l1.11-.66v-2.27M9.5 5.13V7h1.77q.06 0 .11.04V5.12M7 15.32q.73 0 1.32-.26q.58-.26.99-.71q.4-.45.6-1.07q.21-.62.22-1.34q0-.69-.21-1.29q-.2-.59-.6-1.03q-.39-.44-.95-.69q-.57-.25-1.29-.25q-.77 0-1.37.25q-.59.25-1 .7q-.41.46-.62 1.08q-.21.63-.21 1.37q0 .7.21 1.3q.22.59.62 1.02q.58.68 1.32.92m1.25 4.18h10.32L12 15.4v.77q0 .33-.24.59q-.26.24-.59.24H8.25m12.5 2.39v-6.03l-4.92 2.95Z"/></svg>
+  </span>;
+  const logo = logos[provider];
+  if (!logo) return <span className={className} aria-label={provider}>{provider.slice(0, 1).toUpperCase()}</span>;
+  return <span className={'provider-logo-frame ' + className} aria-label={logo.title} role="img"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" focusable="false"><path d={logo.path} fill={'#' + logo.hex} /></svg></span>;
 };
