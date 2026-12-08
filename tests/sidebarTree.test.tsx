@@ -34,8 +34,8 @@ describe('Hierarchical sidebar', () => {
     const destinations = Array.from(
       rail().querySelectorAll<HTMLButtonElement>('button[data-sidebar-nav="true"]')
     ).map((btn) => btn.getAttribute('aria-label'));
-    expect(destinations).toHaveLength(19);
-    expect(new Set(destinations).size).toBe(19);
+    expect(destinations).toHaveLength(20);
+    expect(new Set(destinations).size).toBe(20);
     expect(destinations[0]).toBe('Overview');
   });
 
@@ -107,7 +107,7 @@ describe('Hierarchical sidebar', () => {
 
     expect(rail().querySelector('.nav-group-toggle')).toBeNull();
     const destinations = rail().querySelectorAll('button[data-sidebar-nav="true"]');
-    expect(destinations).toHaveLength(19);
+    expect(destinations).toHaveLength(20);
     expect(within(rail()).getByRole('button', { name: 'Archive & History' })).toBeTruthy();
   });
 });

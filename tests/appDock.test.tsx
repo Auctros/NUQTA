@@ -75,7 +75,7 @@ describe('Floating navigation dock', () => {
     render(<App />);
     await settle();
 
-    expect(rail().querySelectorAll('button[data-sidebar-nav="true"]')).toHaveLength(19);
+    expect(rail().querySelectorAll('button[data-sidebar-nav="true"]')).toHaveLength(20);
     expect(dock().querySelectorAll('button[data-sidebar-nav="true"]')).toHaveLength(0);
   });
 
