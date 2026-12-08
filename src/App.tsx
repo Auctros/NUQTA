@@ -46,6 +46,7 @@ import { WalkingView } from './components/WalkingView';
 import { CoursesView } from './components/CoursesView';
 import { ArchiveHistoryView } from './components/ArchiveHistoryView';
 import { TimelineWorkspace } from './components/timeline/TimelineWorkspace';
+import { GamificationView } from './components/GamificationView';
 import { useNuqtaReminders } from './lib/useNuqtaReminders';
 import { CommandPalette, CommandItem } from './components/CommandPalette';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -521,6 +522,7 @@ export default function App() {
     { id: 'finance', label: isAr ? 'المال' : 'Money', icon: 'wallet' },
     { id: 'journal', label: isAr ? 'اليوميات' : 'Journal', icon: 'notebook' },
     { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' },
+    { id: 'rewards', label: isAr ? 'المكافآت والاستمرارية' : 'Gamification', shortLabel: isAr ? 'المكافآت' : 'Rewards', icon: 'trophy' },
     { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', shortLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' }
   ];
 
@@ -662,6 +664,7 @@ export default function App() {
       case 'health': return isAr ? 'الصحة' : 'Health';
       case 'journal': return isAr ? 'اليوميات' : 'Journal';
       case 'insights': return isAr ? 'الرؤى والأنماط' : 'Insights & Patterns';
+      case 'rewards': return isAr ? 'المكافآت والاستمرارية' : 'Gamification & Streaks';
       case 'archive': return isAr ? 'الذاكرة الشاملة والأرشيف الموحد' : 'Universal Archive & History';
       case 'profile': return isAr ? 'الملف الشخصي والإعدادات' : 'Profile & Settings';
       case 'simulator': return isAr ? 'محاكي التراكم' : '"What If" Simulator';
@@ -1026,6 +1029,7 @@ export default function App() {
           {activeNavTab === 'health' && <HealthView />}
           {activeNavTab === 'journal' && <JournalView />}
           {activeNavTab === 'insights' && <InsightsView />}
+          {activeNavTab === 'rewards' && <GamificationView />}
           {activeNavTab === 'timeline' && <TimelineWorkspace />}
           {activeNavTab === 'archive' && <ArchiveHistoryView />}
           {activeNavTab === 'profile' && <ProfileView />}
