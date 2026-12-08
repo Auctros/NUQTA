@@ -11,6 +11,7 @@ import { useTimeFormat, writeTimeFormat } from '../lib/timeFormat';
 import { dialogs } from './ui/dialogController';
 import { isCategoryEnabled } from '../lib/notificationEngine';
 import { renderNotificationText } from '../lib/notificationMessages';
+import { ExtensionsStudiosSettings } from './ExtensionsStudiosSettings';
 import type { NotificationCategory } from '../types';
 
 /** The categories a user can switch. `reminder` is a system alias, not a choice. */
@@ -305,6 +306,9 @@ export const ProfileView: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Extensions & Studios: capability management belongs inside Settings. */}
+          <ExtensionsStudiosSettings isAr={isAr} />
 
           {/* Preferences Section */}
           <div className="panel settings-section">
