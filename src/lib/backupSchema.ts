@@ -11,16 +11,18 @@ import type {
   UserProfile,
   SundayRitualReview,
   HistoryAuditLogEntry,
-  YoutubeCourse
+  YoutubeCourse,
+  StudioInstallation
 } from '../types';
+import { isStudioInstallations } from '../../studio-marketplace/shared/schema';
 
 /**
  * Current backup file format. Bump when the shape changes and keep old readers.
  *
- * v3 adds `projects`. An older file simply has no `projects` key, and a restore
- * only replaces the sections a file actually carries, so v2 files still import.
+ * v3 adds `projects`; v4 adds the local canvas board; v5 adds installed studios. Older files omit these keys,
+ * and a restore only replaces the sections a file actually carries.
  */
-export const BACKUP_VERSION = 3;
+export const BACKUP_VERSION = 5;
 export const BACKUP_APP_ID = 'nuqta';
 
 export interface BackupData {
@@ -39,6 +41,9 @@ export interface BackupData {
   historyAuditLogs: HistoryAuditLogEntry[];
   /** Present for mirror recovery; older backup files may omit the course library. */
   courses?: YoutubeCourse[];
+  /** Local-only visual ideas board. Older backups may omit it. */
+  canvasBoard?: { nodes: Array<{ id: string; x: number; y: number; title: string; body: string; color: string }>; edges: Array<{ id: string; from: string; to: string }> };
+  studioInstallations?: StudioInstallation[];
 }
 
 export interface BackupFile {
@@ -911,12 +916,29 @@ function isFocusSession(v: unknown): boolean {
   if (!isNumber(v.targetMinutes)) return false;
   if (!isNumber(v.interruptionCount)) return false;
   if (!isIntBetween(v.preMood, 1, 5)) return false;
-  if (!isIntBetween(v.postMood, 1, 5)) return false;
+  if (v.postMood !== undefined && !isIntBetween(v.postMood, 1, 5)) return false;
   if (!isIntBetween(v.productivityScore, 1, 5)) return false;
   if (!isString(v.completedAt)) return false;
   if (!optional(isString)(v.taskId)) return false;
   if (!optional(isString)(v.taskTitle)) return false;
   if (!optional(isString)(v.notes)) return false;
+  return true;
+}
+
+function isCanvasBoard(v: unknown): boolean {
+  if (!isPlainObject(v) || !Array.isArray(v.nodes) || !Array.isArray(v.edges)) return false;
+  const ids = new Set<string>();
+  for (const node of v.nodes) {
+    if (!isPlainObject(node) || !isNonEmptyString(node.id) || ids.has(node.id)) return false;
+    if (!isNumber(node.x) || !isNumber(node.y) || !isString(node.title) || !isString(node.body) || !isString(node.color)) return false;
+    ids.add(node.id);
+  }
+  const edgeIds = new Set<string>();
+  for (const edge of v.edges) {
+    if (!isPlainObject(edge) || !isNonEmptyString(edge.id) || edgeIds.has(edge.id)) return false;
+    if (!isNonEmptyString(edge.from) || !isNonEmptyString(edge.to) || !ids.has(edge.from) || !ids.has(edge.to)) return false;
+    edgeIds.add(edge.id);
+  }
   return true;
 }
 
@@ -1241,6 +1263,16 @@ export function parseBackup(jsonString: string): ParseBackupResult {
       return { ok: false, error: 'invalid_section', section: 'profile' };
     }
     data.profile = source.profile as Partial<UserProfile>;
+  }
+
+  if (source.canvasBoard !== undefined) {
+    if (!isCanvasBoard(source.canvasBoard)) return { ok: false, error: 'invalid_section', section: 'canvasBoard' };
+    data.canvasBoard = source.canvasBoard as BackupData['canvasBoard'];
+  }
+
+  if (source.studioInstallations !== undefined) {
+    if (!isStudioInstallations(source.studioInstallations)) return { ok: false, error: 'invalid_section', section: 'studioInstallations' };
+    data.studioInstallations = source.studioInstallations;
   }
 
   const dangling = findDanglingReference(data, present);

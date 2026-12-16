@@ -1,0 +1,13 @@
+name = "nuqta-studio-marketplace"
+main = "src/worker.ts"
+compatibility_date = "2026-12-16"
+workers_dev = true
+
+account_id = "7dc7bae808de48b61adb9959454b77e6"
+
+
+[[r2_buckets]]
+binding = "STUDIO_PACKAGES"
+bucket_name = "nuqta-studio-packages"
+
+# Set with `wrangler secret put PUBLISH_TOKEN`; never put publishing credentials here.

@@ -78,9 +78,8 @@ const grep = (re, { except = [] } = {}) =>
   if (unreviewedHosts.length) {
     hits.push(`img-src allows an unreviewed host: ${unreviewedHosts.join(', ')}`);
   }
-  // The app's own Tailscale sync server is the sole reviewed connect-src exception.
-  // It is not a third-party provider: it is the user's private NUQTA sync endpoint.
-  // Keep the exception exact so another origin cannot be added silently.
+  //     The app's own Tailscale sync server and the first-party Studio Marketplace
+  //     Worker are the reviewed connect-src exceptions. Keep both exact.
   for (const directive of ['script-src', 'default-src']) {
     const value = new RegExp(`${directive}([^;]*)`).exec(csp?.[1] ?? '')?.[1] ?? '';
     if (/https?:\/\//.test(value)) hits.push(`${directive} allows an external origin`);
@@ -89,7 +88,8 @@ const grep = (re, { except = [] } = {}) =>
   const connectOrigins = [...connect.matchAll(/(?:https?|wss?):\/\/([^\s;'"]+)/g)].map((m) => m[0]);
   const reviewedSyncOrigins = new Set([
     'https://ali.tail7da1d8.ts.net',
-    'wss://ali.tail7da1d8.ts.net'
+    'wss://ali.tail7da1d8.ts.net',
+    'https://nuqta-studio-marketplace.a00-husseini.workers.dev'
   ]);
   const unreviewedConnectOrigins = connectOrigins.filter((origin) => !reviewedSyncOrigins.has(origin));
   if (unreviewedConnectOrigins.length) {
@@ -219,6 +219,10 @@ const grep = (re, { except = [] } = {}) =>
 //     key never reaches the browser. The same rule applies — it may only ever address
 //     this origin, never a provider host directly.
 //
+//     The studio marketplace client is the fourth: it reads public, declarative package
+//     data from the explicitly configured Cloudflare Worker. It sends no NUQTA records,
+//     requires same-origin package URLs and verifies both the package hash and schema.
+//
 //     What it guarantees: outside `NETWORK_MODULES`, no fetch/WebSocket/XHR/beacon/
 //     EventSource/geolocation primitive appears in first-party `.ts`/`.tsx` source,
 //     whether written directly or reached through `globalThis`/`window`/`self`, and
@@ -231,7 +235,8 @@ const grep = (re, { except = [] } = {}) =>
   const NETWORK_MODULES = new Set([
     'src/lib/sync/client.ts',
     'src/lib/youtubeClient.ts',
-    'src/lib/booksClient.ts'
+    'src/lib/booksClient.ts',
+    'src/lib/studioMarketplaceClient.ts'
   ]);
 
   // `fetch(` / `.fetch(` / `globalThis.fetch` / `globalThis["fetch"]` all match, as do
