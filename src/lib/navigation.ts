@@ -30,6 +30,7 @@ export type NavTab =
   | 'habits'
   | 'goals'
   | 'projects'
+  | 'canvas'
   | 'focus'
   | 'calendar'
   | 'health'
@@ -54,6 +55,7 @@ export const NAV_TABS: readonly NavTab[] = [
   'habits',
   'goals',
   'projects',
+  'canvas',
   'focus',
   'calendar',
   'health',

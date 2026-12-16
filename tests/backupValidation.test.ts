@@ -8,8 +8,8 @@ import { NuqtaStorageEngine } from '../src/lib/storage';
  * corrupt exactly one field at a time.
  */
 
-const wrap = (data: Record<string, unknown>) =>
-  JSON.stringify({ app: 'nuqta', version: 2, exportedAt: '2026-11-11T00:00:00.000Z', data });
+const wrap = (data: Record<string, unknown>, version = 2) =>
+  JSON.stringify({ app: 'nuqta', version, exportedAt: '2026-11-11T00:00:00.000Z', data });
 
 const task = () => ({ id: 't1', title: 'Task', priority: 2, status: 'todo' });
 const habit = () => ({
@@ -101,6 +101,18 @@ describe('every section accepts a well-formed entity', () => {
   it('healthMetrics keyed by the record date', () => {
     expect(parseBackup(wrap({ healthMetrics: { '2026-11-11': health() } }))).toMatchObject({ ok: true });
   });
+
+  it('accepts a completed focus session without a post-session mood when check-in was skipped', () => {
+    const { postMood: _postMood, ...savedWithoutCheckIn } = focus();
+    expect(parseBackup(wrap({ focusSessions: [savedWithoutCheckIn] }))).toMatchObject({ ok: true });
+  });
+
+  it('accepts a canvas board with connected notes', () => {
+    expect(parseBackup(wrap({ canvasBoard: {
+      nodes: [{ id: 'n1', x: 10, y: 20, title: 'Idea', body: 'Text', color: 'var(--tone-info)' }, { id: 'n2', x: 30, y: 40, title: 'Next', body: '', color: 'var(--tone-success)' }],
+      edges: [{ id: 'e1', from: 'n1', to: 'n2' }]
+    } }, 4))).toMatchObject({ ok: true });
+  });
 });
 
 describe('invalid fields are rejected (never silently imported)', () => {
@@ -126,6 +138,11 @@ describe('invalid fields are rejected (never silently imported)', () => {
   ])('%s', (_name, key, entity) => {
     const r = parseBackup(wrap(sectionOf(key, entity)));
     expect(r).toMatchObject({ ok: false, error: 'invalid_section', section: key });
+  });
+
+  it('rejects canvas links to missing notes', () => {
+    const r = parseBackup(wrap({ canvasBoard: { nodes: [{ id: 'n1', x: 0, y: 0, title: 'Idea', body: '', color: 'mint' }], edges: [{ id: 'e1', from: 'n1', to: 'missing' }] } }, 4));
+    expect(r).toMatchObject({ ok: false, error: 'invalid_section', section: 'canvasBoard' });
   });
 
   it('rejects a health metric keyed by a different date', () => {

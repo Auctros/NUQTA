@@ -1,0 +1,259 @@
+================================================================================
+NUQTA — نucture (مخطط تخطيطي للمشروع بالكامل)
+================================================================================
+التاريخ: 2026-12-09
+المسار: D:\Nuqta-AIStudio
+النوع: تطبيق PWA Offline-First للإنتاجية الشخصية
+
+================================================================================
+1. الجذر (ROOT)
+================================================================================
+NUQTA — نظام إنتاجية شخصي (نُقطة)
+  النوع: تطبيق ويب تقدمي (PWA) يعمل دون اتصال
+  اللغة: العربية والإنجليزية (RTL مدعوم)
+  الأسبوع: يبدأ من السبت، الجمعة عطلة أسبوعية
+
+================================================================================
+2. المستوى الأول — الفروع الرئيسية (LEVEL 1)
+================================================================================
+
+2.1 البنية الأساسية (Core Architecture)
+  ├── Offline-First
+  │   ├── localStorage = مصدر الحقيقة (Source of Truth)
+  │   └── IndexedDB = مرآة للتعافي (Recovery Mirror)
+  ├── المزامنة (Sync)
+  │   ├── Sync Server + WebSocket
+  │   └── أقسام مزامنة محددة (tasks, habits, goals, projects, إلخ)
+  ├── PWA
+  │   ├── Service Worker (precache shell assets فقط)
+  │   └── تحديث shell عبر إصدار مضبوط (CACHE_VERSION)
+  └── القواعد الثابتة (Invariants)
+      ├── 27 قاعدة في scripts/check-invariants.mjs
+      ├──禁止 hex colors في className
+      ├──禁止 motion/framer-motion
+      └── SpringCheck فقط للعلامات المنجزة
+
+2.2 التنقل والشاشة (Navigation & Screens)
+  ├── الشريط الجانبي (Sidebar)
+  │   ├── 4 مجموعات قابلة للطي
+  │   └── مجموعة رئيسية بدون عنوان (Overview)
+  ├── الرصيف (Dock)
+  │   └── 3 اختصارات سريعة: Overview, Tasks, Goals
+  ├── التنقل عبر الرابط (URL Routing)
+  │   └── #/section/view (مثال: #/workout/programs)
+  └── لوحة الأوامر (Command Palette)
+      └── Cmd+K / Ctrl+K للتنقل والإجراءات السريعة
+
+2.3 البيانات والتخزين (Data & Storage)
+  ├── Zustand Store (nuqtaStore.ts)
+  ├── localStorage (مصدر الحقيقة)
+  ├── IndexedDB (مرآة للتعافي)
+  └── النسخ الاحتياطي (Backup)
+      ├── التحقق الكامل قبل أي كتابة
+      ├── تطبيق كل شيء أو لا شيء (all-or-nothing)
+      └── استعادة مع rollback عند الفشل
+
+2.4 الاستوديوهات المتخصصة (Specialized Studios)
+  ├── القرآن (Quran Studio)
+  │   ├── نطاقات الآي (Ayah Ranges)
+  │   ├── دمج النطاقات (mergeAyahRanges)
+  │   └── حساب الآي المميزة (calculateDistinctAyahs)
+  ├── القراءة (Reading Vault)
+  │   ├── خزانة الكتب
+  │   ├── سجلات جلسات القراءة
+  │   └── استيراد من كتالوج الكتب
+  ├── اللياقة (Workout Studio)
+  │   ├── كتالوج التمارين (Exercise Catalog)
+  │   ├── برامج التمرين (Workout Programs)
+  │   └── خريطة العضلات (Muscle Map)
+  ├── الرسم (Drawing Studio)
+  │   ├── مرسم فني
+  │   └── مشاريع فنية (Art Projects)
+  ├── المشي (Walking Studio)
+  │   └── تسجيل جلسات المشي
+  └── الدورات (Courses Studio)
+      ├── قوائم تشغيل يوتيوب
+      ├── استيراد من Browser Companion
+      └── تقدم محلي لكل فيديو
+
+2.5 الميزات الأساسية (Core Features)
+  ├── المهام (Tasks)
+  │   ├── حالات حياة (Task Status Lifecycle)
+  │   ├── تكرار (Recurrence)
+  │   └── سلاسل متكررة (Materialized Series)
+  ├── العادات (Habits)
+  │   ├── تقييم الامتثال (Compliance Scoring)
+  │   └── جدولة العادات (Habit Schedule)
+  ├── الأهداف (Goals)
+  │   ├── نتائج رئيسية (Key Results)
+  │   └── مراحل (Milestones)
+  ├── المشاريع (Projects)
+  │   ├── مراحل (Phases)
+  │   ├── خطوات (Steps)
+  │   └── ملاحظات وموارد (Notes & Resources)
+  ├── الرؤى (Insights)
+  │   ├── محرك الرؤى (Insights Engine)
+  │   └── الرسوم البيانية (Charts)
+  └── الجدول الزمني (Timeline)
+      ├── Timeline Workspace
+      └── Commitment Map (خريطة الالتزام)
+
+2.6 المكدس التقني (Tech Stack)
+  ├── React 19 (واجهة المستخدم)
+  ├── Vite (أداة البناء والتطوير)
+  ├── TypeScript (أنواع ثابتة)
+  ├── Zustand (إدارة الحالة)
+  ├── Tailwind CSS (تنسيق الأسلوب)
+  └── Vitest (اختبارات وحدة)
+
+================================================================================
+3. المستوى الثاني — التفاصيل (LEVEL 2)
+================================================================================
+
+3.1 مجموعات الشريط الجانبي (Sidebar Groups)
+  ├── مساحة العمل (Workspace)
+  │   ├── Overview (نظرة عامة) — لوحة التحكم المؤقتة
+  │   ├── Tasks (المهام)
+  │   ├── Projects (المشاريع)
+  │   ├── Canvas (لوحة الأفكار)
+  │   ├── Goals (الأهداف)
+  │   └── Focus (التركيز)
+  ├── التخطيط (Planning)
+  │   ├── Calendar (التقويم)
+  │   └── Timeline (الجدول الزمني)
+  ├── استوديوهات الإتقان (Habit Studios)
+  │   ├── Habits (العادات)
+  │   ├── Quran (حفظ القرآن)
+  │   ├── Reading (استوديو القراءة)
+  │   ├── Workout (اللياقة البدنية)
+  │   ├── Drawing (مرسم الإبداع)
+  │   ├── Walking (استوديو المشي)
+  │   └── Courses (استوديو الدورات)
+  └── الحياة والذات (Life & Self)
+      ├── Health (الصحة)
+      ├── Finance (المال)
+      ├── Journal (اليوميات)
+      ├── Insights (الرؤى)
+      ├── Rewards (المكافآت والاستمرارية)
+      └── Archive (الذاكرة والأرشيف)
+
+3.2 مكتبات الكود الأساسية (Core Libraries)
+  ├── src/lib/week.ts — نظام الأسبوع (السبت بداية، الجمعة عطلة)
+  ├── src/lib/taskStatus.ts — نموذج حالة المهام
+  ├── src/lib/recurrence.ts — محرك التكرار
+  ├── src/lib/taskRecurrence.ts — ت matérialization للسلاسل المتكررة
+  ├── src/lib/habitSchedule.ts - تقييم العادات
+  ├── src/lib/insightsEngine.ts — محرك الرؤى
+  ├── src/lib/lifeTimeline.ts — محرك الجدول الزمني
+  ├── src/lib/commitmentMap.ts — خريطة الالتزام
+  ├── src/lib/storage.ts — محرك التخزين
+  ├── src/lib/navigation.ts — نظام التنقل
+  ├── src/lib/youtubeClient.ts — عميل يوتيوب (عبر بروكسي)
+  ├── src/lib/youtubeLink.ts — تحليل روابط قوائم التشغيل
+  ├── src/lib/notificationEngine.ts — محرك الإشعارات
+  ├── src/lib/pwaUpdate.ts — تحديث PWA
+  ├── src/lib/themeTransition.ts — انتقالات السمة
+  ├── src/lib/timeFormat.ts — تنسيق الوقت
+  └── src/lib/dateKey.ts — مفاتيح التواريخ المحلية
+
+3.3 مكونات واجهة المستخدم (UI Components)
+  ├── src/components/ui/ — مجموعة واجهة المستخدم الموحدة
+  │   ├── primitives — العناصر الأساسية
+  │   ├── layout — عناصر التخطيط
+  │   ├── forms — نماذج الإدخال
+  │   ├── overlays — النوافذ المنبثقة
+  │   ├── NuqtaSelect — اختيار من قائمة (بديل native select)
+  │   ├── NuqtaPickers — اختيار التاريخ والوقت
+  │   ├── NuqtaIcon — الأيقونات الموحدة
+  │   └── SpringCheck — علامة الإنجاز (الوحيدة المسموح بها)
+  ├── src/components/studios/StudioKit.tsx — هيكل الاستوديو المشترك
+  ├── src/components/motion/ — الحركات والانتقالات
+  ├── src/components/charts/ — الرسوم البيانية
+  └── src/components/dashboard/ — لوحات التحليل
+
+================================================================================
+4. سير العمل (WORKFLOW)
+================================================================================
+
+الخطوة 1: التشغيل الأولي (App Startup)
+  └── resolveInitialRoute():
+      1. رابط صالح في #hash → يفوز دائمًا (رابط عميق)
+      2. آخر قسم تم زيارته (من localStorage)
+      3. لوحة التحكم (Today) كافتراضي لأول مرة
+
+الخطوة 2: التنقل بين الشاشات (Navigation)
+  └── navigate(tab) يكتب:
+      1. المتجر (Zustand store) — activeNavTab
+      2. الرابط (#/section)
+      3. علامة التبويب داخل القسم (nuqta.ui.viewTabs)
+
+الخطوة 3: إنشاء محتوى جديد (Creation)
+  └── CreateMenu (Q للاختصار السريع):
+      1. اختيار نوع: مهمة، عادة، هدف، مشروع، مصروف، تدوينة
+      2. التنقل إلى الشاشة المخصصة للنوع
+      3. فتح النموذج في إطار واحد (requestCreate)
+
+الخطوة 4: تخزين البيانات (Data Flow)
+  └── localStorage (مصدر الحقيقة) → Zustand Store → React UI
+      └── IndexedDB مرآة للتعافي عند الحاجة
+
+الخطوة 5: المزامنة (Sync)
+  └── عند توفر VITE_NUQTA_SYNC_URL:
+      1. التقاط التغييرات (change capture)
+      2. إخراج إلى outbox
+      3. إرسال عبر WebSocket للخادم
+      4. استلام التغييرات من أجهزة أخرى
+
+الخطوة 6: الإشعارات (Notifications)
+  └── محرك الإشعارات纯 (Pure):
+      1. إزالة التكرار (dedupe) بواسطة dedupeKey
+      2. انتهاء الصلاحية (expiresAt) لكل فئة
+      3. الإشعارات محلية فقط (لا تتم مزامنتها)
+
+================================================================================
+5. قواعد التصميم المهمة (DESIGN RULES)
+================================================================================
+
+• لا ألوان ثابتة (hex) في className — استخدم المتغيرات CSS (--surface-*, --text-*, --brand-*, إلخ)
+• لا مكتبات حركة (motion/framer-motion) — استخدام CSS transitions فقط
+• SpringCheck هو المكون الوحيد للعلامات المنجزة
+• Escape يغلق جميع النوافذ المنبثقة (عبر overlayStack)
+• لا window.alert/confirm/prompt — استخدم dialogs من dialogController
+• الشريط الجانبي لا يتحول إلى كتلة تحتوي (no transform/filter على .page-content)
+• التمرير على <html> مع scrollbar-gutter: stable
+• الأسبوع يبدأ من السبت، الجمعة عطلة — استخدم week.ts فقط
+• التواريخ محلية (localDateKey) لا UTC
+
+================================================================================
+6. أوامر التطوير (DEVELOPMENT COMMANDS)
+================================================================================
+
+npm run dev       — خادم التطوير على المنفذ 3000
+npm run build     — بناء إنتاجي إلى dist/
+npm run lint      — فحص الأنواع (tsc --noEmit)
+npm run test      — تشغيل الاختبارات (Vitest)
+npm run verify    — lint + tests + build + check-invariants (بوابة القبول)
+npm run verify:full — verify + اختبارات النهاية إلى النهاية (e2e)
+
+================================================================================
+7. هيكل الملفات (FILE STRUCTURE)
+================================================================================
+
+src/
+  App.tsx                 — نقطة الدخول الرئيسية، التنقل، الشريط الجانبي، الرصيف
+  main.tsx                — تهيئة React
+  index.css               — أنماط عامة، متغيرات CSS، شريط التمرير
+  nuqta-theme.css         — لوحة الألوان الداكنة
+  components/             — جميع مكونات React
+  lib/                    — مكتبات المنطق الخالص
+  store/                  — nuqtaStore.ts (Zustand)
+  types/                  — تعريفات الأنواع TypeScript
+
+tests/                    — اختبارات Vitest (أكثر من 60 ملف اختبار)
+scripts/                  — سكريبتات البناء، المزامنة، التحقق من invariants
+public/                   — الأصول الثابتة، Service Worker، أيقونات PWA
+browser-companion/        — إضافة المتصفح لاستيراد قوائم تشغيل يوتيوب
+
+================================================================================
+نهاية المخطط التخطيطي
+================================================================================

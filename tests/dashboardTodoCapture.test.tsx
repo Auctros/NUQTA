@@ -10,13 +10,13 @@ describe('dashboard to-do quick capture', () => {
     useNuqtaStore.getState().initializeStore();
     render(<DashboardView />);
 
-    const section = screen.getByRole('region', { name: /today.s to-do list|قائمة مهام اليوم/i });
+    const section = screen.getByRole('region', { name: /today overview|ملخص اليوم/i });
     expect(section.querySelector('.panel')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /add a task|إضافة مهمة/i }));
     expect(screen.getByRole('textbox')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /close|إغلاق/i }));
+    fireEvent.click(screen.getByRole('button', { name: /close task entry|إغلاق إضافة المهمة/i }));
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 

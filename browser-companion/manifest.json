@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "NUQTA Browser Companion",
+  "version": "0.1.0",
+  "description": "Capture learning content from the page you're viewing and bring it into NUQTA.",
+  "permissions": ["activeTab", "scripting", "tabs"],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://ali.tail7da1d8.ts.net/*",
+    "https://youtube.com/*",
+    "http://localhost:3000/*",
+    "http://127.0.0.1:3000/*",
+    "https://auctros.github.io/NUQTA/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://ali.tail7da1d8.ts.net/*",
+        "http://localhost:3000/*",
+        "http://127.0.0.1:3000/*",
+        "https://auctros.github.io/NUQTA/*"
+      ],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "NUQTA Browser Companion",
+    "default_popup": "popup.html"
+  }
+}
