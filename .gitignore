@@ -28,7 +28,7 @@ coverage/
 !.dev.vars.example
 
 # Agent-session tooling and private generated snapshots.
-/.agents/
+/.agents/*
 /.archify/
 /.diagram-design/
 /.logo-design/
@@ -36,3 +36,17 @@ coverage/
 /0448a5cb-db3f-4840-9957-408b7a1fed23.json
 /5c089509-b5a9-48cf-95dd-9b919c637973.json
 /-
+
+# Project skills shared with OpenHands; other local agent tooling stays private.
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/design-taste-frontend/
+!/.agents/skills/design-taste-frontend/**
+!/.agents/skills/ui-ux-pro-max/
+!/.agents/skills/ui-ux-pro-max/**
+!/.agents/skills/open-design-brainstorming/
+!/.agents/skills/open-design-brainstorming/**
+!/.agents/skills/open-design-design-review/
+!/.agents/skills/open-design-design-review/**
+!/.agents/skills/ponytail/
+!/.agents/skills/ponytail/**
