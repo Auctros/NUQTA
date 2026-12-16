@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "rituals",
+  "version": "1.0.0",
+  "minimumNuqtaVersion": "0.1.0",
+  "runtime": "nuqta-web-pwa",
+  "name": { "en": "Rituals Studio", "ar": "استوديو الطقوس" },
+  "description": { "en": "Shape small morning and evening routines that fit your real day.", "ar": "صمّم طقوسًا صباحية ومسائية صغيرة تناسب يومك فعلًا." },
+  "category": "wellbeing",
+  "icon": "sun",
+  "permissions": ["tasks:read", "tasks:write", "notes:local"],
+  "blocks": [
+    { "type": "intro", "title": { "en": "A gentler start", "ar": "بداية أهدأ" }, "body": { "en": "Choose one small action for the beginning or end of your day. Keep the ritual light enough to return to.", "ar": "اختر خطوة صغيرة لبداية يومك أو نهايته، واجعل الطقس بسيطًا بما يكفي لتعود إليه." } },
+    { "type": "task-list", "title": { "en": "Today's ritual steps", "ar": "خطوات طقس اليوم" }, "limit": 5 },
+    { "type": "personal-note", "id": "intention", "title": { "en": "Today's intention", "ar": "نية اليوم" }, "placeholder": { "en": "What would make today feel grounded?", "ar": "ما الذي يجعل يومك أكثر اتزانًا؟" } }
+  ]
+}

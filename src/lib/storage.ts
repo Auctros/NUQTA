@@ -13,8 +13,10 @@ import {
   HistoryAuditLogEntry,
   AppNotification,
   NotificationPreferences,
-  YoutubeCourse
+  YoutubeCourse,
+  StudioInstallation
 } from '../types';
+import { isStudioInstallations } from '../../studio-marketplace/shared/schema';
 import { DEMO_TASKS, DEMO_HABITS, DEMO_GOALS, DEMO_EXPENSES, DEMO_SAVINGS_GOALS } from './demoData';
 import { NuqtaIndexedDB, STORES } from './indexedDB';
 import {
@@ -65,6 +67,8 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'nuqta_notifications_v1',
   /** YouTube course snapshots are synchronized as records; watch-progress remains per-device. */
   COURSES: 'nuqta_courses_v1',
+  CANVAS: 'nuqta_canvas_v1',
+  STUDIO_INSTALLS: 'nuqta_studio_installs_v1',
   META: 'nuqta_meta_v1'
 } as const;
 
@@ -210,11 +214,34 @@ function normalizeProfile(p: Partial<UserProfile> | null | undefined): UserProfi
   const merged: UserProfile = { ...base, ...(p || {}) };
   if (merged.language !== 'en' && merged.language !== 'ar') merged.language = base.language;
   if (typeof merged.name !== 'string') merged.name = '';
+  if (typeof merged.accentColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(merged.accentColor)) {
+    delete merged.accentColor;
+  } else {
+    merged.accentColor = merged.accentColor.toLowerCase();
+  }
   if (typeof merged.experiencePoints !== 'number' || !isFinite(merged.experiencePoints)) {
     merged.experiencePoints = 0;
   }
   if (typeof merged.level !== 'number' || !isFinite(merged.level) || merged.level < 1) merged.level = 1;
   return merged;
+}
+
+function isCanvasBoardData(value: unknown): value is NonNullable<BackupData['canvasBoard']> {
+  if (!isPlainObject(value) || !Array.isArray(value.nodes) || !Array.isArray(value.edges)) return false;
+  const ids = new Set<string>();
+  for (const node of value.nodes) {
+    if (!isPlainObject(node) || typeof node.id !== 'string' || !node.id || ids.has(node.id)) return false;
+    if (typeof node.x !== 'number' || !Number.isFinite(node.x) || typeof node.y !== 'number' || !Number.isFinite(node.y)) return false;
+    if (typeof node.title !== 'string' || typeof node.body !== 'string' || typeof node.color !== 'string') return false;
+    ids.add(node.id);
+  }
+  const edgeIds = new Set<string>();
+  return value.edges.every((edge) => {
+    if (!isPlainObject(edge) || typeof edge.id !== 'string' || !edge.id || edgeIds.has(edge.id)) return false;
+    if (typeof edge.from !== 'string' || !ids.has(edge.from) || typeof edge.to !== 'string' || !ids.has(edge.to)) return false;
+    edgeIds.add(edge.id);
+    return true;
+  });
 }
 
 /** Keep an unreadable value instead of letting the next save overwrite it. */
@@ -354,7 +381,7 @@ function readMeta(): StorageMeta | null {
 function hasAnyNuqtaData(): boolean {
   try {
     // Every dataset key, excluding META by construction (see the note above).
-    const datasetKeys = new Set<string>(Object.values(SYNC_SECTION_KEYS));
+    const datasetKeys = new Set<string>([...Object.values(SYNC_SECTION_KEYS), STORAGE_KEYS.CANVAS, STORAGE_KEYS.STUDIO_INSTALLS]);
     return Object.keys(localStorage).some(
       (k) => datasetKeys.has(k) && !k.includes('__corrupt_')
     );
@@ -562,6 +589,27 @@ export class NuqtaStorageEngine {
     return persist(STORAGE_KEYS.COURSES, courses, () => NuqtaIndexedDB.replaceAll(STORES.COURSES, courses));
   }
 
+  static getCanvasBoard(): NonNullable<BackupData['canvasBoard']> {
+    const board = readValue<unknown>(STORAGE_KEYS.CANVAS, () => ({ nodes: [], edges: [] }), isCanvasBoardData);
+    return isCanvasBoardData(board) ? board : { nodes: [], edges: [] };
+  }
+  static saveCanvasBoard(board: NonNullable<BackupData['canvasBoard']>): boolean {
+    if (!isCanvasBoardData(board)) return false;
+    return persist(STORAGE_KEYS.CANVAS, board, () =>
+      NuqtaIndexedDB.replaceAll(STORES.CANVAS, [{ id: 'primary', ...board }])
+    );
+  }
+
+  static getStudioInstallations(): StudioInstallation[] {
+    return readValue<StudioInstallation[]>(STORAGE_KEYS.STUDIO_INSTALLS, () => [], isStudioInstallations);
+  }
+  static saveStudioInstallations(installations: StudioInstallation[]): boolean {
+    if (!isStudioInstallations(installations)) return false;
+    return persist(STORAGE_KEYS.STUDIO_INSTALLS, installations, () =>
+      NuqtaIndexedDB.replaceAll(STORES.STUDIO_INSTALLS, installations)
+    );
+  }
+
   // Notification preferences — a singleton in its own key, mirrored with `put` so it
   // cannot overwrite the `meta` record that shares the META store.
   static getNotificationPreferences(): NotificationPreferences {
@@ -591,7 +639,9 @@ export class NuqtaStorageEngine {
       journalEntries: this.getJournalEntries(),
       profile: this.getProfile(),
       sundayReviews: this.getSundayReviews(),
-      historyAuditLogs: this.getHistoryAuditLogs()
+      historyAuditLogs: this.getHistoryAuditLogs(),
+      canvasBoard: this.getCanvasBoard(),
+      studioInstallations: this.getStudioInstallations()
     };
   }
 
@@ -649,6 +699,8 @@ export class NuqtaStorageEngine {
       [STORAGE_KEYS.META, nextMeta]
     ];
     if (data.courses !== undefined) entries.push([STORAGE_KEYS.COURSES, data.courses]);
+    if (data.canvasBoard !== undefined) entries.push([STORAGE_KEYS.CANVAS, data.canvasBoard]);
+    if (data.studioInstallations !== undefined) entries.push([STORAGE_KEYS.STUDIO_INSTALLS, data.studioInstallations]);
 
     const serialized: Array<[string, string]> = [];
     try {
@@ -693,6 +745,8 @@ export class NuqtaStorageEngine {
       NuqtaIndexedDB.replaceAll(STORES.SUNDAY_REVIEWS, data.sundayReviews),
       NuqtaIndexedDB.replaceAll(STORES.HISTORY_AUDIT, data.historyAuditLogs),
       NuqtaIndexedDB.replaceAll(STORES.COURSES, data.courses ?? this.getCourses()),
+      ...(data.canvasBoard !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.CANVAS, [{ id: 'primary', ...data.canvasBoard }])] : []),
+      ...(data.studioInstallations !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.STUDIO_INSTALLS, data.studioInstallations)] : []),
       NuqtaIndexedDB.replaceAll(STORES.META, [{ id: 'meta', ...meta }])
     ]);
   }
@@ -733,9 +787,31 @@ export class NuqtaStorageEngine {
     }
   }
 
+  static async recoverCanvasFromMirrorIfNeeded(): Promise<boolean> {
+    let missing = false;
+    try { missing = localStorage.getItem(STORAGE_KEYS.CANVAS) === null; } catch { return false; }
+    if (!missing) return false;
+    const rows = await NuqtaIndexedDB.getAll<{ id: string; nodes: unknown; edges: unknown }>(STORES.CANVAS);
+    const board = rows.find((row) => row.id === 'primary');
+    if (!board || !isCanvasBoardData(board)) return false;
+    try { return writeRaw(STORAGE_KEYS.CANVAS, JSON.stringify({ nodes: board.nodes, edges: board.edges })); } catch { return false; }
+  }
+
+  static async recoverStudioInstallationsFromMirrorIfNeeded(): Promise<boolean> {
+    let missing = false;
+    try { missing = localStorage.getItem(STORAGE_KEYS.STUDIO_INSTALLS) === null; } catch { return false; }
+    if (!missing) return false;
+    const installations = await NuqtaIndexedDB.getAll<StudioInstallation>(STORES.STUDIO_INSTALLS);
+    if (!isStudioInstallations(installations) || installations.length === 0) return false;
+    return writeRaw(STORAGE_KEYS.STUDIO_INSTALLS, JSON.stringify(installations));
+  }
+
   static async recoverFromMirrorIfNeeded(): Promise<boolean> {
     const metaState = readMetaState();
-    if (metaState.status === 'ok') return this.recoverCoursesFromMirrorIfNeeded();
+    if (metaState.status === 'ok') {
+      const [courses, canvas, studios] = await Promise.all([this.recoverCoursesFromMirrorIfNeeded(), this.recoverCanvasFromMirrorIfNeeded(), this.recoverStudioInstallationsFromMirrorIfNeeded()]);
+      return courses || canvas || studios;
+    }
 
     // A corrupt/missing metadata record alone is NOT proof that localStorage lost its
     // data. Only recover when localStorage is genuinely empty of NUQTA dataset keys.
@@ -747,13 +823,14 @@ export class NuqtaStorageEngine {
           detail: 'unreadable metadata with localStorage data still present; recovery skipped to preserve it'
         });
       }
-      return this.recoverCoursesFromMirrorIfNeeded();
+      const [courses, canvas, studios] = await Promise.all([this.recoverCoursesFromMirrorIfNeeded(), this.recoverCanvasFromMirrorIfNeeded(), this.recoverStudioInstallationsFromMirrorIfNeeded()]);
+      return courses || canvas || studios;
     }
 
     const metaRows = await NuqtaIndexedDB.getAll<StorageMeta & { id: string }>(STORES.META);
     if (metaRows.length === 0) return false;
 
-    const [tasks, habits, goals, projects, focusSessions, health, expenses, savingsGoals, journalEntries, profiles, sundayReviews, historyAuditLogs, courses] =
+    const [tasks, habits, goals, projects, focusSessions, health, expenses, savingsGoals, journalEntries, profiles, sundayReviews, historyAuditLogs, courses, canvasRows, studioInstallations] =
       await Promise.all([
         NuqtaIndexedDB.getAll<Task>(STORES.TASKS),
         NuqtaIndexedDB.getAll<Habit>(STORES.HABITS),
@@ -767,8 +844,12 @@ export class NuqtaStorageEngine {
         NuqtaIndexedDB.getAll<UserProfile & { id: string }>(STORES.PROFILE),
         NuqtaIndexedDB.getAll<SundayRitualReview>(STORES.SUNDAY_REVIEWS),
         NuqtaIndexedDB.getAll<HistoryAuditLogEntry>(STORES.HISTORY_AUDIT),
-        NuqtaIndexedDB.getAll<YoutubeCourse>(STORES.COURSES)
+        NuqtaIndexedDB.getAll<YoutubeCourse>(STORES.COURSES),
+        NuqtaIndexedDB.getAll<{ id: string; nodes: unknown; edges: unknown }>(STORES.CANVAS),
+        NuqtaIndexedDB.getAll<StudioInstallation>(STORES.STUDIO_INSTALLS)
       ]);
+    const canvas = canvasRows.find((row) => row.id === 'primary');
+    const canvasBoard = canvas && isCanvasBoardData(canvas) ? { nodes: canvas.nodes, edges: canvas.edges } as NonNullable<BackupData['canvasBoard']> : undefined;
 
     const mirrorHasData =
       tasks.length > 0 ||
@@ -781,6 +862,8 @@ export class NuqtaStorageEngine {
       savingsGoals.length > 0 ||
       journalEntries.length > 0 ||
       courses.length > 0 ||
+      studioInstallations.length > 0 ||
+      (canvasBoard !== undefined && (canvasBoard.nodes.length > 0 || canvasBoard.edges.length > 0)) ||
       profiles.length > 0 ||
       sundayReviews.length > 0 ||
       historyAuditLogs.length > 0;
@@ -809,7 +892,9 @@ export class NuqtaStorageEngine {
       profile: stripId(profiles[0]),
       sundayReviews,
       historyAuditLogs,
-      courses
+      courses,
+      ...(canvasBoard ? { canvasBoard } : {}),
+      ...(isStudioInstallations(studioInstallations) ? { studioInstallations } : {})
     };
     const { id: _metaId, ...meta } = metaRows[0];
     return this.restoreData(data, meta);
@@ -819,6 +904,8 @@ export class NuqtaStorageEngine {
 
   /** True when the user has no content of their own yet. */
   static isEmpty(): boolean {
+    const canvas = this.getCanvasBoard();
+    const studios = this.getStudioInstallations();
     return (
       this.getTasks().length === 0 &&
       this.getHabits().length === 0 &&
@@ -826,7 +913,10 @@ export class NuqtaStorageEngine {
       this.getExpenses().length === 0 &&
       this.getSavingsGoals().length === 0 &&
       this.getJournalEntries().length === 0 &&
-      this.getFocusSessions().length === 0
+      this.getFocusSessions().length === 0 &&
+      canvas.nodes.length === 0 &&
+      canvas.edges.length === 0 &&
+      studios.length === 0
     );
   }
 

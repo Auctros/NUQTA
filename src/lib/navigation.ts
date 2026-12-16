@@ -30,6 +30,7 @@ export type NavTab =
   | 'habits'
   | 'goals'
   | 'projects'
+  | 'canvas'
   | 'focus'
   | 'calendar'
   | 'health'
@@ -45,7 +46,8 @@ export type NavTab =
   | 'walking'
   | 'courses'
   | 'timeline'
-  | 'archive';
+  | 'archive'
+  | 'rewards';
 
 export const NAV_TABS: readonly NavTab[] = [
   'today',
@@ -53,6 +55,7 @@ export const NAV_TABS: readonly NavTab[] = [
   'habits',
   'goals',
   'projects',
+  'canvas',
   'focus',
   'calendar',
   'health',
@@ -68,7 +71,8 @@ export const NAV_TABS: readonly NavTab[] = [
   'walking',
   'courses',
   'timeline',
-  'archive'
+  'archive',
+  'rewards'
 ];
 
 const NAV_TAB_SET = new Set<string>(NAV_TABS);

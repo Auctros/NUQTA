@@ -36,6 +36,12 @@ describe('first run is genuinely empty (no demo data, no invented values)', () =
     NuqtaStorageEngine.exportFullBackup();
     expect(localStorage.length).toBe(0);
   });
+  it('includes the canvas board in the full backup', () => {
+    const board = { nodes: [{ id: 'n1', x: 12, y: 24, title: 'Idea', body: 'Notes', color: 'mint' }], edges: [] };
+    NuqtaStorageEngine.saveCanvasBoard(board);
+    const parsed = parseBackup(NuqtaStorageEngine.exportFullBackup());
+    expect(parsed).toMatchObject({ ok: true, data: { canvasBoard: board } });
+  });
   it('sample data is opt-in, flagged, only for an empty app, and keeps the profile', () => {
     NuqtaStorageEngine.saveProfile({ ...NuqtaStorageEngine.getProfile(), name: 'Ali' });
     expect(NuqtaStorageEngine.isDemo()).toBe(false);
@@ -172,6 +178,18 @@ describe('IndexedDB mirror', () => {
 
     expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(true);
     expect(NuqtaStorageEngine.getCourses()).toEqual(courses);
+  });
+
+  it('recovers the canvas when only its localStorage key was lost', async () => {
+    await NuqtaIndexedDB.wipeAll();
+    localStorage.clear();
+    const board = { nodes: [{ id: 'n1', x: 12, y: 24, title: 'Idea', body: 'Notes', color: 'mint' }], edges: [] };
+    NuqtaStorageEngine.saveCanvasBoard(board);
+    await tick();
+    localStorage.removeItem('nuqta_canvas_v1');
+
+    expect(await NuqtaStorageEngine.recoverFromMirrorIfNeeded()).toBe(true);
+    expect(NuqtaStorageEngine.getCanvasBoard()).toEqual(board);
   });
 
   it('restores courses during a full mirror recovery when localStorage was lost', async () => {

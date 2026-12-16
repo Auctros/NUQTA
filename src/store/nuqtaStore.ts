@@ -60,7 +60,7 @@ import {
   seriesDates,
   SERIES_HORIZON_DAYS
 } from '../lib/taskRecurrence';
-import { runLiquidThemeTransition } from '../lib/themeTransition';
+import { applyThemeClass, runLiquidThemeTransition } from '../lib/themeTransition';
 import {
   addNote,
   addPhase,
@@ -257,7 +257,7 @@ interface NuqtaStoreState {
   isRescueModeOpen: boolean;
   isQuickCaptureOpen: boolean;
   isSundayRitualOpen: boolean;
-  activeNavTab: 'today' | 'tasks' | 'habits' | 'goals' | 'projects' | 'focus' | 'calendar' | 'health' | 'finance' | 'journal' | 'insights' | 'simulator' | 'profile' | 'quran' | 'reading' | 'workout' | 'drawing' | 'walking' | 'courses' | 'timeline' | 'archive';
+  activeNavTab: 'today' | 'tasks' | 'habits' | 'goals' | 'projects' | 'canvas' | 'focus' | 'calendar' | 'health' | 'finance' | 'journal' | 'insights' | 'simulator' | 'profile' | 'quran' | 'reading' | 'workout' | 'drawing' | 'walking' | 'courses' | 'timeline' | 'archive' | 'rewards';
   searchQuery: string;
   selectedTagFilter: string | null;
 
@@ -407,7 +407,8 @@ interface NuqtaStoreState {
   unlinkTaskFromProject: (taskId: string) => void;
 
   // Focus Actions
-  logFocusSession: (session: Omit<FocusSession, 'id' | 'completedAt'>) => void;
+  logFocusSession: (session: Omit<FocusSession, 'id' | 'completedAt'>) => string;
+  updateFocusSession: (id: string, updates: Partial<Pick<FocusSession, 'distractionLevel' | 'focusQuality' | 'distractionSources' | 'postMood' | 'productivityScore'>>) => void;
 
   // Health Actions
   updateTodayHealth: (updates: Partial<HealthMetric>) => void;
@@ -433,7 +434,9 @@ interface NuqtaStoreState {
   addXP: (amount: number) => void;
   setLanguage: (lang: 'en' | 'ar') => void;
   setTheme: (theme: UserProfile['theme']) => void;
+  updateProfileAccentColor: (accentColor?: string) => void;
   updateProfileName: (name: string) => void;
+  updateProfileAvatar: (avatarDataUrl?: string) => void;
 
   // Universal Archive & Life History Actions
   archiveTask: (id: string) => void;
@@ -2798,6 +2801,13 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
       messageId: 'focus.complete',
       params
     });
+    return newSession.id;
+  },
+
+  updateFocusSession: (id, updates) => {
+    const focusSessions = get().focusSessions.map((session) => session.id === id ? { ...session, ...updates } : session);
+    NuqtaStorageEngine.saveFocusSessions(focusSessions);
+    set({ focusSessions });
   },
 
   // HEALTH ACTIONS
@@ -2966,11 +2976,27 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
       const updated = { ...get().profile, theme };
       NuqtaStorageEngine.saveProfile(updated);
       set({ profile: updated });
-    });
+    }, get().profile.accentColor);
+  },
+
+  updateProfileAccentColor: (accentColor) => {
+    const safeAccent = typeof accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(accentColor)
+      ? accentColor.toLowerCase()
+      : undefined;
+    applyThemeClass(get().profile.theme, safeAccent);
+    const updated = { ...get().profile, accentColor: safeAccent };
+    NuqtaStorageEngine.saveProfile(updated);
+    set({ profile: updated });
   },
 
   updateProfileName: (name) => {
     const updated = { ...get().profile, name };
+    NuqtaStorageEngine.saveProfile(updated);
+    set({ profile: updated });
+  },
+
+  updateProfileAvatar: (avatarDataUrl) => {
+    const updated = { ...get().profile, avatarDataUrl };
     NuqtaStorageEngine.saveProfile(updated);
     set({ profile: updated });
   },

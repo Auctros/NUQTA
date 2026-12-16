@@ -6,9 +6,10 @@ import { NuqtaIcon } from './NuqtaIcon';
 import confetti from 'canvas-confetti';
 import { NuqtaNotificationEngine } from '../lib/notifications';
 import { NuqtaSelect } from './ui';
+import { ActivityCompanion } from './ActivityCompanion';
 
 export const FocusView: React.FC = () => {
-  const { tasks, focusSessions, logFocusSession, profile, setActiveNavTab } = useNuqtaStore();
+  const { tasks, focusSessions, logFocusSession, updateFocusSession, profile, setActiveNavTab } = useNuqtaStore();
   const isAr = profile.language === 'ar';
 
   const [mode, setMode] = useState<'focus' | 'shortBreak' | 'longBreak'>('focus');
@@ -18,6 +19,12 @@ export const FocusView: React.FC = () => {
   const [taskId, setTaskId] = useState<string>('');
   const [beforeMood, setBeforeMood] = useState<number>(3);
   const [distractions, setDistractions] = useState<number>(0);
+  const [showDistractionCheckIn, setShowDistractionCheckIn] = useState(false);
+  const [distractionLevel, setDistractionLevel] = useState<0 | 1 | 2 | 3 | 4 | 5>(0);
+  const [focusQuality, setFocusQuality] = useState<1 | 2 | 3 | 4 | 5>(3);
+  const [postMood, setPostMood] = useState<1 | 2 | 3 | 4 | 5>(3);
+  const [distractionSources, setDistractionSources] = useState<string[]>([]);
+  const [pendingFocusSession, setPendingFocusSession] = useState<null | { id: string; durationMinutes: number }>(null);
 
   const todayStr = localDateKey();
 
@@ -47,42 +54,50 @@ export const FocusView: React.FC = () => {
     if (mode === 'focus') {
       const selectedTask = tasks.find((t) => t.id === taskId);
       const minutesSpent = Math.max(1, Math.round((preset * 60 - remaining) / 60));
-      logFocusSession({
+      const id = logFocusSession({
         taskId: taskId || undefined,
         taskTitle: selectedTask?.title,
         durationMinutes: minutesSpent,
         targetMinutes: preset,
         interruptionCount: distractions,
-        preMood: beforeMood as any,
-        postMood: 5,
-        productivityScore: distractions === 0 ? 5 : distractions <= 2 ? 4 : 3
+        preMood: beforeMood as 1 | 2 | 3 | 4 | 5,
+        productivityScore: 3
       });
-
-      NuqtaNotificationEngine.notify({
-        title: isAr ? 'اكتملت جلسة التركيز!' : 'Focus Session Completed!',
-        body: isAr
-          ? `أنجزت ${preset} دقيقة من العمل العميق بامتياز. خذ استراحة مستحقة.`
-          : `You completed ${preset} minutes of deep work. Time for a well-deserved recovery.`,
-        tag: 'focus-complete',
-        chime: 'focus-complete'
-      });
-
-      try {
-        confetti({ particleCount: 45, spread: 60, origin: { y: 0.65 } });
-      } catch {}
+      setPendingFocusSession({ id, durationMinutes: minutesSpent });
+      setDistractionLevel(0);
+      setFocusQuality(3);
+      setPostMood(beforeMood as 1 | 2 | 3 | 4 | 5);
+      setDistractionSources([]);
+      setShowDistractionCheckIn(true);
     } else {
       NuqtaNotificationEngine.notify({
         title: isAr ? 'انتهت الاستراحة · جاهز للعودة؟' : 'Break Ended · Ready to resume?',
-        body: isAr
-          ? 'استعد لجلسة التركيز القادمة بصفاء ذهني.'
-          : 'Refreshed and ready for your next focused sprint.',
-        tag: 'break-complete',
-        chime: 'break-start'
+        body: isAr ? 'استعد لجلسة التركيز القادمة بصفاء ذهني.' : 'Refreshed and ready for your next focused sprint.',
+        tag: 'break-complete', chime: 'break-start'
       });
     }
     setRunning(false);
     setRemaining(preset * 60);
     setDistractions(0);
+  };
+
+  const submitDistractionCheckIn = () => {
+    if (!pendingFocusSession) return;
+    updateFocusSession(pendingFocusSession.id, {
+      distractionLevel,
+      focusQuality,
+      distractionSources,
+      postMood,
+      productivityScore: focusQuality
+    });
+    setShowDistractionCheckIn(false);
+    setPendingFocusSession(null);
+    NuqtaNotificationEngine.notify({
+      title: isAr ? 'اكتملت جلسة التركيز!' : 'Focus Session Completed!',
+      body: isAr ? `سجلت ${pendingFocusSession.durationMinutes} دقيقة. خذ استراحة مستحقة.` : `Logged ${pendingFocusSession.durationMinutes} minutes. Time for a break.`,
+      tag: 'focus-complete', chime: 'focus-complete'
+    });
+    try { confetti({ particleCount: 45, spread: 60, origin: { y: 0.65 } }); } catch {}
   };
 
   const formatTime = (secs: number) => {
@@ -300,6 +315,74 @@ export const FocusView: React.FC = () => {
           </section>
         </aside>
       </div>
+
+      {showDistractionCheckIn && pendingFocusSession && (
+        <section className="panel" style={{ marginTop: '20px', maxWidth: '760px', border: '1px solid var(--accent-strong)' }} aria-labelledby="focus-checkin-title">
+          <div className="panel-heading">
+            <div>
+              <span className="tag green"><NuqtaIcon name="sparkle" className="w-3.5 h-3.5" /> {isAr ? 'مراجعة الجلسة' : 'Session reflection'}</span>
+              <h2 id="focus-checkin-title" style={{ marginTop: '10px' }}>{isAr ? 'قد إيه اتشتت أثناء الجلسة؟' : 'How distracted were you?'}</h2>
+              <p>{isAr ? 'إجابتك هتساعد NUQTA يبني مؤشرًا أدق للتركيز مع الوقت.' : 'Your check-in helps NUQTA build a more accurate focus profile over time.'}</p>
+            </div>
+            <span className="tag">{pendingFocusSession.durationMinutes} {isAr ? 'دقيقة' : 'min'}</span>
+          </div>
+
+          <div className="field" style={{ marginTop: '18px' }}>
+            <label>{isAr ? 'كيف تشعر الآن؟' : 'How do you feel now?'}</label>
+            <div className="timer-presets" style={{ flexWrap: 'wrap', marginTop: '8px' }}>
+              {([1, 2, 3, 4, 5] as const).map((n) => (
+                <button key={n} type="button" onClick={() => setPostMood(n)} className={postMood === n ? 'active' : ''} aria-pressed={postMood === n}>{n}</button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field" style={{ marginTop: '18px' }}>
+            <label>{isAr ? 'شدة التشتت (0 = مفيش تشتت، 5 = تشتت شديد)' : 'Distraction intensity (0 = none, 5 = severe)'}</label>
+            <div className="timer-presets" style={{ flexWrap: 'wrap', marginTop: '8px' }}>
+              {([0, 1, 2, 3, 4, 5] as const).map((n) => (
+                <button key={n} type="button" onClick={() => setDistractionLevel(n)} className={distractionLevel === n ? 'active' : ''} aria-pressed={distractionLevel === n}>{n}{n === 0 ? (isAr ? ' · إطلاقًا' : ' · None') : n === 5 ? (isAr ? ' · شديد' : ' · Severe') : ''}</button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field" style={{ marginTop: '18px' }}>
+            <label>{isAr ? 'جودة تركيزك (1 = ضعيف، 5 = ممتاز)' : 'Focus quality (1 = very low, 5 = excellent)'}</label>
+            <div className="timer-presets" style={{ flexWrap: 'wrap', marginTop: '8px' }}>
+              {([1, 2, 3, 4, 5] as const).map((n) => (
+                <button key={n} type="button" onClick={() => setFocusQuality(n)} className={focusQuality === n ? 'active' : ''} aria-pressed={focusQuality === n}>{n}{n === 1 ? (isAr ? ' · ضعيف' : ' · Low') : n === 5 ? (isAr ? ' · ممتاز' : ' · Great') : ''}</button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field" style={{ marginTop: '18px' }}>
+            <label>{isAr ? 'إيه أكتر مصادر التشتت؟ (اختياري)' : 'Main distraction sources (optional)'}</label>
+            <div className="timer-presets" style={{ flexWrap: 'wrap', marginTop: '8px' }}>
+              {[
+                ['phone', isAr ? 'الموبايل' : 'Phone'], ['thoughts', isAr ? 'أفكار داخلية' : 'Mind wandering'],
+                ['people', isAr ? 'أشخاص / مقاطعات' : 'People / interruptions'], ['internet', isAr ? 'الإنترنت' : 'Internet'],
+                ['fatigue', isAr ? 'إرهاق / نعاس' : 'Fatigue / sleepiness'], ['environment', isAr ? 'البيئة / ضوضاء' : 'Noise / environment'],
+                ['task', isAr ? 'المهمة صعبة أو غير واضحة' : 'Task unclear / difficult'], ['other', isAr ? 'سبب آخر' : 'Other']
+              ].map(([key, label]) => (
+                <button key={key} type="button" onClick={() => setDistractionSources((prev) => prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key])} className={distractionSources.includes(key) ? 'active' : ''} aria-pressed={distractionSources.includes(key)}>{label}</button>
+              ))}
+            </div>
+          </div>
+
+          <div className="timer-controls" style={{ marginTop: '22px' }}>
+            <button className="btn primary" type="button" onClick={submitDistractionCheckIn}>{isAr ? 'حفظ التقييم' : 'Save check-in'}</button>
+            <button className="btn subtle" type="button" onClick={() => { setShowDistractionCheckIn(false); setPendingFocusSession(null); }}>{isAr ? 'تخطي التقييم' : 'Skip check-in'}</button>
+          </div>
+        </section>
+      )}
+
+      {mode === 'focus' && (
+        <ActivityCompanion
+          isAr={isAr}
+          running={running}
+          remaining={remaining}
+          taskTitle={tasks.find((task) => task.id === taskId)?.title}
+        />
+      )}
     </div>
   );
 };

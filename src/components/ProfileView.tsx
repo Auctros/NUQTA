@@ -11,6 +11,8 @@ import { useTimeFormat, writeTimeFormat } from '../lib/timeFormat';
 import { dialogs } from './ui/dialogController';
 import { isCategoryEnabled } from '../lib/notificationEngine';
 import { renderNotificationText } from '../lib/notificationMessages';
+import { ExtensionsStudiosSettings } from './ExtensionsStudiosSettings';
+import { ProductivityConnectionsSettings } from './ProductivityConnectionsSettings';
 import type { NotificationCategory } from '../types';
 
 /** The categories a user can switch. `reminder` is a system alias, not a choice. */
@@ -22,6 +24,15 @@ const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   'health',
   'finance',
   'system'
+];
+
+const ACCENT_PRESETS = [
+  { name: { ar: 'أخضر', en: 'Green' }, color: '#269f70' },
+  { name: { ar: 'أزرق', en: 'Blue' }, color: '#2878c7' },
+  { name: { ar: 'بنفسجي', en: 'Violet' }, color: '#7758d6' },
+  { name: { ar: 'وردي', en: 'Rose' }, color: '#d24e7c' },
+  { name: { ar: 'برتقالي', en: 'Amber' }, color: '#d88825' },
+  { name: { ar: 'فيروزي', en: 'Teal' }, color: '#238f8b' }
 ];
 
 const CATEGORY_LABEL: Record<NotificationCategory, { ar: string; en: string }> = {
@@ -39,8 +50,10 @@ export const ProfileView: React.FC = () => {
   const {
     profile,
     updateProfileName,
+    updateProfileAvatar,
     setLanguage,
     setTheme,
+    updateProfileAccentColor,
     tasks,
     habits,
     goals,
@@ -55,6 +68,8 @@ export const ProfileView: React.FC = () => {
   const [notifSupported, setNotifSupported] = useState(true);
   const [nameInput, setNameInput] = useState(profile.name);
   const [nameSaved, setNameSaved] = useState(false);
+  const [avatarStatus, setAvatarStatus] = useState('');
+  const avatarInputRef = React.useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setNotifSupported(NuqtaNotificationEngine.isSupported());
@@ -97,6 +112,44 @@ export const ProfileView: React.FC = () => {
   );
 
   const avatarInitial = profile.name ? profile.name.charAt(0).toUpperCase() : '';
+
+  const handleAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setAvatarStatus(isAr ? 'اختار ملف صورة صالح.' : 'Choose a valid image file.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setAvatarStatus(isAr ? 'حجم الصورة لازم يكون أقل من 8 ميجابايت.' : 'Image must be smaller than 8 MB.');
+      return;
+    }
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('read failed'));
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsDataURL(file);
+      });
+      const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('image failed'));
+        img.src = dataUrl;
+      });
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 320 / Math.max(image.width, image.height));
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+      updateProfileAvatar(canvas.toDataURL('image/jpeg', 0.82));
+      setAvatarStatus(isAr ? 'تم حفظ الصورة.' : 'Profile photo saved.');
+    } catch {
+      setAvatarStatus(isAr ? 'تعذّر تحميل الصورة.' : 'Could not load the image.');
+    }
+  };
+
 
   const handleExportJSON = () => downloadBackupFile('nuqta-backup');
 
@@ -245,13 +298,22 @@ export const ProfileView: React.FC = () => {
             </div>
 
             <div className="settings-profile">
-              <span className="settings-avatar">
-                {avatarInitial || <NuqtaIcon name="user" className="w-5 h-5" />}
+              <span className="settings-avatar" style={profile.avatarDataUrl ? { overflow: 'hidden', padding: 0 } : undefined}>
+                {profile.avatarDataUrl ? (
+                  <img src={profile.avatarDataUrl} alt={isAr ? 'صورة الملف الشخصي' : 'Profile photo'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : avatarInitial || <NuqtaIcon name="user" className="w-5 h-5" />}
               </span>
               <div>
                 <strong>{profile.name || (isAr ? 'المستخدم' : 'User')}</strong>
                 <small>{isAr ? 'بيانات محفوظة محلياً وبشكل خاص' : 'Stored locally and privately'}</small>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mb-4">
+              <input ref={avatarInputRef} type="file" accept="image/*" className="sr-only" aria-label={isAr ? 'اختيار صورة' : 'Choose profile photo'} onChange={handleAvatarFile} />
+              <button type="button" className="btn secondary" onClick={() => avatarInputRef.current?.click()}>{isAr ? 'اختيار صورة' : 'Choose photo'}</button>
+              {profile.avatarDataUrl && <button type="button" className="btn secondary" onClick={() => { updateProfileAvatar(undefined); setAvatarStatus(isAr ? 'تمت إزالة الصورة.' : 'Photo removed.'); }}>{isAr ? 'إزالة الصورة' : 'Remove photo'}</button>}
+              {avatarStatus && <small role="status">{avatarStatus}</small>}
             </div>
 
             <form onSubmit={handleSaveName} className="space-y-3">
@@ -306,6 +368,10 @@ export const ProfileView: React.FC = () => {
             </div>
           </div>
 
+          {/* Extensions & Studios: capability management belongs inside Settings. */}
+          <ExtensionsStudiosSettings isAr={isAr} />
+          <ProductivityConnectionsSettings isAr={isAr} />
+
           {/* Preferences Section */}
           <div className="panel settings-section">
             <h2>{isAr ? 'التفضيلات والمظهر' : 'Preferences & Theme'}</h2>
@@ -350,6 +416,43 @@ export const ProfileView: React.FC = () => {
                 <NuqtaIcon name={profile.theme === 'dark' ? 'moon' : 'sun'} className="w-3.5 h-3.5" />
                 <span>{profile.theme === 'dark' ? (isAr ? 'داكن' : 'Dark') : (isAr ? 'فاتح' : 'Light')}</span>
               </button>
+            </div>
+
+            <div className="field theme-accent-field">
+              <label>{isAr ? 'لون التطبيق' : 'App accent color'}</label>
+              <small className="block text-[var(--fs-micro)] text-[var(--text-tertiary)]">
+                {isAr
+                  ? 'اختر اللون الذي يظهر في أزرار التطبيق وروابطه ومؤشراته، في المظهرين الفاتح والداكن.'
+                  : 'Choose the color used for app buttons, links, and highlights in both themes.'}
+              </small>
+              <div className="theme-accent-options" role="group" aria-label={isAr ? 'ألوان التطبيق' : 'App colors'}>
+                {ACCENT_PRESETS.map(({ name, color }) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className="theme-accent-swatch"
+                    style={{ '--swatch-color': color } as React.CSSProperties}
+                    aria-label={isAr ? name.ar : name.en}
+                    aria-pressed={profile.accentColor?.toLowerCase() === color}
+                    title={isAr ? name.ar : name.en}
+                    onClick={() => updateProfileAccentColor(color)}
+                  />
+                ))}
+                <label className="theme-accent-picker">
+                  <span>{isAr ? 'لون مخصص' : 'Custom color'}</span>
+                  <input
+                    type="color"
+                    aria-label={isAr ? 'اختر لوناً مخصصاً' : 'Choose a custom color'}
+                    value={profile.accentColor ?? '#269f70'}
+                    onChange={(event) => updateProfileAccentColor(event.target.value)}
+                  />
+                </label>
+                {profile.accentColor && (
+                  <button type="button" className="btn small subtle" onClick={() => updateProfileAccentColor(undefined)}>
+                    {isAr ? 'استعادة الأخضر الافتراضي' : 'Restore default green'}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

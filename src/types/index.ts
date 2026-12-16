@@ -1,6 +1,8 @@
 import type { PrebuiltExercise } from '../lib/exerciseTypes';
+import type { StudioInstallation } from '../../studio-marketplace/shared/schema';
 
 export type { PrebuiltExercise } from '../lib/exerciseTypes';
+export type { StudioInstallation } from '../../studio-marketplace/shared/schema';
 export * from './projects';
 
 export type PriorityLevel = 1 | 2 | 3 | 4; // 1: Urgent & Important, 2: Important, 3: Urgent, 4: Neither (Eisenhower)
@@ -128,6 +130,23 @@ export interface QuranRevisionSchedule {
   weeklyTargetRevisionMinutes: number;
 }
 
+export interface QuranPersonalPlan {
+  targetSurahNumber: number;
+  targetAyahNumber: number;
+  targetMonths: number;
+  daysPerWeek: number;
+  studyDays: number[];
+  minutesPerDay: number;
+  method: 'ayah_repeat' | 'page_chunks' | 'listen_repeat';
+  teacherSupport: 'teacher' | 'self' | 'family';
+}
+
+export interface QuranJuzBoundary {
+  juzNumber: number;
+  surahNumber: number;
+  ayahNumber: number;
+}
+
 export interface QuranHabitData {
   surahs: SurahMemorizationState[]; // 114 Surahs tracking states
   sessions: QuranSessionLog[];
@@ -138,6 +157,7 @@ export interface QuranHabitData {
   totalRevisionMinutes: number;
   dailyTargetAyahs: number;
   activeSurahNumber: number; // Surah currently being memorized
+  personalPlan?: QuranPersonalPlan;
 }
 
 // ==========================================
@@ -645,9 +665,15 @@ export interface FocusSession {
   durationMinutes: number;
   targetMinutes: number;
   interruptionCount: number;
+  /** Self-reported distraction intensity after the focus session (0 = none, 5 = severe). */
+  distractionLevel?: 0 | 1 | 2 | 3 | 4 | 5;
+  /** Self-reported perceived focus quality (1 = very low, 5 = excellent). */
+  focusQuality?: 1 | 2 | 3 | 4 | 5;
+  /** Main distraction sources selected after the session. */
+  distractionSources?: string[];
   notes?: string;
   preMood: 1 | 2 | 3 | 4 | 5;
-  postMood: 1 | 2 | 3 | 4 | 5;
+  postMood?: 1 | 2 | 3 | 4 | 5;
   productivityScore: 1 | 2 | 3 | 4 | 5;
   completedAt: string;
 }
@@ -701,8 +727,12 @@ export interface JournalEntry {
 
 export interface UserProfile {
   name: string;
+  /** Optional locally stored profile image (compressed data URL). */
+  avatarDataUrl?: string;
   email?: string;
   theme: 'dark' | 'light' | 'midnight-gold' | 'monochrome';
+  /** Optional user-selected accent hue, stored as a validated #RRGGBB value. */
+  accentColor?: string;
   language: 'en' | 'ar';
   experiencePoints: number;
   level: number;

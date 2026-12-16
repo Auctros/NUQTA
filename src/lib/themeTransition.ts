@@ -13,13 +13,28 @@ type DocumentWithViewTransition = Document & {
 
 let activeTransition: ViewTransitionLike | null = null;
 
-export function applyThemeClass(theme: UserProfile['theme']): void {
+export function applyThemeClass(theme: UserProfile['theme'], accentColor?: string): void {
   if (typeof document === 'undefined') return;
   const isLight = theme === 'light';
-  document.documentElement.classList.toggle('light-mode', isLight);
-  document.body?.classList.toggle('light-mode', isLight);
+  const root = document.documentElement;
+  const body = document.body;
+  root.classList.toggle('light-mode', isLight);
+  body?.classList.toggle('light-mode', isLight);
+  const safeAccent = typeof accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(accentColor)
+    ? accentColor.toLowerCase()
+    : undefined;
+  [root, body].forEach((element) => {
+    if (!element) return;
+    if (safeAccent) {
+      element.dataset.userAccent = 'true';
+      element.style.setProperty('--user-accent', safeAccent);
+    } else {
+      delete element.dataset.userAccent;
+      element.style.removeProperty('--user-accent');
+    }
+  });
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', isLight ? '#f4f6f4' : '#0b0f13');
+  if (meta) meta.setAttribute('content', safeAccent || (isLight ? '#f4f6f4' : '#0b0f13'));
 }
 
 export function isThemeTransitionActive(): boolean {
@@ -63,11 +78,12 @@ function isConstrainedDevice(): boolean {
 export function runLiquidThemeTransition(
   currentTheme: UserProfile['theme'],
   targetTheme: UserProfile['theme'],
-  commitStore: () => void
+  commitStore: () => void,
+  accentColor?: string
 ): void {
   if (currentTheme === targetTheme) {
     commitStore();
-    applyThemeClass(targetTheme);
+    applyThemeClass(targetTheme, accentColor);
     return;
   }
 
@@ -83,7 +99,7 @@ export function runLiquidThemeTransition(
     !prefersReducedMotion();
 
   if (!canUseViewTransition) {
-    applyThemeClass(targetTheme);
+    applyThemeClass(targetTheme, accentColor);
     commitStore();
     return;
   }
@@ -104,17 +120,17 @@ export function runLiquidThemeTransition(
       root.classList.add('theme-liquid-snap');
       try {
         flushSync(() => {
-          applyThemeClass(targetTheme);
+          applyThemeClass(targetTheme, accentColor);
           commitStore();
         });
       } catch {
-        applyThemeClass(targetTheme);
+        applyThemeClass(targetTheme, accentColor);
         commitStore();
       }
     });
   } catch {
     root.classList.remove('theme-liquid-transition', 'theme-liquid-simple', 'theme-liquid-snap');
-    applyThemeClass(targetTheme);
+    applyThemeClass(targetTheme, accentColor);
     commitStore();
     return;
   }

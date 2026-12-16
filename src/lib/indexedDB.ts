@@ -6,11 +6,11 @@
 
 const DB_NAME = 'nuqta_local_db';
 /**
- * v3 adds `notifications`; v4 adds `courses`; v5 adds `projects`. Bumping the version is
+ * v3 adds `notifications`; v4 adds `courses`; v5 adds `projects`; v6 adds `canvas`; v7 adds studio installs.
  * what runs `onupgradeneeded` so an existing install gains the new store instead of
  * silently mirroring nothing.
  */
-const DB_VERSION = 5;
+const DB_VERSION = 7;
 
 export const STORES = {
   TASKS: 'tasks',
@@ -27,6 +27,8 @@ export const STORES = {
   HISTORY_AUDIT: 'history_audit',
   NOTIFICATIONS: 'notifications',
   COURSES: 'courses',
+  CANVAS: 'canvas',
+  STUDIO_INSTALLS: 'studio_installs',
   META: 'meta'
 } as const;
 
@@ -120,6 +122,15 @@ export function openNuqtaDB(): Promise<IDBDatabase> {
         const store = db.createObjectStore(STORES.COURSES, { keyPath: 'id' });
         store.createIndex('playlistId', 'playlistId', { unique: false });
         store.createIndex('createdAt', 'createdAt', { unique: false });
+      }
+
+      // v6: the visual canvas is a single local-only board.
+      if (!db.objectStoreNames.contains(STORES.CANVAS)) {
+        db.createObjectStore(STORES.CANVAS, { keyPath: 'id' });
+      }
+
+      if (!db.objectStoreNames.contains(STORES.STUDIO_INSTALLS)) {
+        db.createObjectStore(STORES.STUDIO_INSTALLS, { keyPath: 'id' });
       }
 
       if (!db.objectStoreNames.contains(STORES.META)) {

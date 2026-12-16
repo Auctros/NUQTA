@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "money-studio",
+  "version": "1.0.0",
+  "minimumNuqtaVersion": "0.1.0",
+  "runtime": "nuqta-web-pwa",
+  "name": { "en": "Money Studio", "ar": "استوديو المال" },
+  "description": { "en": "Review your spending locally and connect small money actions to your goals.", "ar": "راجع إنفاقك محليًا واربط الخطوات المالية الصغيرة بأهدافك." },
+  "category": "productivity",
+  "icon": "wallet",
+  "permissions": ["expenses:read", "goals:read", "notes:local"],
+  "blocks": [
+    { "type": "intro", "title": { "en": "Make money visible", "ar": "انظر إلى مالك بوضوح" }, "body": { "en": "Use this space to reflect on one decision at a time. Your finance records stay on this device.", "ar": "استخدم المساحة للتفكير في قرار واحد كل مرة. تظل سجلاتك المالية على جهازك." } },
+    { "type": "expense-summary", "title": { "en": "This month's flow", "ar": "حركة هذا الشهر" } },
+    { "type": "goal-list", "title": { "en": "Financial goals", "ar": "الأهداف المالية" }, "limit": 5 },
+    { "type": "personal-note", "id": "money-intention", "title": { "en": "Money intention", "ar": "نية مالية" }, "placeholder": { "en": "What is one thoughtful money choice for today?", "ar": "ما الاختيار المالي المدروس الذي تريد القيام به اليوم؟" } }
+  ]
+}

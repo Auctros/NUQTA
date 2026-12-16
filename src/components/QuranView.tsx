@@ -3,10 +3,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import { usePersistedViewTab } from '../lib/useNavigation';
 import { QURAN_SURAHS, TOTAL_QURAN_AYAHS, TOTAL_QURAN_SURAHS, getSurahMeta } from '../lib/quranData';
-import { QuranSessionType, QuranRecitationQuality, QuranSurahStatus, SurahMemorizationState } from '../types';
+import { QuranSessionType, QuranRecitationQuality, QuranSurahStatus, SurahMemorizationState, QuranPersonalPlan } from '../types';
 import { Button, NuqtaSelect } from './ui';
 import { dialogs } from './ui/dialogController';
 import { NuqtaIcon, IconName } from './NuqtaIcon';
+import { QuranPlanSetup } from './QuranPlanSetup';
+import { buildQuranPlan, nextUnmemorizedAyah } from '../lib/quranPlan';
+import { weekDayLabel } from '../lib/week';
 import {
   StudioFrame,
   StudioSection,
@@ -80,6 +83,7 @@ export const QuranView: React.FC = () => {
   const [mistakesCount, setMistakesCount] = useState<number>(0);
   const [sessionNotes, setSessionNotes] = useState<string>('');
   const [composerSaved, setComposerSaved] = useState(false);
+  const [planSetupOpen, setPlanSetupOpen] = useState(false);
 
   const [mapSearch, setMapSearch] = useState<string>('');
   const [mapStatusFilter, setMapStatusFilter] = useState<'all' | DerivedStatus>('all');
@@ -137,9 +141,14 @@ export const QuranView: React.FC = () => {
   const assignment = useMemo(() => {
     const meta = getSurahMeta(selectedSurahNumber);
     const st = stateOf(selectedSurahNumber);
-    const last = st?.memorizedAyahsRanges?.[st.memorizedAyahsRanges.length - 1];
-    const start = last && last.end < meta.totalAyahs ? last.end + 1 : 1;
-    const end = Math.min(meta.totalAyahs, start + (quranData?.dailyTargetAyahs || 10) - 1);
+    let start = 1;
+    for (const range of st?.memorizedAyahsRanges || []) {
+      if (range.start > start) break;
+      start = Math.max(start, range.end + 1);
+    }
+    const plan = quranData?.personalPlan;
+    const targetEnd = plan?.targetSurahNumber === selectedSurahNumber ? plan.targetAyahNumber : meta.totalAyahs;
+    const end = Math.min(targetEnd, meta.totalAyahs, start + (quranData?.dailyTargetAyahs || 10) - 1);
     return { meta, start, end };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSurahNumber, surahsState, quranData?.dailyTargetAyahs]);
@@ -183,14 +192,40 @@ export const QuranView: React.FC = () => {
     return true;
   });
 
-  const handleInitQuranHabit = () =>
+  const handleInitQuranHabit = (personalPlan: QuranPersonalPlan, memorizedSurahs: SurahMemorizationState[]) => {
+    const planDraft = buildQuranPlan(personalPlan, memorizedSurahs);
+    const knownAyahs = memorizedSurahs.reduce((sum, surah) => sum + surah.memorizedAyahsCount, 0);
+    const activeSurahNumber = nextUnmemorizedAyah(memorizedSurahs).surahNumber;
     createHabit({
       name: isAr ? 'حفظ ومراجعة القرآن الكريم' : 'Quran Memorization & Revision',
-      anchor: isAr ? 'بعد صلاة الفجر -> أحفظ نصف صفحة وأراجع ورداً' : 'After Fajr prayer -> memorize & review wird',
+      anchor: isAr ? 'في وقت الحفظ الذي اخترته -> ورد حفظ ومراجعة' : 'At my chosen Quran time -> memorize and revise',
       category: 'learning',
-      timeOfDay: 'morning',
-      specializedType: 'quran'
+      timeOfDay: 'anytime',
+      frequency: 'custom',
+      customDays: personalPlan.studyDays,
+      specializedType: 'quran',
+      quranData: {
+        surahs: memorizedSurahs,
+        sessions: [],
+        revisionSchedule: {
+          dailyWirdJuz: knownAyahs ? Math.max(0.25, Number((knownAyahs / 600).toFixed(2))) : 0,
+          revisionCycleDays: 7,
+          currentReviewSurahs: memorizedSurahs.filter((surah) => surah.memorizedAyahsCount > 0).map((surah) => surah.surahNumber),
+          targetDailyAyahs: Math.max(1, planDraft.dailyTargetAyahs),
+          weeklyTargetRevisionMinutes: Math.round(personalPlan.minutesPerDay * personalPlan.daysPerWeek * 0.45)
+        },
+        totalAyahsMemorized: knownAyahs,
+        totalSurahsCompleted: memorizedSurahs.filter((surah) => surah.status === 'completed').length,
+        totalMemorizationMinutes: 0,
+        totalRevisionMinutes: 0,
+        dailyTargetAyahs: Math.max(1, planDraft.dailyTargetAyahs),
+        activeSurahNumber,
+        personalPlan
+      }
     });
+    setSelectedSurahNumber(activeSurahNumber);
+    setPlanSetupOpen(false);
+  };
 
   const openComposer = (type: QuranSessionType, surah = selectedSurahNumber, start?: number, end?: number) => {
     setSessionType(type);
@@ -264,22 +299,22 @@ export const QuranView: React.FC = () => {
             </p>
           </div>
         </header>
-        <StudioSection>
+        {planSetupOpen ? <QuranPlanSetup isAr={isAr} onStart={handleInitQuranHabit} /> : <StudioSection>
           <StudioEmpty
             icon="book"
             title={isAr ? 'ابدأ رحلتك في حفظ كتاب الله' : 'Initialize your Quran sanctuary'}
             description={
               isAr
-                ? 'خريطة تفاعلية لـ 114 سورة، دمج ذكي لنطاقات الآيات، وجدول مراجعة مخصص للحفظ القريب والبعيد.'
-                : 'Interactive 114-surah map, strict non-duplicate interval tracking, and a custom revision cadence.'
+                ? 'ابدأ بتحديد محفوظك وهدفك ووقتك المتاح. بعدها تتكوّن خطة يومية تجمع الحفظ الجديد بالمراجعة.'
+                : 'Tell us what you know, where you want to go, and how much time you have. We will shape a daily memorization and revision plan.'
             }
             action={
-              <Button variant="primary" onClick={handleInitQuranHabit}>
-                {isAr ? 'تفعيل استوديو القرآن' : 'Enable Quran Studio'}
+              <Button variant="primary" onClick={() => setPlanSetupOpen(true)}>
+                {isAr ? 'إنشاء خطتي الشخصية' : 'Build my personal plan'}
               </Button>
             }
           />
-        </StudioSection>
+        </StudioSection>}
       </div>
     );
   }
@@ -529,6 +564,18 @@ export const QuranView: React.FC = () => {
       {/* ============================ OVERVIEW ============================ */}
       {!composer && activeTab === 'overview' && (
         <div className="space-y-[var(--sp-4)]">
+          {quranData?.personalPlan && (
+            <StudioSection title={isAr ? 'خطتك الشخصية' : 'Your personal plan'}>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="studio-tile"><span className="text-[var(--fs-micro)] text-[var(--text-tertiary)]">{isAr ? 'الوجهة' : 'Destination'}</span><strong className="mt-1 block text-sm text-[var(--text-primary)]">{surahLabel(quranData.personalPlan.targetSurahNumber)} · {isAr ? 'آية' : 'Ayah'} {quranData.personalPlan.targetAyahNumber}</strong></div>
+                <div className="studio-tile"><span className="text-[var(--fs-micro)] text-[var(--text-tertiary)]">{isAr ? 'الإيقاع' : 'Cadence'}</span><strong className="mt-1 block text-sm text-[var(--text-primary)]">{quranData.personalPlan.daysPerWeek} {isAr ? 'أيام ·' : 'days ·'} {quranData.personalPlan.targetMonths} {isAr ? 'شهرًا' : 'months'}</strong><span className="mt-1 block text-[var(--fs-micro)] text-[var(--text-secondary)]">{quranData.personalPlan.studyDays.map((dow) => weekDayLabel(dow, isAr)).join(' · ')}</span></div>
+                <div className="studio-tile"><span className="text-[var(--fs-micro)] text-[var(--text-tertiary)]">{isAr ? 'الورد الجديد' : 'New lesson'}</span><strong className="mt-1 block text-sm text-[var(--text-primary)]">{quranData.dailyTargetAyahs} {isAr ? 'آيات تقريبًا في يوم الحفظ' : 'ayahs per study day'}</strong></div>
+                <div className="studio-tile"><span className="text-[var(--fs-micro)] text-[var(--text-tertiary)]">{isAr ? 'وقت متاح' : 'Time budget'}</span><strong className="mt-1 block text-sm text-[var(--text-primary)]">{quranData.personalPlan.minutesPerDay} {isAr ? 'دقيقة يوميًا' : 'minutes per day'}</strong></div>
+              </div>
+              <p className="mt-3 text-xs leading-5 text-[var(--text-secondary)]">{isAr ? `طريقة الحفظ: ${quranData.personalPlan.method === 'ayah_repeat' ? 'آية آية مع الاستماع والتكرار' : quranData.personalPlan.method === 'page_chunks' ? 'مقاطع صغيرة ثم ربط الصفحة' : 'استماع متكرر ثم تسميع'}. التسميع: ${quranData.personalPlan.teacherSupport === 'teacher' ? 'مع معلّم' : quranData.personalPlan.teacherSupport === 'family' ? 'مع أحد أفراد الأسرة' : 'مراجعة ذاتية'}.` : `Method: ${quranData.personalPlan.method === 'ayah_repeat' ? 'ayah-by-ayah listening and repetition' : quranData.personalPlan.method === 'page_chunks' ? 'small sections, then connect the page' : 'repeat listening, then recite'}. Recitation check: ${quranData.personalPlan.teacherSupport === 'teacher' ? 'with a teacher' : quranData.personalPlan.teacherSupport === 'family' ? 'with family' : 'self-check'}.`}</p>
+              <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">{isAr ? 'ابدأ بالمراجعة القريبة والقديمة قبل الحفظ الجديد. الخطة نقطة بداية: راجع الحمل بعد أسبوع وخفّف الورد إذا تراجعت جودة التسميع.' : 'Start with recent and older revision before new memorization. Treat this as a starting point: review after a week and reduce the new portion if recitation quality slips.'}</p>
+            </StudioSection>
+          )}
           <div className="grid gap-[var(--sp-4)] lg:grid-cols-3">
             <StudioSection className="lg:col-span-2">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center">

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NUQTA Companion</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="mark">N<span>.</span></div>
+      <div><h1>NUQTA</h1><p>Browser Companion</p></div>
+      <span class="status" aria-label="local-first">LOCAL</span>
+    </header>
+    <section class="intro">
+      <p class="eyebrow">CAPTURE KNOWLEDGE</p>
+      <h2>Send this playlist<br>straight to NUQTA.</h2>
+      <p class="muted">Capture the playlist and add it directly to Courses Studio on this computer.</p>
+    </section>
+    <div id="notice" class="notice">Open a YouTube playlist and keep NUQTA open in another browser tab.</div>
+    <section id="preview" class="preview hidden">
+      <div class="cover" id="cover">▶</div>
+      <div class="meta"><h3 id="title">Playlist</h3><p id="channel">Channel</p><p id="count" class="count">0 lessons</p></div>
+    </section>
+    <button id="capture" class="primary">Send playlist to NUQTA</button>
+    <p class="foot">Keep the local NUQTA app open in another tab. The playlist is sent only after a successful connection.</p>
+  </main>
+  <script src="capture.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

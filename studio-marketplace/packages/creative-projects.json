@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "creative-projects",
+  "version": "1.0.0",
+  "minimumNuqtaVersion": "0.1.0",
+  "runtime": "nuqta-web-pwa",
+  "name": { "en": "Creative Projects", "ar": "المشروعات الإبداعية" },
+  "description": { "en": "Turn loose ideas into small creative steps and visible milestones.", "ar": "حوّل الأفكار المتفرقة إلى خطوات إبداعية صغيرة ومراحل واضحة." },
+  "category": "creative",
+  "icon": "brush",
+  "permissions": ["tasks:read", "tasks:write", "goals:read", "notes:local"],
+  "blocks": [
+    { "type": "intro", "title": { "en": "Make room for ideas", "ar": "اترك مساحة للأفكار" }, "body": { "en": "Capture the next small action, not the whole finished project. Let your creative work grow at its own pace.", "ar": "سجّل الخطوة الصغيرة التالية بدل التفكير في المشروع كاملًا. دع عملك الإبداعي ينمو بإيقاعه." } },
+    { "type": "goal-list", "title": { "en": "Creative goals", "ar": "أهداف إبداعية" }, "limit": 5 },
+    { "type": "task-list", "title": { "en": "Next creative steps", "ar": "الخطوات الإبداعية التالية" }, "limit": 5 },
+    { "type": "personal-note", "id": "idea", "title": { "en": "Idea in progress", "ar": "فكرة قيد التطوير" }, "placeholder": { "en": "What are you exploring?", "ar": "ما الفكرة التي تستكشفها؟" } }
+  ]
+}

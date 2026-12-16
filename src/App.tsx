@@ -46,6 +46,8 @@ import { WalkingView } from './components/WalkingView';
 import { CoursesView } from './components/CoursesView';
 import { ArchiveHistoryView } from './components/ArchiveHistoryView';
 import { TimelineWorkspace } from './components/timeline/TimelineWorkspace';
+import { CanvasView } from './components/CanvasView';
+import { GamificationView } from './components/GamificationView';
 import { useNuqtaReminders } from './lib/useNuqtaReminders';
 import { CommandPalette, CommandItem } from './components/CommandPalette';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -250,8 +252,8 @@ export default function App() {
 
   // Sync html and body theme classes reliably on load and theme changes
   useEffect(() => {
-    applyThemeClass(profile.theme);
-  }, [profile.theme]);
+    applyThemeClass(profile.theme, profile.accentColor);
+  }, [profile.theme, profile.accentColor]);
 
   // The narrow-screen sidebar behaves as a drawer over the page, so it takes a
   // place on the overlay stack. Its own z-index decides the ranking, which is
@@ -493,6 +495,7 @@ export default function App() {
   const workspaceNav: NavDef[] = [
     { id: 'tasks', label: isAr ? 'المهام' : 'Tasks', icon: 'check-square' },
     { id: 'projects', label: isAr ? 'المشاريع' : 'Projects', icon: 'blocks' },
+    { id: 'canvas', label: isAr ? 'لوحة الأفكار' : 'Canvas', icon: 'layers' },
     { id: 'goals', label: isAr ? 'الأهداف' : 'Goals', icon: 'target' },
     { id: 'focus', label: isAr ? 'التركيز' : 'Focus', icon: 'timer' }
   ];
@@ -521,6 +524,7 @@ export default function App() {
     { id: 'finance', label: isAr ? 'المال' : 'Money', icon: 'wallet' },
     { id: 'journal', label: isAr ? 'اليوميات' : 'Journal', icon: 'notebook' },
     { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' },
+    { id: 'rewards', label: isAr ? 'المكافآت والاستمرارية' : 'Gamification', shortLabel: isAr ? 'المكافآت' : 'Rewards', icon: 'trophy' },
     { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', shortLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' }
   ];
 
@@ -662,6 +666,7 @@ export default function App() {
       case 'health': return isAr ? 'الصحة' : 'Health';
       case 'journal': return isAr ? 'اليوميات' : 'Journal';
       case 'insights': return isAr ? 'الرؤى والأنماط' : 'Insights & Patterns';
+      case 'rewards': return isAr ? 'المكافآت والاستمرارية' : 'Gamification & Streaks';
       case 'archive': return isAr ? 'الذاكرة الشاملة والأرشيف الموحد' : 'Universal Archive & History';
       case 'profile': return isAr ? 'الملف الشخصي والإعدادات' : 'Profile & Settings';
       case 'simulator': return isAr ? 'محاكي التراكم' : '"What If" Simulator';
@@ -884,8 +889,10 @@ export default function App() {
           onBlur={hideCollapsedTooltip}
           className="profile-row"
         >
-          <span className="avatar">
-            {profile.name ? (
+          <span className="avatar" style={profile.avatarDataUrl ? { overflow: 'hidden', padding: 0 } : undefined}>
+            {profile.avatarDataUrl ? (
+              <img src={profile.avatarDataUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ) : profile.name ? (
               profile.name.charAt(0)
             ) : (
               <NuqtaIcon name="user" className="w-4 h-4" />
@@ -1008,7 +1015,7 @@ export default function App() {
         </header>
 
         {/* Page Content */}
-        <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-todo-centered' : ''}`}>
+        <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-home-page' : ''}`}>
           {activeNavTab === 'today' && <DashboardView />}
           {activeNavTab === 'tasks' && <TasksView />}
           {activeNavTab === 'habits' && <HabitsView />}
@@ -1020,12 +1027,14 @@ export default function App() {
           {activeNavTab === 'courses' && <CoursesView isAr={isAr} />}
           {activeNavTab === 'goals' && <GoalsView />}
           {activeNavTab === 'projects' && <ProjectsView />}
+          {activeNavTab === 'canvas' && <CanvasView />}
           {activeNavTab === 'focus' && <FocusView />}
           {activeNavTab === 'calendar' && <CalendarView />}
           {activeNavTab === 'finance' && <FinanceView />}
           {activeNavTab === 'health' && <HealthView />}
           {activeNavTab === 'journal' && <JournalView />}
           {activeNavTab === 'insights' && <InsightsView />}
+          {activeNavTab === 'rewards' && <GamificationView />}
           {activeNavTab === 'timeline' && <TimelineWorkspace />}
           {activeNavTab === 'archive' && <ArchiveHistoryView />}
           {activeNavTab === 'profile' && <ProfileView />}

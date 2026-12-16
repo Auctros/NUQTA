@@ -1,248 +1,36 @@
-import { localDateKey } from '../lib/dateKey';
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
-import { NuqtaIcon } from './NuqtaIcon';
-import { feedback } from './ui/dialogController';
 import { useCreateIntent } from './ui/CreateMenu';
-import confetti from 'canvas-confetti';
 
-export const JournalView: React.FC = () => {
-  const { journalEntries, saveJournalEntry, profile, setActiveNavTab } = useNuqtaStore();
-  const isAr = profile.language === 'ar';
-  const todayStr = localDateKey();
-
-  const existingToday = journalEntries.find((j) => j.date === todayStr);
-
-  const [mood, setMood] = useState<number>(existingToday?.mood || 4);
-  const [well, setWell] = useState(existingToday?.whatWentWell || '');
-  const [drained, setDrained] = useState(existingToday?.whatDrainedEnergy || '');
-  const [tomorrow, setTomorrow] = useState(existingToday?.planForTomorrow || '');
-  const [gratitude, setGratitude] = useState((existingToday?.gratitudeList || [])[0] || '');
-
-  // The composer is always on screen, so "create a journal entry" means putting
-  // the caret in it rather than opening a form that is already open.
-  useCreateIntent('journal', () => {
-    const first = document.querySelector<HTMLTextAreaElement>('.journal-editor textarea');
-    first?.focus();
-    first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  });
-
-  const moods: { bars: number; labelAr: string; labelEn: string; val: number }[] = [
-    { bars: 1, labelAr: 'مستنزف جداً', labelEn: 'Drained', val: 1 },
-    { bars: 2, labelAr: 'طاقة منخفضة', labelEn: 'Low Energy', val: 2 },
-    { bars: 3, labelAr: 'محايد ومستقر', labelEn: 'Neutral', val: 3 },
-    { bars: 4, labelAr: 'جيد وإيجابي', labelEn: 'Good', val: 4 },
-    { bars: 5, labelAr: 'طاقة عالية ومزدهر', labelEn: 'Great', val: 5 }
-  ];
-
-  // Five ascending bars; mood n lights up n bars. Textual label carries the
-  // meaning for screen readers, so no emoji glyph is needed.
-  const moodBars = (level: number) => (
-    <span className="mood-bars" aria-hidden="true">
-      {[1, 2, 3, 4, 5].map((i) => (
-        <span key={i} className={`mood-bar ${i <= level ? 'on' : ''}`} />
-      ))}
-    </span>
-  );
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!well.trim() && !drained.trim() && !tomorrow.trim() && !gratitude.trim()) return;
-
-    saveJournalEntry({
-      date: todayStr,
-      whatWentWell: well.trim(),
-      whatDrainedEnergy: drained.trim(),
-      planForTomorrow: tomorrow.trim(),
-      gratitudeList: gratitude.trim() ? [gratitude.trim()] : [],
-      mood: mood as any,
-      isEncrypted: false
-    });
-
-    try {
-      confetti({ particleCount: 35, spread: 60, origin: { y: 0.7 } });
-    } catch {}
-
-    feedback.success(isAr ? 'تم حفظ تأمل اليوم بنجاح في جهازك!' : 'Reflection saved locally.');
-  };
-
-  return (
-    <div className="space-y-6" dir={isAr ? 'rtl' : 'ltr'}>
-      {/* Page Heading */}
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">
-            <span className="line"></span>
-            <span>NUQTA / REFLECTION</span>
-          </div>
-          <h1>{isAr ? 'المذكرات والتأمل المسائي' : 'Journal & Reflection'}</h1>
-          <p>
-            {isAr
-              ? 'مراجعة يومية موجزة تفرغ الذهن من الأفكار العالقة وتمنحك وضوحاً كاملاً لما هو قادم.'
-              : 'A brief daily reflection to empty mental cache and sharpen what matters next.'}
-          </p>
-        </div>
-        <div className="heading-actions">
-          <button className="btn subtle" onClick={() => setActiveNavTab('insights')}>
-            <span>{isAr ? 'تحليلات الأنماط' : 'Insights'}</span>
-            <NuqtaIcon name="arrow" className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      <div className="journal-layout">
-        {/* Left Column: Journal Form */}
-        <section className="panel journal-editor">
-          <div className="journal-date-row">
-            <div>
-              <span className="eyebrow">{isAr ? 'تأمل اليوم' : "TODAY'S ENTRY"}</span>
-              <strong>
-                {new Date().toLocaleDateString(isAr ? 'ar-EG' : 'en-US', {
-                  weekday: 'long',
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric'
-                })}
-              </strong>
-            </div>
-            <span className="tag green">{isAr ? 'محلي وخاص' : 'Local Only'}</span>
-          </div>
-
-          <form onSubmit={handleSave}>
-            {/* Mood Picker */}
-            <div className="field">
-              <label className="field-label">{isAr ? 'كيف كانت حالتك الذهنية والجسدية اليوم؟' : 'Overall State Today'}</label>
-              <div className="mood-picker" role="group" aria-label="Mood picker">
-                {moods.map((m) => (
-                  <button
-                    key={m.val}
-                    type="button"
-                    className={`mood-button ${mood === m.val ? 'active' : ''}`}
-                    onClick={() => setMood(m.val)}
-                  >
-                    {moodBars(m.bars)}
-                    <small>{isAr ? m.labelAr : m.labelEn}</small>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Prompt 1 */}
-            <div className="prompt-block">
-              <label className="field-label" htmlFor="journal-well">
-                01 — {isAr ? 'ما الذي سار بشكل جيد اليوم؟ (حتى لو كان بسيطاً)' : 'What went well today, however small?'}
-              </label>
-              <textarea
-                id="journal-well"
-                className="textarea"
-                placeholder={isAr ? 'إنجاز مهمة، محادثة مريحة، المشي...' : 'A task completed, a quiet morning, a good conversation...'}
-                value={well}
-                onChange={(e) => setWell(e.target.value)}
-              />
-            </div>
-
-            {/* Prompt 2 */}
-            <div className="prompt-block">
-              <label className="field-label" htmlFor="journal-drained">
-                02 — {isAr ? 'ما الذي استنزف طاقتك أو أشتتك؟ (لاحظه دون أن تحاكم نفسك)' : 'What drained your energy or derailed focus?'}
-              </label>
-              <textarea
-                id="journal-drained"
-                className="textarea"
-                placeholder={isAr ? 'تصفح غير واعٍ، قلق زائد، تسويف في مهمة...' : 'Aimless browsing, overthinking, an unclear meeting...'}
-                value={drained}
-                onChange={(e) => setDrained(e.target.value)}
-              />
-            </div>
-
-            {/* Prompt 3 */}
-            <div className="prompt-block">
-              <label className="field-label" htmlFor="journal-tomorrow">
-                03 — {isAr ? 'أولوية واحدة واضحة وخطوة صغيرة للغد؟' : 'One non-negotiable priority for tomorrow?'}
-              </label>
-              <textarea
-                id="journal-tomorrow"
-                className="textarea"
-                placeholder={isAr ? 'الشيء الوحيد الذي إن أنجزته سيعتبر الغد ناجحاً...' : 'The single action that will make tomorrow successful...'}
-                value={tomorrow}
-                onChange={(e) => setTomorrow(e.target.value)}
-              />
-            </div>
-
-            {/* Gratitude Prompt */}
-            <div className="prompt-block">
-              <label className="field-label" htmlFor="journal-gratitude">
-                <NuqtaIcon name="sparkle" className="w-3.5 h-3.5 inline-block" /> — {isAr ? 'شيء تشعر بالامتنان والتقدير لوجوده اليوم' : 'One thing you are genuinely grateful for'}
-              </label>
-              <input
-                id="journal-gratitude"
-                className="input"
-                placeholder={isAr ? 'شخص، لحظة هدوء، صحة، كوب شاي...' : 'A person, a peaceful moment, good health...'}
-                value={gratitude}
-                onChange={(e) => setGratitude(e.target.value)}
-              />
-            </div>
-
-            <div className="journal-actions">
-              <span className="small-muted">
-                {isAr ? '٣ دقائق مساءً تفرغ الذاكرة المؤقتة لمخك' : '3 minutes of evening reflection frees working memory'}
-              </span>
-              <button className="btn primary" type="submit">
-                {isAr ? 'حفظ التأمل' : 'Save Entry'}
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* Right Column: History & Privacy */}
-        <aside className="panel panel-pad">
-          <div className="panel-heading">
-            <div>
-              <h2>{isAr ? 'سجل التأملات السابقة' : 'Past Reflections'}</h2>
-              <p>{isAr ? 'مذكراتك الخاصة' : 'Personal journal history'}</p>
-            </div>
-            <span className="tag">{journalEntries.length}</span>
-          </div>
-
-          {journalEntries.length === 0 ? (
-            <div className="empty-inline">{isAr ? 'لا توجد تأملات مسجلة بعد' : 'No reflections logged yet'}</div>
-          ) : (
-            <div>
-              {journalEntries.slice(0, 6).map((entry) => {
-                const moodLevel = Math.min(5, Math.max(1, Number(entry.mood) || 3));
-                const snippet = entry.whatWentWell || entry.planForTomorrow || (entry.gratitudeList || [])[0] || '—';
-                return (
-                  <div key={entry.id} className="journal-history-item">
-                    <div className="journal-history-date">
-                      <strong>{entry.date}</strong>
-                      <small>{moodBars(moodLevel)}</small>
-                    </div>
-                    <p>{snippet.slice(0, 140)}</p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="subtle-line"></div>
-
-          {/* Privacy Note */}
-          <div className="privacy-note">
-            <span className="privacy-icon">
-              <NuqtaIcon name="lock" className="w-4 h-4" />
-            </span>
-            <div>
-              <strong>{isAr ? 'خصوصية مطلقة وتخزين محلي' : 'Absolute Privacy by Design'}</strong>
-              <p>
-                {isAr
-                  ? 'تدويناتك وتأملاتك لا تغادر متصفحك أبداً. لا يتم إرسالها إلى أي سيرفر خارجي أو ذكاء اصطناعي.'
-                  : 'Your journal stays strictly inside your browser local storage. Never uploaded, never mined.'}
-              </p>
-            </div>
-          </div>
-        </aside>
-      </div>
-    </div>
-  );
+type Page = { id:string; title:string; body:string; icon:string; cover:string; updated:string; favorite:boolean };
+const KEY='nuqta_notion_journal_v2';
+const COVERS=['linear-gradient(115deg,#203b35,#557b68,#b4c8a8)','linear-gradient(115deg,#3b2e48,#88739a,#d6c5df)','linear-gradient(115deg,#5a3734,#b77d70,#e6c7a7)','linear-gradient(115deg,#243d59,#6c98b5,#c4dce6)','linear-gradient(115deg,#66552d,#b6a45c,#e8dfb2)','linear-gradient(115deg,#30343a,#747b85,#c5c9ce)','linear-gradient(115deg,#2e4d43,#7aab8c,#d3e8c9)','linear-gradient(115deg,#60404d,#b68b9b,#ead0d7)'];
+const ICONS=['📓','📝','💭','🌱','🎯','📚','🧠','✨','🗓️','💡','🪴','☕','🌙','🧭','🎨','🔖'];
+const createPage=(title='صفحة جديدة'):Page=>({id:crypto.randomUUID(),title,body:'',icon:'📓',cover:COVERS[0],updated:new Date().toISOString(),favorite:false});
+const loadPages=():Page[]=>{try{const raw=localStorage.getItem(KEY);if(raw){const data=JSON.parse(raw);if(Array.isArray(data)&&data.length)return data;}}catch{}return [createPage('مساحة الكتابة'),createPage('أفكار وملاحظات'),createPage('مراجعة يومية')];};
+const css = '.nqj{display:flex;min-height:calc(100vh - 116px);border:1px solid var(--border);border-radius:18px;overflow:hidden;background:var(--panel);color:var(--text);box-shadow:0 10px 35px #00000012}.nqj *{box-sizing:border-box}.nqj-side{width:250px;flex:0 0 250px;background:var(--panel-2);border-inline-end:1px solid var(--border);padding:15px 10px;display:flex;flex-direction:column;gap:12px}.nqj-brand{display:flex;align-items:center;gap:9px;padding:5px 8px;font-size:14px;font-weight:800}.nqj-mark{display:grid;place-items:center;width:29px;height:29px;border-radius:9px;background:var(--accent);color:var(--accent-ink)}.nqj-search{display:flex;gap:7px;align-items:center;border:1px solid var(--border);background:var(--panel);border-radius:9px;padding:7px 9px;color:var(--muted)}.nqj-search input{width:100%;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:12px}.nqj-action,.nqj-row{display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--muted);padding:8px 9px;border-radius:8px;font:inherit;font-size:12px;cursor:pointer;text-align:start;width:100%}.nqj-action:hover,.nqj-row:hover,.nqj-row.sel{background:var(--surface-active);color:var(--text)}.nqj-label{padding:5px 9px;color:var(--muted-2);font-size:10px;font-weight:700;letter-spacing:.09em}.nqj-pages{overflow:auto;display:flex;flex-direction:column;gap:2px}.nqj-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nqj-foot{margin-top:auto;border-top:1px solid var(--border);padding:12px 8px 0;color:var(--muted);font-size:11px;line-height:1.7}.nqj-main{flex:1;min-width:0;position:relative;display:flex;flex-direction:column}.nqj-top{height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 15px;border-bottom:1px solid var(--border-soft);color:var(--muted);font-size:11px}.nqj-top button,.nqj-toolbar button{border:0;background:transparent;color:var(--muted);border-radius:7px;padding:7px 9px;cursor:pointer;font:inherit}.nqj-top button:hover,.nqj-toolbar button:hover{background:var(--surface-active);color:var(--text)}.nqj-cover{height:175px;background-size:cover;background-position:center;position:relative}.nqj-cover button{position:absolute;bottom:12px;inset-inline-end:15px;border:1px solid #ffffff44;border-radius:8px;background:#111a;color:white;padding:6px 10px;font:inherit;font-size:11px;cursor:pointer}.nqj-content{width:min(780px,100%);margin:auto;padding:0 45px 65px;flex:1}.nqj-icon{font-size:42px;background:transparent;border:0;cursor:pointer;padding:2px 4px}.nqj-title{width:100%;display:block;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:clamp(27px,4vw,38px);font-weight:800;letter-spacing:-.04em;padding:10px 0}.nqj-title::placeholder{color:var(--muted-2)}.nqj-meta{display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--border-soft);padding:0 0 16px;color:var(--muted);font-size:11px}.nqj-pill{border:1px solid var(--border-soft);background:var(--surface-faint);border-radius:6px;padding:3px 7px}.nqj-toolbar{display:flex;gap:2px;flex-wrap:wrap;position:sticky;top:5px;z-index:4;border:1px solid var(--border);background:var(--panel-2);border-radius:9px;padding:4px;margin:17px 0 8px}.nqj-toolbar button{min-width:29px;height:29px;font-size:12px}.nqj-sep{width:1px;height:18px;background:var(--border);margin:5px}.nqj-editor{outline:0;min-height:350px;padding:18px 2px;color:var(--text);font-size:15px;line-height:1.9;overflow-wrap:anywhere}.nqj-editor:empty:before{content:attr(data-placeholder);color:var(--muted-2);white-space:pre-line;pointer-events:none}.nqj-editor h1,.nqj-editor h2,.nqj-editor h3{line-height:1.45;margin:1.1em 0 .4em}.nqj-editor h1{font-size:27px}.nqj-editor h2{font-size:22px}.nqj-editor h3{font-size:18px}.nqj-editor blockquote{border-inline-start:3px solid var(--accent);margin:12px 0;padding:5px 14px;color:var(--muted)}.nqj-editor ul,.nqj-editor ol{padding-inline-start:24px}.nqj-editor hr{border:0;border-top:1px solid var(--border);margin:20px 0}.nqj-pop{position:absolute;z-index:15;inset-inline-end:16px;top:50px;padding:10px;background:var(--panel);border:1px solid var(--border);box-shadow:var(--elev-2);border-radius:12px;display:grid;grid-template-columns:repeat(4,38px);gap:6px}.nqj-pop button{border:0;background:var(--surface-faint);border-radius:7px;padding:7px;cursor:pointer;font-size:19px}.nqj-coverpop{grid-template-columns:repeat(2,90px)}.nqj-coverpop button{height:45px;border:1px solid var(--border)}@media(max-width:700px){.nqj-side{width:190px;flex-basis:190px}.nqj-content{padding:0 20px 45px}.nqj-cover{height:125px}}@media(max-width:520px){.nqj-side{width:155px;flex-basis:155px;padding:8px 5px}.nqj-content{padding:0 12px 35px}.nqj-title{font-size:26px}.nqj-cover{height:95px}}';
+export const JournalView:React.FC=()=>{
+ const {profile,setActiveNavTab}=useNuqtaStore();const ar=profile.language==='ar';const tr=(a:string,e:string)=>ar?a:e;
+ const [pages,setPages]=useState<Page[]>(loadPages);const [activeId,setActiveId]=useState(()=>loadPages()[0]?.id||'');const [search,setSearch]=useState('');const [sidebar,setSidebar]=useState(true);const [favOnly,setFavOnly]=useState(false);const [coverMenu,setCoverMenu]=useState(false);const [iconMenu,setIconMenu]=useState(false);const editor=useRef<HTMLDivElement>(null);
+ const active=pages.find(p=>p.id===activeId)||pages[0];
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(pages));}catch{}},[pages]);
+ useEffect(()=>{if(editor.current&&active&&editor.current.innerHTML!==active.body)editor.current.innerHTML=active.body;},[activeId,active?.body]);
+ const addPage=useCallback(()=>{const p=createPage();setPages(prev=>[p,...prev]);setActiveId(p.id);setCoverMenu(false);setIconMenu(false);},[]);useCreateIntent('journal',addPage);
+ const update=(patch:Partial<Page>)=>{if(!active)return;setPages(prev=>prev.map(p=>p.id===active.id?{...p,...patch,updated:new Date().toISOString()}:p));};
+ const list=useMemo(()=>pages.filter(p=>(!favOnly||p.favorite)&&(p.title+' '+p.body.replace(/<[^>]*>/g,' ')).toLowerCase().includes(search.toLowerCase())),[pages,favOnly,search]);
+ const format=(cmd:string,val?:string)=>{editor.current?.focus();document.execCommand(cmd,false,val);if(editor.current)update({body:editor.current.innerHTML});};
+ const remove=()=>{if(!active||pages.length<2)return;const rest=pages.filter(p=>p.id!==active.id);setPages(rest);setActiveId(rest[0].id);};
+ return <div className="nqj" dir={ar?'rtl':'ltr'}><style>{css}</style>
+ {sidebar&&<aside className="nqj-side"><div className="nqj-brand"><span className="nqj-mark">•</span><span>NUQTA <span style={{fontWeight:400,color:'var(--muted)'}}>/ Journal</span></span></div>
+ <div className="nqj-search"><span>⌕</span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={tr('ابحث في صفحاتك…','Search pages…')}/></div>
+ <div><button className="nqj-action" onClick={addPage}>＋ {tr('صفحة جديدة','New page')}</button><button className={'nqj-action '+(favOnly?'sel':'')} onClick={()=>setFavOnly(v=>!v)}>☆ {tr('المفضلة','Favorites')}</button><button className="nqj-action" onClick={()=>setActiveNavTab('insights')}>◷ {tr('الرؤى والتحليلات','Insights')}</button></div>
+ <div className="nqj-label">{tr('مساحة العمل','WORKSPACE')}</div><div className="nqj-pages">{list.map(p=><div key={p.id} className={'nqj-row '+(p.id===active?.id?'sel':'')} onClick={()=>setActiveId(p.id)}><span>{p.icon}</span><span className="nqj-name">{p.title||tr('بدون عنوان','Untitled')}</span>{p.favorite&&<span>★</span>}</div>)}{!list.length&&<div style={{padding:10,color:'var(--muted)',fontSize:12}}>{tr('لا توجد صفحات مطابقة','No matching pages')}</div>}</div>
+ <button className="nqj-action" onClick={addPage}>＋ {tr('إضافة صفحة','Add page')}</button><div className="nqj-foot">{tr('مساحة خاصة • محفوظة على جهازك','Private • saved on this device')}<br/>{pages.length} {tr('صفحات','pages')}</div></aside>}
+ <main className="nqj-main"><header className="nqj-top"><div style={{display:'flex',alignItems:'center',gap:8,minWidth:0}}><button onClick={()=>setSidebar(v=>!v)}>☰</button><span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{active?.icon} {active?.title||tr('بدون عنوان','Untitled')}</span><span>/</span><span>{tr('مساحة الكتابة','Workspace')}</span></div><div style={{display:'flex',alignItems:'center',gap:3}}><span style={{color:'var(--tone-success)',fontSize:10}}>● {tr('محفوظ','Saved')}</span><button onClick={()=>update({favorite:!active?.favorite})} title={tr('المفضلة','Favorite')}>{active?.favorite?'★':'☆'}</button><button onClick={remove} title={tr('حذف الصفحة','Delete page')}>⌫</button><button onClick={addPage} title={tr('صفحة جديدة','New page')}>＋</button></div></header>
+ {active?<><div className="nqj-cover" style={{backgroundImage:active.cover}}><button onClick={()=>setCoverMenu(v=>!v)}>▧ {tr('تغيير الغلاف','Change cover')}</button></div>
+ {coverMenu&&<div className="nqj-pop nqj-coverpop">{COVERS.map((cover,i)=><button key={cover} style={{background:cover}} title={tr('غلاف ','Cover ')+(i+1)} onClick={()=>{update({cover});setCoverMenu(false)}}/>)}</div>}{iconMenu&&<div className="nqj-pop">{ICONS.map(icon=><button key={icon} onClick={()=>{update({icon});setIconMenu(false)}}>{icon}</button>)}</div>}
+ <section className="nqj-content"><button className="nqj-icon" onClick={()=>setIconMenu(v=>!v)} title={tr('تغيير الأيقونة','Change icon')}>{active.icon}</button><input className="nqj-title" value={active.title} onChange={e=>update({title:e.target.value})} placeholder={tr('بدون عنوان','Untitled')}/>
+ <div className="nqj-meta"><span className="nqj-pill">◷ {tr('آخر تعديل','Edited')} {new Date(active.updated).toLocaleDateString(ar?'ar-EG':'en-US',{day:'numeric',month:'short'})}</span><span className="nqj-pill">🔒 {tr('خاص','Private')}</span><span>{tr('ابدأ الكتابة في أي مكان…','Start writing anywhere…')}</span></div>
+ <div className="nqj-toolbar"><button onClick={()=>format('formatBlock','<h1>')}>H1</button><button onClick={()=>format('formatBlock','<h2>')}>H2</button><button onClick={()=>format('formatBlock','<h3>')}>H3</button><span className="nqj-sep"/><button onClick={()=>format('bold')}><b>B</b></button><button onClick={()=>format('italic')}><i>I</i></button><button onClick={()=>format('underline')}><u>U</u></button><button onClick={()=>format('strikeThrough')}>S̶</button><span className="nqj-sep"/><button onClick={()=>format('insertUnorderedList')}>☷</button><button onClick={()=>format('insertOrderedList')}>1.</button><button onClick={()=>format('formatBlock','<blockquote>')}>❞</button><button onClick={()=>format('insertHorizontalRule')}>―</button><span className="nqj-sep"/><button onClick={()=>format('undo')}>↶</button><button onClick={()=>format('redo')}>↷</button></div>
+ <div ref={editor} className="nqj-editor" contentEditable suppressContentEditableWarning onInput={()=>editor.current&&update({body:editor.current.innerHTML})} data-placeholder={tr('اكتب أفكارك، خططك، ملاحظاتك…\nابدأ بسطر بسيط.','Write your thoughts, plans, and notes…\nStart with a simple line.')}/></section></>:<div style={{padding:30}}><button onClick={addPage}>＋ {tr('أنشئ صفحة للبدء','Create a page')}</button></div>}</main></div>;
 };
-
