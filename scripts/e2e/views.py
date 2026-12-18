@@ -25,7 +25,7 @@ URL = os.environ.get("OFFLINE_URL", "http://localhost:4173/")
 # English aria-labels of the 16 destinations reachable from the sidebar.
 VIEWS = [
     "Overview", "Tasks", "Habits", "Goals", "Focus", "Calendar",
-    "Quran Studio", "Reading Vault", "Home Workout", "Art Studio",
+    "Quran Studio", "Reading Vault", "Home Workout", "Creative Art Studio",
     "Walking Studio",
     "Archive & History", "Money", "Health", "Journal", "Insights",
 ]
@@ -236,6 +236,12 @@ with sync_playwright() as p:
     rtl_page.on("pageerror", lambda e: rtl_errors.append("PAGEERROR " + str(e)))
     rtl_page.on("console", lambda m: rtl_errors.append(m.text) if m.type == "error" else None)
     rtl_page.set_viewport_size({"width": 1280, "height": 900})
+    # The static Vite preview does not run the Worker-backed YouTube proxy.
+    # Return its documented unavailable response so the RTL layout audit stays
+    # deterministic and does not mistake the SPA HTML fallback for a JSON API.
+    rtl_page.route("**/api/youtube/**", lambda route: route.fulfill(
+        status=503, content_type="application/json", body='{"error":"not_configured"}'
+    ))
     rtl_page.goto(URL, wait_until="networkidle")
     rtl_page.wait_for_timeout(600)
     rtl = {
