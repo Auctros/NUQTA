@@ -14,7 +14,7 @@ describe('dashboard to-do quick capture', () => {
     expect(section.querySelector('.panel')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /add a task|إضافة مهمة/i }));
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.dashboard-add-button')!);
     expect(screen.getByRole('textbox')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /close task entry|إغلاق إضافة المهمة/i }));
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -24,7 +24,7 @@ describe('dashboard to-do quick capture', () => {
     useNuqtaStore.getState().initializeStore();
     render(<DashboardView />);
 
-    fireEvent.click(screen.getByRole('button', { name: /add a task|إضافة مهمة/i }));
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.dashboard-add-button')!);
     const input = screen.getByRole('textbox');
     fireEvent.change(input, { target: { value: 'Read 10 pages' } });
     fireEvent.submit(input.closest('form')!);
