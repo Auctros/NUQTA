@@ -76,9 +76,14 @@ export class YoutubeClient {
 
   /** Is a key configured on the server? Never throws; a missing proxy reads as unavailable. */
   async status(): Promise<YoutubeStatus> {
-    const res = await this.get<{ configured?: boolean }>(`${this.basePath}/status`);
+    const res = await this.get<{ configured?: boolean; available?: boolean }>(`${this.basePath}/status`);
     if (!res.ok) return { configured: false, available: false };
-    return { configured: Boolean(res.value?.configured), available: true };
+    return {
+      configured: Boolean(res.value?.configured),
+      // Older proxy deployments omit this field, so a successful response means
+      // available unless the host explicitly reports a static/unavailable API.
+      available: res.value?.available !== false
+    };
   }
 
   /** Fetch a playlist's metadata and its videos, in YouTube's own order. */

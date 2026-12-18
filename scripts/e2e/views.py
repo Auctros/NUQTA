@@ -269,7 +269,9 @@ with sync_playwright() as p:
     # Return its documented unavailable response so the RTL layout audit stays
     # deterministic and does not mistake the SPA HTML fallback for a JSON API.
     rtl_page.route("**/api/youtube/**", lambda route: route.fulfill(
-        status=503, content_type="application/json", body='{"error":"not_configured"}'
+        status=200,
+        content_type="application/json",
+        body='{"configured":false,"available":false}'
     ))
     rtl_page.goto(URL, wait_until="networkidle")
     rtl_page.wait_for_timeout(600)
