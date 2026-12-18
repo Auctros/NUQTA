@@ -18,6 +18,7 @@ Requires: pip install playwright && playwright install chromium
 from playwright.sync_api import sync_playwright
 import json
 import os
+from pathlib import Path
 import sys
 
 URL = os.environ.get("OFFLINE_URL", "http://localhost:4173/")
@@ -50,6 +51,24 @@ with sync_playwright() as p:
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
 
     page.set_viewport_size({"width": 1280, "height": 900})
+    # Drawing is a Marketplace-native studio, not a built-in destination. Seed a
+    # valid installation for this audit so its navigation and renderer are covered
+    # deterministically without relying on a developer's persisted browser profile.
+    repo_root = Path(__file__).resolve().parents[2]
+    drawing_package = json.loads(
+        (repo_root / "studio-marketplace" / "packages" / "drawing-1.0.0.json").read_text(encoding="utf-8")
+    )
+    drawing_installation = [{
+        "id": drawing_package["id"],
+        "installedAt": "2026-12-18T00:00:00.000Z",
+        "source": "marketplace",
+        "package": drawing_package,
+    }]
+    page.add_init_script(
+        "localStorage.setItem('nuqta_studio_installs_v1', "
+        + json.dumps(json.dumps(drawing_installation))
+        + ");"
+    )
     page.goto(URL, wait_until="networkidle")
     page.wait_for_timeout(600)
 
@@ -230,12 +249,22 @@ with sync_playwright() as p:
 
     # 5. Arabic / RTL pass: locale ar-EG must flip the shell to RTL and every
     #    destination must still render without overflow or console errors.
-    rtl_ctx = browser.new_context(timezone_id="Africa/Cairo", locale="ar-EG")
+    # Block the service worker in this isolated RTL pass so Playwright's route
+    # interception can deterministically stub the Worker-only API on static preview.
+    # Offline/service-worker behavior is covered independently by offline.py/update.py.
+    rtl_ctx = browser.new_context(
+        timezone_id="Africa/Cairo", locale="ar-EG", service_workers="block"
+    )
     rtl_page = rtl_ctx.new_page()
     rtl_errors = []
     rtl_page.on("pageerror", lambda e: rtl_errors.append("PAGEERROR " + str(e)))
     rtl_page.on("console", lambda m: rtl_errors.append(m.text) if m.type == "error" else None)
     rtl_page.set_viewport_size({"width": 1280, "height": 900})
+    rtl_page.add_init_script(
+        "localStorage.setItem('nuqta_studio_installs_v1', "
+        + json.dumps(json.dumps(drawing_installation))
+        + ");"
+    )
     # The static Vite preview does not run the Worker-backed YouTube proxy.
     # Return its documented unavailable response so the RTL layout audit stays
     # deterministic and does not mistake the SPA HTML fallback for a JSON API.
