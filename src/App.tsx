@@ -19,6 +19,10 @@ import { applyThemeClass } from './lib/themeTransition';
 import { readSidebarCollapsed, readSidebarGroups, writeSidebarCollapsed, writeSidebarGroups } from './lib/uiPrefs';
 import { initNavigationSync, isNavTab } from './lib/navigation';
 import { useNavigation } from './lib/useNavigation';
+import { NATIVE_STUDIO_IDS } from './lib/studioRegistry';
+import { refreshStudioRegistry, useStudioRegistry } from './lib/studioRegistryStore';
+import { StudioHost } from './components/studios/StudioHost';
+import { getNativeStudioRendererForStudioId } from './components/studios/nativeStudioRenderers';
 
 // Modals
 import { RescueModal } from './components/RescueModal';
@@ -38,11 +42,6 @@ import { JournalView } from './components/JournalView';
 import { InsightsView } from './components/InsightsView';
 import { ProfileView } from './components/ProfileView';
 import { WhatIfSimulator } from './components/WhatIfSimulator';
-import { QuranView } from './components/QuranView';
-import { ReadingView } from './components/ReadingView';
-import { WorkoutView } from './components/WorkoutView';
-import { DrawingView } from './components/DrawingView';
-import { WalkingView } from './components/WalkingView';
 import { CoursesView } from './components/CoursesView';
 import { ArchiveHistoryView } from './components/ArchiveHistoryView';
 import { TimelineWorkspace } from './components/timeline/TimelineWorkspace';
@@ -77,7 +76,20 @@ export default function App() {
   const unreadNotifications = useNuqtaStore((s) => unreadCount(s.notifications));
 
   // One path for every destination change: the URL and the store move together.
-  const { navigate } = useNavigation();
+  const { route, navigate } = useNavigation();
+  const studioRegistry = useStudioRegistry();
+  const studioRegistryRef = React.useRef(studioRegistry);
+  studioRegistryRef.current = studioRegistry;
+  const activeStudioId = activeNavTab === 'studio'
+    ? route.view ?? ''
+    : NATIVE_STUDIO_IDS.includes(activeNavTab) ? activeNavTab : '';
+  const activeStudioContribution = activeStudioId ? studioRegistry.get(activeStudioId) : undefined;
+  const LegacyDrawingRenderer = activeNavTab === 'drawing' && !activeStudioContribution
+    ? getNativeStudioRendererForStudioId('drawing')
+    : null;
+  const activeSidebarId = activeNavTab === 'studio' && route.view
+    ? `studio:${route.view}`
+    : activeNavTab;
 
   const [isStoreReady, setIsStoreReady] = useState(false);
   const sharedPlaylistHandledRef = React.useRef(false);
@@ -149,6 +161,7 @@ export default function App() {
       .catch(() => false)
       .then(() => {
         if (!cancelled) {
+          NuqtaStorageEngine.migrateStudioInstallationData();
           initializeStore();
           setIsStoreReady(true);
         }
@@ -235,15 +248,27 @@ export default function App() {
   }, [isStoreReady, navigate]);
 
   // Keep the address bar and the screen in step: Back/Forward re-enter the app
-  // through here, and a deep link sets the section on first paint. Mounted once.
-  useEffect(
-    () =>
-      initNavigationSync((route) => {
+  // through here, and a deep link is validated after recovered installations load.
+  useEffect(() => {
+    if (!isStoreReady) return;
+
+    studioRegistryRef.current = refreshStudioRegistry();
+    return initNavigationSync((route) => {
         const store = useNuqtaStore.getState();
         if (store.activeNavTab !== route.tab) store.setActiveNavTab(route.tab);
-      }, useNuqtaStore.getState().activeNavTab),
-    []
-  );
+      }, useNuqtaStore.getState().activeNavTab, (id) => {
+        const contribution = studioRegistryRef.current.get(id);
+        return Boolean(contribution?.enabled);
+      });
+  }, [isStoreReady]);
+
+  useEffect(() => {
+    if (!isStoreReady || route.tab !== 'studio') return;
+    const contribution = route.view ? studioRegistryRef.current.get(route.view) : undefined;
+    if (!contribution || !contribution.enabled) {
+      navigate('today', null, { replace: true });
+    }
+  }, [isStoreReady, route.tab, route.view, studioRegistry, navigate]);
 
   // Starts only when VITE_NUQTA_SYNC_URL is configured; otherwise this hook is inert
   // and the app stays purely local-first. The returned status is rendered in the
@@ -419,8 +444,14 @@ export default function App() {
     writeSidebarGroups(expandedGroups);
   }, [expandedGroups]);
 
-  const handleNavSelect = (tab: typeof activeNavTab) => {
-    navigate(tab);
+  const handleNavSelect = (destination: string) => {
+    if (destination.startsWith('studio:')) {
+      const id = destination.slice('studio:'.length);
+      const contribution = studioRegistry.get(id);
+      if (contribution?.enabled) navigate('studio', id);
+    } else if (isNavTab(destination)) {
+      navigate(destination);
+    }
     if (window.innerWidth <= 900) setSidebarOpen(false);
   };
 
@@ -484,7 +515,7 @@ export default function App() {
     items[nextIndex]?.focus();
   };
 
-  type NavDef = SidebarNavItem<typeof activeNavTab>;
+  type NavDef = SidebarNavItem<string>;
 
   // The home destination stands on its own: it is the app's landing page, so it
   // must stay reachable even when every group is collapsed.
@@ -509,14 +540,20 @@ export default function App() {
 
   // Habits is the general tracker; the studios are its specialised rooms, which
   // is why they belong under the same branch.
+  const registeredStudios: NavDef[] = studioRegistry.enabled()
+    .filter((contribution) => contribution.sidebar.group === 'studios')
+    .map((contribution) => ({
+      // Legacy built-in native studios have first-class NavTabs.
+      // Marketplace-native studios use the shared /studio/:id route like declarative packages.
+      id: isNavTab(contribution.id) ? contribution.id : `studio:${contribution.id}`,
+      label: isAr ? contribution.name.ar : contribution.name.en,
+      icon: contribution.icon
+    }));
   const studiosNav: NavDef[] = [
     { id: 'habits', label: isAr ? 'العادات' : 'Habits', icon: 'repeat' },
-    { id: 'quran', label: isAr ? 'حفظ القرآن' : 'Quran Studio', shortLabel: isAr ? 'القرآن' : 'Quran', icon: 'mosque' },
-    { id: 'reading', label: isAr ? 'استوديو القراءة' : 'Reading Vault', shortLabel: isAr ? 'القراءة' : 'Reading', icon: 'book-open' },
-    { id: 'workout', label: isAr ? 'اللياقة البدنية' : 'Home Workout', shortLabel: isAr ? 'اللياقة' : 'Workout', icon: 'dumbbell' },
-    { id: 'drawing', label: isAr ? 'مرسم الإبداع' : 'Art Studio', shortLabel: isAr ? 'المرسم' : 'Studio', icon: 'brush' },
-    { id: 'walking', label: isAr ? 'استوديو المشي' : 'Walking Studio', shortLabel: isAr ? 'المشي' : 'Walking', icon: 'footprints' },
-    { id: 'courses', label: isAr ? 'استوديو الدورات' : 'Courses Studio', shortLabel: isAr ? 'الدورات' : 'Courses', icon: 'play' }
+    ...registeredStudios.filter((item) => !String(item.id).startsWith('studio:')),
+    { id: 'courses', label: isAr ? 'استوديو الدورات' : 'Courses Studio', shortLabel: isAr ? 'الدورات' : 'Courses', icon: 'play' },
+    ...registeredStudios.filter((item) => String(item.id).startsWith('studio:'))
   ];
 
   const lifeNav: NavDef[] = [
@@ -619,7 +656,7 @@ export default function App() {
       hint: isAr ? 'صفحة' : 'Page',
       group: isAr ? 'التنقل' : 'Navigate',
       keywords: [String(item.id)],
-      run: () => navigate(item.id)
+      run: () => handleNavSelect(item.id)
     })),
     {
       id: 'act-profile',
@@ -648,6 +685,9 @@ export default function App() {
   ];
 
   const getPageTitle = () => {
+    if (activeStudioContribution) {
+      return isAr ? activeStudioContribution.name.ar : activeStudioContribution.name.en;
+    }
     switch (activeNavTab) {
       case 'today': return isAr ? 'نظرة عامة' : 'Overview';
       case 'tasks': return isAr ? 'المهام' : 'Tasks';
@@ -826,7 +866,7 @@ export default function App() {
 
         <SidebarNavGroup
           items={homeNav}
-          activeId={activeNavTab}
+          activeId={activeSidebarId}
           onNavigate={handleNavSelect}
           tooltipId={sidebarTooltip?.id ?? null}
           onShowTooltip={showCollapsedTooltip}
@@ -840,7 +880,7 @@ export default function App() {
             groupId={group.id}
             label={group.label}
             items={group.items}
-            activeId={activeNavTab}
+            activeId={activeSidebarId}
             onNavigate={handleNavSelect}
             tooltipId={sidebarTooltip?.id ?? null}
             onShowTooltip={showCollapsedTooltip}
@@ -1019,11 +1059,9 @@ export default function App() {
           {activeNavTab === 'today' && <DashboardView />}
           {activeNavTab === 'tasks' && <TasksView />}
           {activeNavTab === 'habits' && <HabitsView />}
-          {activeNavTab === 'quran' && <QuranView />}
-          {activeNavTab === 'reading' && <ReadingView />}
-          {activeNavTab === 'workout' && <WorkoutView />}
-          {activeNavTab === 'drawing' && <DrawingView />}
-          {activeNavTab === 'walking' && <WalkingView />}
+          {activeStudioContribution && <StudioHost key={activeStudioContribution.id} contribution={activeStudioContribution} isAr={isAr} />}
+          {LegacyDrawingRenderer && <LegacyDrawingRenderer isAr={isAr} />}
+          {activeNavTab === 'studio' && !activeStudioContribution && <StudioHost contribution={undefined} isAr={isAr} />}
           {activeNavTab === 'courses' && <CoursesView isAr={isAr} />}
           {activeNavTab === 'goals' && <GoalsView />}
           {activeNavTab === 'projects' && <ProjectsView />}
@@ -1056,7 +1094,7 @@ export default function App() {
 
       {/* Shortcut layer: three destinations that also live in the rail, kept
           within reach while the rail is folded or parked behind the drawer. */}
-      <AppDock items={dockItems} activeId={activeNavTab} onNavigate={handleNavSelect} isAr={isAr} />
+      <AppDock items={dockItems} activeId={activeSidebarId} onNavigate={handleNavSelect} isAr={isAr} />
     </div>
   );
 }

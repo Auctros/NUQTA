@@ -74,8 +74,8 @@ describe('Profile is the single destination for identity and application setting
     await settle();
 
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading.textContent).toBe('To-do list');
-    const panel = screen.getByRole('region', { name: /Today's to-do list/i });
+    expect(heading.textContent).toBe('Your day, in focus');
+    const panel = screen.getByRole('region', { name: /Today overview/i });
     expect(within(panel).queryByText(/Sir|Ali|User/)).toBeNull();
     expect(within(panel).queryByText(/Good (morning|afternoon|evening)/)).toBeNull();
   });

@@ -1,8 +1,8 @@
 import type { PrebuiltExercise } from '../lib/exerciseTypes';
-import type { StudioInstallation } from '../../studio-marketplace/shared/schema';
+import type { StudioInstallation, StudioUserData } from '../../studio-marketplace/shared/schema';
 
 export type { PrebuiltExercise } from '../lib/exerciseTypes';
-export type { StudioInstallation } from '../../studio-marketplace/shared/schema';
+export type { StudioInstallation, StudioUserData } from '../../studio-marketplace/shared/schema';
 export * from './projects';
 
 export type PriorityLevel = 1 | 2 | 3 | 4; // 1: Urgent & Important, 2: Important, 3: Urgent, 4: Neither (Eisenhower)

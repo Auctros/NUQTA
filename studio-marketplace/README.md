@@ -7,7 +7,8 @@ The marketplace UI lives in NUQTA. This directory contains versioned studio pack
 - R2 bucket: `nuqta-studio-packages` (`catalog.json` plus immutable `packages/<id>/<version>.json` objects).
 - Worker: `nuqta-studio-marketplace` exposes public read routes and a token-protected release route.
 - There is no database for the initial curated catalog. The catalog is small and is rewritten atomically as one R2 object by the single publisher flow.
-- Downloaded packages are declarative JSON. The app validates their schema and SHA-256 digest before storing them locally. Packages cannot supply JavaScript, network URLs, or arbitrary permissions.
+- Downloaded packages are validated JSON: declarative blocks or data-only native manifests that reference an explicitly allowlisted renderer already bundled with NUQTA. The app validates their schema and SHA-256 digest before storing them locally. Packages cannot supply JavaScript, network URLs, or arbitrary permissions.
+- The native `drawing` manifest registers the existing bundled Drawing Studio; it does not include its React implementation or move its habit, project, artwork, or session data.
 - User installations, notes, and app records stay on the device and are never uploaded by the marketplace.
 
 ## One-time Cloudflare setup

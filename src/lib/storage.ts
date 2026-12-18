@@ -14,9 +14,15 @@ import {
   AppNotification,
   NotificationPreferences,
   YoutubeCourse,
-  StudioInstallation
+  StudioInstallation,
+  StudioUserData
 } from '../types';
-import { isStudioInstallations } from '../../studio-marketplace/shared/schema';
+import {
+  isStudioInstallations,
+  isStudioUserData,
+  separateStudioUserData
+} from '../../studio-marketplace/shared/schema';
+import languageLabNativePackage from '../../studio-marketplace/packages/language-lab.json';
 import { DEMO_TASKS, DEMO_HABITS, DEMO_GOALS, DEMO_EXPENSES, DEMO_SAVINGS_GOALS } from './demoData';
 import { NuqtaIndexedDB, STORES } from './indexedDB';
 import {
@@ -29,6 +35,13 @@ import {
   isPlainObject,
   isRecordList
 } from './backupSchema';
+import {
+  LANGUAGE_LAB_STORAGE_KEY,
+  createDefaultLanguageLabState,
+  migrateLanguageLabState,
+  isLanguageLabState,
+  type LanguageLabState
+} from './languageLab';
 
 /** Kept importable from here for backward compatibility; the implementation lives in dateKey.ts. */
 export { localDateKey } from './dateKey';
@@ -44,7 +57,7 @@ const STORAGE_KEYS = {
    *
    * Projects are a synchronized section like goals, so a project created on one device
    * appears on the other. What is NOT stored here: tasks. A task linked to a project
-   * keeps living in `nuqta_tasks_v1` and the project references it by id — storing a
+   * keeps living in `nuqta_tasks_v1` and the project references it by id â€” storing a
    * task copy inside the project would create two records to keep in step, and the sync
    * layer would then have two independently-editable versions of one commitment.
    */
@@ -69,8 +82,13 @@ const STORAGE_KEYS = {
   COURSES: 'nuqta_courses_v1',
   CANVAS: 'nuqta_canvas_v1',
   STUDIO_INSTALLS: 'nuqta_studio_installs_v1',
+  STUDIO_USER_DATA: 'nuqta_studio_user_data_v1',
+  LANGUAGE_LAB: LANGUAGE_LAB_STORAGE_KEY,
   META: 'nuqta_meta_v1'
 } as const;
+
+export const STUDIO_INSTALLATIONS_STORAGE_KEY = STORAGE_KEYS.STUDIO_INSTALLS;
+export const STUDIO_USER_DATA_STORAGE_KEY = STORAGE_KEYS.STUDIO_USER_DATA;
 
 export const SCHEMA_VERSION = 1;
 const MAX_QUARANTINE_COPIES = 3;
@@ -371,9 +389,9 @@ function readMeta(): StorageMeta | null {
  *    unreadable value, not the live dataset, so they must not block recovery.
  *
  * The known dataset keys are matched explicitly rather than by the `nuqta_` prefix.
- * Sync bookkeeping (`nuqta_sync_device_id_v1`, cursor, outbox, baseline, …) shares that
+ * Sync bookkeeping (`nuqta_sync_device_id_v1`, cursor, outbox, baseline, â€¦) shares that
  * prefix, so a prefix test reported "data present" on a device that had only ever minted
- * a device id — and `recoverFromMirrorIfNeeded()` would then refuse to restore the
+ * a device id â€” and `recoverFromMirrorIfNeeded()` would then refuse to restore the
  * user's real data from the mirror.
  *
  * Returns true on any read failure, so an unknown state is treated conservatively.
@@ -381,7 +399,13 @@ function readMeta(): StorageMeta | null {
 function hasAnyNuqtaData(): boolean {
   try {
     // Every dataset key, excluding META by construction (see the note above).
-    const datasetKeys = new Set<string>([...Object.values(SYNC_SECTION_KEYS), STORAGE_KEYS.CANVAS, STORAGE_KEYS.STUDIO_INSTALLS]);
+    const datasetKeys = new Set<string>([
+      ...Object.values(SYNC_SECTION_KEYS),
+      STORAGE_KEYS.CANVAS,
+      STORAGE_KEYS.STUDIO_INSTALLS,
+      STORAGE_KEYS.STUDIO_USER_DATA,
+      STORAGE_KEYS.LANGUAGE_LAB
+    ]);
     return Object.keys(localStorage).some(
       (k) => datasetKeys.has(k) && !k.includes('__corrupt_')
     );
@@ -407,7 +431,7 @@ function ensureMeta(): void {
  * The listener runs strictly AFTER the value is durably in localStorage, and it is
  * never allowed to influence the result of `persist()`: a throw here must not turn a
  * successful local write into a failure, because local persistence must never depend
- * on synchronization. `restoreData`/`wipeAll`/`ensureMeta` bypass this on purpose —
+ * on synchronization. `restoreData`/`wipeAll`/`ensureMeta` bypass this on purpose â€”
  * a backup import is not a user edit and must not enqueue thousands of changes.
  */
 export type LocalWriteListener = (section: SyncSectionName, value: unknown) => void;
@@ -571,7 +595,7 @@ export class NuqtaStorageEngine {
     return persist(STORAGE_KEYS.HISTORY_AUDIT, logs, () => NuqtaIndexedDB.replaceAll(STORES.HISTORY_AUDIT, logs));
   }
 
-  // Notifications — local-only (never synchronized; see STORAGE_KEYS.NOTIFICATIONS).
+  // Notifications â€” local-only (never synchronized; see STORAGE_KEYS.NOTIFICATIONS).
   static getNotifications(): AppNotification[] {
     return readValue(STORAGE_KEYS.NOTIFICATIONS, asList<AppNotification>, isRecordList);
   }
@@ -581,7 +605,7 @@ export class NuqtaStorageEngine {
     );
   }
 
-  // Imported YouTube courses — synchronized snapshots; watch progress is device-local.
+  // Imported YouTube courses â€” synchronized snapshots; watch progress is device-local.
   static getCourses(): YoutubeCourse[] {
     return readValue(STORAGE_KEYS.COURSES, asList<YoutubeCourse>, isRecordList);
   }
@@ -589,6 +613,27 @@ export class NuqtaStorageEngine {
     return persist(STORAGE_KEYS.COURSES, courses, () => NuqtaIndexedDB.replaceAll(STORES.COURSES, courses));
   }
 
+  // Language Lab: local-only language-learning journey tracker (profiles/sources/goals/sessions/observations/notes).
+  // Not synced. Source of truth is localStorage; IndexedDB mirrors the full state for recovery.
+  static getLanguageLabState(): LanguageLabState {
+    // Validate/migrate before accepting. Invalid/unknown-schema objects are quarantined by
+    // readValue (same as other corrupt records) instead of silently overwriting the live key.
+    const raw = readValue<unknown>(STORAGE_KEYS.LANGUAGE_LAB, () => null, (v) => {
+      const migrated = migrateLanguageLabState(v);
+      return migrated !== null && isLanguageLabState(migrated);
+    });
+    if (raw === null) return createDefaultLanguageLabState();
+    const migrated = migrateLanguageLabState(raw);
+    return migrated && isLanguageLabState(migrated) ? migrated : createDefaultLanguageLabState();
+  }
+
+  static saveLanguageLabState(state: LanguageLabState): boolean {
+    const migrated = migrateLanguageLabState(state);
+    if (!migrated || !isLanguageLabState(migrated)) return false;
+    return persist(STORAGE_KEYS.LANGUAGE_LAB, migrated, () =>
+      NuqtaIndexedDB.replaceAll(STORES.LANGUAGE_LAB, [{ id: 'primary', ...migrated }])
+    );
+  }
   static getCanvasBoard(): NonNullable<BackupData['canvasBoard']> {
     const board = readValue<unknown>(STORAGE_KEYS.CANVAS, () => ({ nodes: [], edges: [] }), isCanvasBoardData);
     return isCanvasBoardData(board) ? board : { nodes: [], edges: [] };
@@ -604,13 +649,97 @@ export class NuqtaStorageEngine {
     return readValue<StudioInstallation[]>(STORAGE_KEYS.STUDIO_INSTALLS, () => [], isStudioInstallations);
   }
   static saveStudioInstallations(installations: StudioInstallation[]): boolean {
-    if (!isStudioInstallations(installations)) return false;
+    if (!this.migrateStudioInstallationData() ||
+        !isStudioInstallations(installations) ||
+        installations.some((item) => item.notes !== undefined || item.installed !== undefined)) return false;
     return persist(STORAGE_KEYS.STUDIO_INSTALLS, installations, () =>
       NuqtaIndexedDB.replaceAll(STORES.STUDIO_INSTALLS, installations)
     );
   }
+  static getStudioUserData(): StudioUserData[] {
+    return readValue<StudioUserData[]>(STORAGE_KEYS.STUDIO_USER_DATA, () => [], isStudioUserData);
+  }
+  static getStudioNotes(id: string): Record<string, string> {
+    const saved = this.getStudioUserData().find((item) => item.id === id);
+    if (saved) return saved.notes;
+    return this.getStudioInstallations().find((item) => item.id === id)?.notes ?? {};
+  }
+  static saveStudioUserData(userData: StudioUserData[]): boolean {
+    if (!this.migrateStudioInstallationData() || !isStudioUserData(userData)) return false;
+    return persist(STORAGE_KEYS.STUDIO_USER_DATA, userData, () =>
+      NuqtaIndexedDB.replaceAll(STORES.STUDIO_USER_DATA, userData)
+    );
+  }
+  static saveStudioNote(id: string, noteId: string, value: string): boolean {
+    if (!this.migrateStudioInstallationData() ||
+        !/^[a-z0-9][a-z0-9-]{1,47}$/.test(id) ||
+        !/^[a-z0-9_-]{1,48}$/.test(noteId) || typeof value !== 'string' || value.length > 8000) return false;
+    const userData = this.getStudioUserData();
+    const current = userData.find((item) => item.id === id);
+    const next = [
+      ...userData.filter((item) => item.id !== id),
+      { id, notes: { ...current?.notes, [noteId]: value } }
+    ];
+    return this.saveStudioUserData(next);
+  }
 
-  // Notification preferences — a singleton in its own key, mirrored with `put` so it
+  /**
+   * Move legacy package notes to their independent user-data store and discard
+   * soft-uninstalled package records. Both localStorage keys roll back together.
+   */
+  static migrateStudioInstallationData(): boolean {
+    const installations = this.getStudioInstallations();
+    // Upgrade the old declarative Language Lab install record to the bundled native
+    // manifest. This changes package metadata only; Language Lab state and studio user
+    // data live in separate stores and are deliberately untouched.
+    const normalizedInstallations = installations.map((item) =>
+      item.id === 'language-lab' && item.package.contributionType !== 'native'
+        ? { ...item, package: languageLabNativePackage as StudioInstallation['package'] }
+        : item
+    );
+    const needsLegacyDataMigration = normalizedInstallations.some(
+      (item) => item.notes !== undefined || item.installed !== undefined
+    );
+    const needsLanguageLabPackageMigration = normalizedInstallations.some(
+      (item, index) => item.package !== installations[index]?.package
+    );
+    if (!needsLegacyDataMigration && !needsLanguageLabPackageMigration) return true;
+
+    const existingUserData = this.getStudioUserData();
+    const separated = separateStudioUserData(normalizedInstallations, existingUserData);
+    let previousInstallations: string | null;
+    let previousUserData: string | null;
+    try {
+      previousInstallations = localStorage.getItem(STORAGE_KEYS.STUDIO_INSTALLS);
+      previousUserData = localStorage.getItem(STORAGE_KEYS.STUDIO_USER_DATA);
+    } catch (error) {
+      report({ kind: 'write_failed', key: 'studio-migration', detail: error instanceof Error ? error.name : String(error) });
+      return false;
+    }
+
+    try {
+      localStorage.setItem(STORAGE_KEYS.STUDIO_USER_DATA, JSON.stringify(separated.userData));
+      localStorage.setItem(STORAGE_KEYS.STUDIO_INSTALLS, JSON.stringify(separated.installations));
+    } catch (error) {
+      try {
+        if (previousUserData === null) localStorage.removeItem(STORAGE_KEYS.STUDIO_USER_DATA);
+        else localStorage.setItem(STORAGE_KEYS.STUDIO_USER_DATA, previousUserData);
+        if (previousInstallations === null) localStorage.removeItem(STORAGE_KEYS.STUDIO_INSTALLS);
+        else localStorage.setItem(STORAGE_KEYS.STUDIO_INSTALLS, previousInstallations);
+      } catch {
+        /* best-effort rollback after a storage failure */
+      }
+      report({ kind: 'write_failed', key: 'studio-migration', detail: error instanceof Error ? error.name : String(error) });
+      return false;
+    }
+
+    ensureMeta();
+    void NuqtaIndexedDB.replaceAll(STORES.STUDIO_USER_DATA, separated.userData);
+    void NuqtaIndexedDB.replaceAll(STORES.STUDIO_INSTALLS, separated.installations);
+    return true;
+  }
+
+  // Notification preferences â€” a singleton in its own key, mirrored with `put` so it
   // cannot overwrite the `meta` record that shares the META store.
   static getNotificationPreferences(): NotificationPreferences {
     return normalizeNotificationPreferences(
@@ -627,6 +756,7 @@ export class NuqtaStorageEngine {
 
   /** Snapshot of everything currently stored. Side-effect free. */
   static collectData(): BackupData {
+    const studios = separateStudioUserData(this.getStudioInstallations(), this.getStudioUserData());
     return {
       tasks: this.getTasks(),
       habits: this.getHabits(),
@@ -641,7 +771,9 @@ export class NuqtaStorageEngine {
       sundayReviews: this.getSundayReviews(),
       historyAuditLogs: this.getHistoryAuditLogs(),
       canvasBoard: this.getCanvasBoard(),
-      studioInstallations: this.getStudioInstallations()
+      studioInstallations: studios.installations,
+      studioUserData: studios.userData,
+      languageLab: this.getLanguageLabState()
     };
   }
 
@@ -669,6 +801,18 @@ export class NuqtaStorageEngine {
 
   /** Atomic full replace of localStorage + mirror refresh. */
   static restoreData(data: BackupData, meta?: Partial<StorageMeta>): boolean {
+    let studioInstallations = data.studioInstallations;
+    let studioUserData = data.studioUserData;
+    if (studioInstallations !== undefined) {
+      if (!isStudioInstallations(studioInstallations) ||
+          (studioUserData !== undefined && !isStudioUserData(studioUserData))) return false;
+      const separated = separateStudioUserData(studioInstallations, studioUserData ?? []);
+      studioInstallations = separated.installations;
+      studioUserData = separated.userData;
+    } else if (studioUserData !== undefined && !isStudioUserData(studioUserData)) {
+      return false;
+    }
+
     const profile = data.profile ? normalizeProfile(data.profile) : this.getProfile();
     const previousMeta = readMeta();
     const requested = meta ?? {};
@@ -700,7 +844,9 @@ export class NuqtaStorageEngine {
     ];
     if (data.courses !== undefined) entries.push([STORAGE_KEYS.COURSES, data.courses]);
     if (data.canvasBoard !== undefined) entries.push([STORAGE_KEYS.CANVAS, data.canvasBoard]);
-    if (data.studioInstallations !== undefined) entries.push([STORAGE_KEYS.STUDIO_INSTALLS, data.studioInstallations]);
+    if (data.languageLab !== undefined) entries.push([STORAGE_KEYS.LANGUAGE_LAB, data.languageLab]);
+    if (studioInstallations !== undefined) entries.push([STORAGE_KEYS.STUDIO_INSTALLS, studioInstallations]);
+    if (studioUserData !== undefined) entries.push([STORAGE_KEYS.STUDIO_USER_DATA, studioUserData]);
 
     const serialized: Array<[string, string]> = [];
     try {
@@ -726,7 +872,7 @@ export class NuqtaStorageEngine {
       return false;
     }
 
-    void this.refreshMirror({ ...data, profile }, nextMeta);
+    void this.refreshMirror({ ...data, profile, studioInstallations, studioUserData }, nextMeta);
     return true;
   }
 
@@ -747,6 +893,8 @@ export class NuqtaStorageEngine {
       NuqtaIndexedDB.replaceAll(STORES.COURSES, data.courses ?? this.getCourses()),
       ...(data.canvasBoard !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.CANVAS, [{ id: 'primary', ...data.canvasBoard }])] : []),
       ...(data.studioInstallations !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.STUDIO_INSTALLS, data.studioInstallations)] : []),
+      ...(data.studioUserData !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.STUDIO_USER_DATA, data.studioUserData)] : []),
+      ...(data.languageLab !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.LANGUAGE_LAB, [{ id: 'primary', ...data.languageLab }])] : []),
       NuqtaIndexedDB.replaceAll(STORES.META, [{ id: 'meta', ...meta }])
     ]);
   }
@@ -806,11 +954,39 @@ export class NuqtaStorageEngine {
     return writeRaw(STORAGE_KEYS.STUDIO_INSTALLS, JSON.stringify(installations));
   }
 
+  static async recoverStudioUserDataFromMirrorIfNeeded(): Promise<boolean> {
+    let missing = false;
+    try { missing = localStorage.getItem(STORAGE_KEYS.STUDIO_USER_DATA) === null; } catch { return false; }
+    if (!missing) return false;
+    const userData = await NuqtaIndexedDB.getAll<StudioUserData>(STORES.STUDIO_USER_DATA);
+    if (!isStudioUserData(userData) || userData.length === 0) return false;
+    return writeRaw(STORAGE_KEYS.STUDIO_USER_DATA, JSON.stringify(userData));
+  }
+
+  static async recoverLanguageLabFromMirrorIfNeeded(): Promise<boolean> {
+    let missing = false;
+    try { missing = localStorage.getItem(STORAGE_KEYS.LANGUAGE_LAB) === null; } catch { return false; }
+    if (!missing) return false;
+    const rows = await NuqtaIndexedDB.getAll<any>(STORES.LANGUAGE_LAB);
+    const row = rows.find((r) => r && r.id === 'primary') ?? rows[0];
+    if (!row) return false;
+    const { id: _id, ...state } = row;
+    const migrated = migrateLanguageLabState(state);
+    if (!migrated || !isLanguageLabState(migrated)) return false;
+    return writeRaw(STORAGE_KEYS.LANGUAGE_LAB, JSON.stringify(migrated));
+  }
   static async recoverFromMirrorIfNeeded(): Promise<boolean> {
     const metaState = readMetaState();
     if (metaState.status === 'ok') {
-      const [courses, canvas, studios] = await Promise.all([this.recoverCoursesFromMirrorIfNeeded(), this.recoverCanvasFromMirrorIfNeeded(), this.recoverStudioInstallationsFromMirrorIfNeeded()]);
-      return courses || canvas || studios;
+      const [courses, canvas, studios, studioUserData, languageLab] = await Promise.all([
+        this.recoverCoursesFromMirrorIfNeeded(),
+        this.recoverCanvasFromMirrorIfNeeded(),
+        this.recoverStudioInstallationsFromMirrorIfNeeded(),
+        this.recoverStudioUserDataFromMirrorIfNeeded(),
+        this.recoverLanguageLabFromMirrorIfNeeded()
+      ]);
+      this.migrateStudioInstallationData();
+      return courses || canvas || studios || studioUserData || languageLab;
     }
 
     // A corrupt/missing metadata record alone is NOT proof that localStorage lost its
@@ -823,14 +999,21 @@ export class NuqtaStorageEngine {
           detail: 'unreadable metadata with localStorage data still present; recovery skipped to preserve it'
         });
       }
-      const [courses, canvas, studios] = await Promise.all([this.recoverCoursesFromMirrorIfNeeded(), this.recoverCanvasFromMirrorIfNeeded(), this.recoverStudioInstallationsFromMirrorIfNeeded()]);
-      return courses || canvas || studios;
+      const [courses, canvas, studios, studioUserData, languageLab] = await Promise.all([
+        this.recoverCoursesFromMirrorIfNeeded(),
+        this.recoverCanvasFromMirrorIfNeeded(),
+        this.recoverStudioInstallationsFromMirrorIfNeeded(),
+        this.recoverStudioUserDataFromMirrorIfNeeded(),
+        this.recoverLanguageLabFromMirrorIfNeeded()
+      ]);
+      this.migrateStudioInstallationData();
+      return courses || canvas || studios || studioUserData || languageLab;
     }
 
     const metaRows = await NuqtaIndexedDB.getAll<StorageMeta & { id: string }>(STORES.META);
     if (metaRows.length === 0) return false;
 
-    const [tasks, habits, goals, projects, focusSessions, health, expenses, savingsGoals, journalEntries, profiles, sundayReviews, historyAuditLogs, courses, canvasRows, studioInstallations] =
+    const [tasks, habits, goals, projects, focusSessions, health, expenses, savingsGoals, journalEntries, profiles, sundayReviews, historyAuditLogs, courses, canvasRows, studioInstallations, studioUserData, languageLabRows] =
       await Promise.all([
         NuqtaIndexedDB.getAll<Task>(STORES.TASKS),
         NuqtaIndexedDB.getAll<Habit>(STORES.HABITS),
@@ -846,10 +1029,14 @@ export class NuqtaStorageEngine {
         NuqtaIndexedDB.getAll<HistoryAuditLogEntry>(STORES.HISTORY_AUDIT),
         NuqtaIndexedDB.getAll<YoutubeCourse>(STORES.COURSES),
         NuqtaIndexedDB.getAll<{ id: string; nodes: unknown; edges: unknown }>(STORES.CANVAS),
-        NuqtaIndexedDB.getAll<StudioInstallation>(STORES.STUDIO_INSTALLS)
+        NuqtaIndexedDB.getAll<StudioInstallation>(STORES.STUDIO_INSTALLS),
+        NuqtaIndexedDB.getAll<StudioUserData>(STORES.STUDIO_USER_DATA),
+        NuqtaIndexedDB.getAll<any>(STORES.LANGUAGE_LAB)
       ]);
     const canvas = canvasRows.find((row) => row.id === 'primary');
     const canvasBoard = canvas && isCanvasBoardData(canvas) ? { nodes: canvas.nodes, edges: canvas.edges } as NonNullable<BackupData['canvasBoard']> : undefined;
+    const languageLabRow = languageLabRows.find((row: any) => row && row.id === 'primary') ?? languageLabRows[0];
+    const languageLabState = (() => { if (!languageLabRow) return undefined; const { id: _id, ...state } = languageLabRow as Record<string, unknown>; const migrated = migrateLanguageLabState(state); return migrated && isLanguageLabState(migrated) ? migrated : undefined; })();
 
     const mirrorHasData =
       tasks.length > 0 ||
@@ -863,6 +1050,8 @@ export class NuqtaStorageEngine {
       journalEntries.length > 0 ||
       courses.length > 0 ||
       studioInstallations.length > 0 ||
+      studioUserData.length > 0 ||
+      (languageLabState !== undefined && (languageLabState.profiles.length > 0 || languageLabState.sources.length > 0 || languageLabState.goals.length > 0 || languageLabState.sessions.length > 0 || languageLabState.observations.length > 0 || languageLabState.vocabNotes.length > 0 || !!languageLabState.legacyArchive)) ||
       (canvasBoard !== undefined && (canvasBoard.nodes.length > 0 || canvasBoard.edges.length > 0)) ||
       profiles.length > 0 ||
       sundayReviews.length > 0 ||
@@ -894,7 +1083,9 @@ export class NuqtaStorageEngine {
       historyAuditLogs,
       courses,
       ...(canvasBoard ? { canvasBoard } : {}),
-      ...(isStudioInstallations(studioInstallations) ? { studioInstallations } : {})
+      ...(isStudioInstallations(studioInstallations) ? { studioInstallations } : {}),
+      ...(isStudioUserData(studioUserData) ? { studioUserData } : {}),
+      ...(languageLabState ? { languageLab: languageLabState } : {})
     };
     const { id: _metaId, ...meta } = metaRows[0];
     return this.restoreData(data, meta);
@@ -906,6 +1097,7 @@ export class NuqtaStorageEngine {
   static isEmpty(): boolean {
     const canvas = this.getCanvasBoard();
     const studios = this.getStudioInstallations();
+    const studioUserData = this.getStudioUserData();
     return (
       this.getTasks().length === 0 &&
       this.getHabits().length === 0 &&
@@ -916,7 +1108,9 @@ export class NuqtaStorageEngine {
       this.getFocusSessions().length === 0 &&
       canvas.nodes.length === 0 &&
       canvas.edges.length === 0 &&
-      studios.length === 0
+      studios.length === 0 &&
+      studioUserData.length === 0 &&
+      (() => { const s = this.getLanguageLabState(); return s.profiles.length===0 && s.sources.length===0 && s.goals.length===0 && s.sessions.length===0 && s.observations.length===0 && s.vocabNotes.length===0 && !s.legacyArchive; })()
     );
   }
 

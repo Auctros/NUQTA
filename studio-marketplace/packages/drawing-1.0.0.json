@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "drawing",
+  "version": "1.0.0",
+  "minimumNuqtaVersion": "0.1.0",
+  "runtime": "nuqta-web-pwa",
+  "name": { "en": "Creative Art Studio", "ar": "استوديو الإبداع الفني" },
+  "description": { "en": "A dedicated NUQTA workspace for art projects and practice.", "ar": "مساحة مخصصة لإدارة المشاريع الفنية وممارسة الرسم وتوثيق التقدم." },
+  "category": "creative",
+  "icon": "brush",
+  "contributionType": "native",
+  "rendererKey": "drawing-view"
+}

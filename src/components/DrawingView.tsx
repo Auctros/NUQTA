@@ -10,23 +10,23 @@ import { StudioFrame, StudioSection, StudioStat, StudioBars, StudioEmpty, Studio
 type DTab = 'workspace' | 'projects' | 'practice' | 'gallery' | 'progress';
 
 const MEDIUM_LABEL: Record<ArtMedium, [string, string]> = {
-  sketch: ['رصاص / سكتش', 'Pencil / Sketch'],
-  ink: ['حبر', 'Ink'],
-  watercolor: ['ألوان مائية', 'Watercolour'],
-  digital: ['رقمي', 'Digital'],
-  acrylic: ['أكريليك', 'Acrylic'],
-  mixed: ['وسائط مختلطة', 'Mixed media'],
-  oil: ['زيتي', 'Oil']
+  sketch: ['Ø±ØµØ§Øµ / Ø³ÙƒØªØ´', 'Pencil / Sketch'],
+  ink: ['Ø­Ø¨Ø±', 'Ink'],
+  watercolor: ['Ø£Ù„ÙˆØ§Ù† Ù…Ø§Ø¦ÙŠØ©', 'Watercolour'],
+  digital: ['Ø±Ù‚Ù…ÙŠ', 'Digital'],
+  acrylic: ['Ø£ÙƒØ±ÙŠÙ„ÙŠÙƒ', 'Acrylic'],
+  mixed: ['ÙˆØ³Ø§Ø¦Ø· Ù…Ø®ØªÙ„Ø·Ø©', 'Mixed media'],
+  oil: ['Ø²ÙŠØªÙŠ', 'Oil']
 };
 
 const STAGE_LABEL: Record<ProjectStage, [string, string]> = {
-  ideation: ['فكرة', 'Ideation'],
-  sketching: ['تخطيط', 'Sketching'],
-  inking: ['تحبير', 'Inking'],
-  coloring: ['تلوين', 'Colouring'],
-  polishing: ['لمسات أخيرة', 'Polishing'],
-  completed: ['مكتمل', 'Completed'],
-  archived: ['مؤرشف', 'Archived']
+  ideation: ['ÙÙƒØ±Ø©', 'Ideation'],
+  sketching: ['ØªØ®Ø·ÙŠØ·', 'Sketching'],
+  inking: ['ØªØ­Ø¨ÙŠØ±', 'Inking'],
+  coloring: ['ØªÙ„ÙˆÙŠÙ†', 'Colouring'],
+  polishing: ['Ù„Ù…Ø³Ø§Øª Ø£Ø®ÙŠØ±Ø©', 'Polishing'],
+  completed: ['Ù…ÙƒØªÙ…Ù„', 'Completed'],
+  archived: ['Ù…Ø¤Ø±Ø´Ù', 'Archived']
 };
 
 const PALETTE = ['#7c3aed', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#4d7c0f', '#a21caf', '#0e7490'];
@@ -95,8 +95,8 @@ export const DrawingView: React.FC = () => {
 
   const handleInitDrawingHabit = () =>
     createHabit({
-      name: isAr ? 'اسكتش ورسم إبداعي يومي' : 'Daily Creative Sketch',
-      anchor: isAr ? 'في المساء -> أرسم لمدة 20 دقيقة' : 'In the evening -> draw 20 min sketch',
+      name: isAr ? 'Ø§Ø³ÙƒØªØ´ ÙˆØ±Ø³Ù… Ø¥Ø¨Ø¯Ø§Ø¹ÙŠ ÙŠÙˆÙ…ÙŠ' : 'Daily Creative Sketch',
+      anchor: isAr ? 'ÙÙŠ Ø§Ù„Ù…Ø³Ø§Ø¡ -> Ø£Ø±Ø³Ù… Ù„Ù…Ø¯Ø© 20 Ø¯Ù‚ÙŠÙ‚Ø©' : 'In the evening -> draw 20 min sketch',
       category: 'mind',
       timeOfDay: 'evening',
       specializedType: 'drawing'
@@ -145,7 +145,7 @@ export const DrawingView: React.FC = () => {
     });
     setEditingProject(null);
     setIsNewProject(false);
-    feedback.success(isAr ? 'تم حفظ المشروع.' : 'Project saved.');
+    feedback.success(isAr ? 'ØªÙ… Ø­ÙØ¸ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹.' : 'Project saved.');
   };
 
   const submitPiece = (e: React.FormEvent) => {
@@ -163,7 +163,14 @@ export const DrawingView: React.FC = () => {
     });
     setPieceTitle('');
     setPieceNotes('');
-    feedback.success(isAr ? 'تم تسجيل العمل.' : 'Practice logged.');
+    feedback.success(isAr ? 'ØªÙ… ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø¹Ù…Ù„.' : 'Practice logged.');
+  };
+
+  const openProjectPractice = (project: ArtProject) => {
+    setPieceProject(project.id);
+    setPieceMedium(project.medium);
+    setPieceStage(project.stage === 'archived' ? 'sketching' : project.stage);
+    setActiveTab('practice');
   };
 
   const saveTargets = (e: React.FormEvent) => {
@@ -208,20 +215,20 @@ export const DrawingView: React.FC = () => {
         <header className="studio-head">
           <div className="min-w-0">
             <span className="studio-eyebrow">NUQTA / CREATIVE WORKSPACE</span>
-            <h1 className="studio-title mt-1">{isAr ? 'مرسم الإبداع' : 'Creative Workspace'}</h1>
+            <h1 className="studio-title mt-1">{isAr ? 'Ù…Ø±Ø³Ù… Ø§Ù„Ø¥Ø¨Ø¯Ø§Ø¹' : 'Creative Workspace'}</h1>
             <p className="studio-lede mt-1">
-              {isAr ? 'مشاريع فنية، جلسات تدريب، ومعرض أعمال.' : 'Art projects, practice sessions, and a gallery.'}
+              {isAr ? 'Ù…Ø´Ø§Ø±ÙŠØ¹ ÙÙ†ÙŠØ©ØŒ Ø¬Ù„Ø³Ø§Øª ØªØ¯Ø±ÙŠØ¨ØŒ ÙˆÙ…Ø¹Ø±Ø¶ Ø£Ø¹Ù…Ø§Ù„.' : 'Art projects, practice sessions, and a gallery.'}
             </p>
           </div>
         </header>
         <StudioSection>
           <StudioEmpty
             icon="brush"
-            title={isAr ? 'ابدأ مرسمك الإبداعي' : 'Initialize your creative workspace'}
-            description={isAr ? 'وثّق مشاريعك، سجّل جلسات التدريب، واعرض أعمالك.' : 'Track projects, log practice, and showcase your work.'}
+            title={isAr ? 'Ø§Ø¨Ø¯Ø£ Ù…Ø±Ø³Ù…Ùƒ Ø§Ù„Ø¥Ø¨Ø¯Ø§Ø¹ÙŠ' : 'Initialize your creative workspace'}
+            description={isAr ? 'ÙˆØ«Ù‘Ù‚ Ù…Ø´Ø§Ø±ÙŠØ¹ÙƒØŒ Ø³Ø¬Ù‘Ù„ Ø¬Ù„Ø³Ø§Øª Ø§Ù„ØªØ¯Ø±ÙŠØ¨ØŒ ÙˆØ§Ø¹Ø±Ø¶ Ø£Ø¹Ù…Ø§Ù„Ùƒ.' : 'Track projects, log practice, and showcase your work.'}
             action={
               <Button variant="primary" onClick={handleInitDrawingHabit}>
-                {isAr ? 'تفعيل مرسم الفن' : 'Enable Drawing Studio'}
+                {isAr ? 'ØªÙØ¹ÙŠÙ„ Ù…Ø±Ø³Ù… Ø§Ù„ÙÙ†' : 'Enable Drawing Studio'}
               </Button>
             }
           />
@@ -231,33 +238,33 @@ export const DrawingView: React.FC = () => {
   }
 
   const tabs: StudioTab[] = [
-    { id: 'workspace', label: isAr ? 'المرسم' : 'Workspace', icon: 'grid' },
-    { id: 'projects', label: isAr ? 'المشاريع' : 'Projects', icon: 'layers', count: projects.filter((p) => p.stage !== 'completed' && p.stage !== 'archived').length },
-    { id: 'practice', label: isAr ? 'التدريب' : 'Practice', icon: 'brush' },
-    { id: 'gallery', label: isAr ? 'المعرض' : 'Gallery', icon: 'image', count: pieces.length },
-    { id: 'progress', label: isAr ? 'التقدم' : 'Progress', icon: 'chart' }
+    { id: 'workspace', label: isAr ? 'Ø§Ù„Ù…Ø±Ø³Ù…' : 'Workspace', icon: 'grid' },
+    { id: 'projects', label: isAr ? 'Ø§Ù„Ù…Ø´Ø§Ø±ÙŠØ¹' : 'Projects', icon: 'layers', count: projects.filter((p) => p.stage !== 'completed' && p.stage !== 'archived').length },
+    { id: 'practice', label: isAr ? 'Ø§Ù„ØªØ¯Ø±ÙŠØ¨' : 'Practice', icon: 'brush' },
+    { id: 'gallery', label: isAr ? 'Ø§Ù„Ù…Ø¹Ø±Ø¶' : 'Gallery', icon: 'image', count: pieces.length },
+    { id: 'progress', label: isAr ? 'Ø§Ù„ØªÙ‚Ø¯Ù…' : 'Progress', icon: 'chart' }
   ];
 
   return (
     <StudioFrame
       studio="drawing"
       eyebrow="NUQTA / CREATIVE WORKSPACE"
-      title={isAr ? 'مرسم الإبداع' : 'Creative Workspace'}
+      title={isAr ? 'Ù…Ø±Ø³Ù… Ø§Ù„Ø¥Ø¨Ø¯Ø§Ø¹' : 'Creative Workspace'}
       description={
         isAr
-          ? 'مساحة للمشاريع الإبداعية، جلسات التدريب، ومعرض الأعمال.'
+          ? 'Ù…Ø³Ø§Ø­Ø© Ù„Ù„Ù…Ø´Ø§Ø±ÙŠØ¹ Ø§Ù„Ø¥Ø¨Ø¯Ø§Ø¹ÙŠØ©ØŒ Ø¬Ù„Ø³Ø§Øª Ø§Ù„ØªØ¯Ø±ÙŠØ¨ØŒ ÙˆÙ…Ø¹Ø±Ø¶ Ø§Ù„Ø£Ø¹Ù…Ø§Ù„.'
           : 'A workspace for creative projects, practice sessions, and finished work.'
       }
       actions={
         <>
           <Button variant="primary" size="sm" icon="plus" onClick={openNewProject}>
-            {isAr ? 'مشروع' : 'Project'}
+            {isAr ? 'Ù…Ø´Ø±ÙˆØ¹' : 'Project'}
           </Button>
           <Button variant="secondary" size="sm" icon="brush" onClick={() => setActiveTab('practice')}>
-            {isAr ? 'تسجيل تدريب' : 'Log practice'}
+            {isAr ? 'ØªØ³Ø¬ÙŠÙ„ ØªØ¯Ø±ÙŠØ¨' : 'Log practice'}
           </Button>
           <Button variant="ghost" size="sm" icon="archive" onClick={() => setActiveNavTab('archive')}>
-            {isAr ? 'الأرشيف' : 'Archive'}
+            {isAr ? 'Ø§Ù„Ø£Ø±Ø´ÙŠÙ' : 'Archive'}
           </Button>
         </>
       }
@@ -278,22 +285,22 @@ export const DrawingView: React.FC = () => {
       {activeTab === 'workspace' && (
         <div className="space-y-[var(--sp-4)]">
           <div className="grid gap-[var(--sp-4)] sm:grid-cols-2 lg:grid-cols-4">
-            <StudioStat label={isAr ? 'الأعمال' : 'Artworks'} value={pieces.length} icon="image" tone="accent" />
-            <StudioStat label={isAr ? 'المشاريع الجارية' : 'Active projects'} value={projects.filter((p) => p.stage !== 'completed' && p.stage !== 'archived').length} icon="layers" />
-            <StudioStat label={isAr ? 'ساعات التدفق' : 'Flow hours'} value={`${totalHours}h`} hint={`/ ${drawingData.weeklyTargetHours || 3}h ${isAr ? 'أسبوعياً' : 'weekly'}`} />
-            <StudioStat label={isAr ? 'تدفق اليوم' : 'Today'} value={`${totalMinutesToday}m`} />
+            <StudioStat label={isAr ? 'Ø§Ù„Ø£Ø¹Ù…Ø§Ù„' : 'Artworks'} value={pieces.length} icon="image" tone="accent" />
+            <StudioStat label={isAr ? 'Ø§Ù„Ù…Ø´Ø§Ø±ÙŠØ¹ Ø§Ù„Ø¬Ø§Ø±ÙŠØ©' : 'Active projects'} value={projects.filter((p) => p.stage !== 'completed' && p.stage !== 'archived').length} icon="layers" />
+            <StudioStat label={isAr ? 'Ø³Ø§Ø¹Ø§Øª Ø§Ù„ØªØ¯ÙÙ‚' : 'Flow hours'} value={`${totalHours}h`} hint={`/ ${drawingData.weeklyTargetHours || 3}h ${isAr ? 'Ø£Ø³Ø¨ÙˆØ¹ÙŠØ§Ù‹' : 'weekly'}`} />
+            <StudioStat label={isAr ? 'ØªØ¯ÙÙ‚ Ø§Ù„ÙŠÙˆÙ…' : 'Today'} value={`${totalMinutesToday}m`} />
           </div>
 
           {/* continue working */}
-          <StudioSection title={isAr ? 'متابعة العمل' : 'Continue working'}>
+          <StudioSection title={isAr ? 'Ù…ØªØ§Ø¨Ø¹Ø© Ø§Ù„Ø¹Ù…Ù„' : 'Continue working'}>
             {projects.filter((p) => p.stage !== 'completed' && p.stage !== 'archived').length === 0 ? (
               <StudioEmpty
                 icon="brush"
-                title={isAr ? 'لا مشاريع جارية' : 'No active projects'}
-                description={isAr ? 'ابدأ مشروعاً جديداً أو سجّل جلسة تدريب حرة.' : 'Start a new project or log a free practice session.'}
+                title={isAr ? 'Ù„Ø§ Ù…Ø´Ø§Ø±ÙŠØ¹ Ø¬Ø§Ø±ÙŠØ©' : 'No active projects'}
+                description={isAr ? 'Ø§Ø¨Ø¯Ø£ Ù…Ø´Ø±ÙˆØ¹Ø§Ù‹ Ø¬Ø¯ÙŠØ¯Ø§Ù‹ Ø£Ùˆ Ø³Ø¬Ù‘Ù„ Ø¬Ù„Ø³Ø© ØªØ¯Ø±ÙŠØ¨ Ø­Ø±Ø©.' : 'Start a new project or log a free practice session.'}
                 action={
                   <Button variant="primary" size="sm" icon="plus" onClick={openNewProject}>
-                    {isAr ? 'مشروع جديد' : 'New project'}
+                    {isAr ? 'Ù…Ø´Ø±ÙˆØ¹ Ø¬Ø¯ÙŠØ¯' : 'New project'}
                   </Button>
                 }
               />
@@ -317,7 +324,7 @@ export const DrawingView: React.FC = () => {
                       <span className="art-tile-caption">
                         <span className="block font-[var(--fw-semibold)] text-[var(--fs-sm)] truncate">{p.title}</span>
                         <span className="block text-[var(--fs-micro)] opacity-90 font-mono">
-                          {mediumLabel(p.medium, isAr)} · {p.totalMinutesSpent || 0}m
+                          {mediumLabel(p.medium, isAr)} Â· {p.totalMinutesSpent || 0}m
                         </span>
                       </span>
                     </button>
@@ -327,18 +334,18 @@ export const DrawingView: React.FC = () => {
           </StudioSection>
 
           <div className="grid gap-[var(--sp-4)] lg:grid-cols-3">
-            <StudioSection title={isAr ? 'نشاط الأسبوع' : 'This week'}>
-              <StudioBars data={weekBars} unit={isAr ? 'دقيقة' : 'min'} />
+            <StudioSection title={isAr ? 'Ù†Ø´Ø§Ø· Ø§Ù„Ø£Ø³Ø¨ÙˆØ¹' : 'This week'}>
+              <StudioBars data={weekBars} unit={isAr ? 'Ø¯Ù‚ÙŠÙ‚Ø©' : 'min'} />
               <div className="grid grid-cols-2 gap-2 mt-3">
-                <StudioStat label={isAr ? 'دقائق الأسبوع' : 'Week minutes'} value={weekMinutes} tone="accent" />
-                <StudioStat label={isAr ? 'جلسات الأسبوع' : 'Week sessions'} value={pieces.filter((p) => p.completedDate >= addDaysToKey(todayStr, -6)).length} />
+                <StudioStat label={isAr ? 'Ø¯Ù‚Ø§Ø¦Ù‚ Ø§Ù„Ø£Ø³Ø¨ÙˆØ¹' : 'Week minutes'} value={weekMinutes} tone="accent" />
+                <StudioStat label={isAr ? 'Ø¬Ù„Ø³Ø§Øª Ø§Ù„Ø£Ø³Ø¨ÙˆØ¹' : 'Week sessions'} value={pieces.filter((p) => p.completedDate >= addDaysToKey(todayStr, -6)).length} />
               </div>
             </StudioSection>
 
-            <StudioSection className="lg:col-span-2" title={isAr ? 'آخر الأعمال' : 'Recent work'}
-              action={<Button variant="ghost" size="sm" onClick={() => setActiveTab('gallery')}>{isAr ? 'المعرض' : 'Gallery'}</Button>}>
+            <StudioSection className="lg:col-span-2" title={isAr ? 'Ø¢Ø®Ø± Ø§Ù„Ø£Ø¹Ù…Ø§Ù„' : 'Recent work'}
+              action={<Button variant="ghost" size="sm" onClick={() => setActiveTab('gallery')}>{isAr ? 'Ø§Ù„Ù…Ø¹Ø±Ø¶' : 'Gallery'}</Button>}>
               {pieces.length === 0 ? (
-                <StudioEmpty icon="image" title={isAr ? 'لا أعمال بعد' : 'No work yet'} />
+                <StudioEmpty icon="image" title={isAr ? 'Ù„Ø§ Ø£Ø¹Ù…Ø§Ù„ Ø¨Ø¹Ø¯' : 'No work yet'} />
               ) : (
                 <div className="art-grid">
                   {pieces.slice(0, 3).map((p) => (
@@ -351,7 +358,7 @@ export const DrawingView: React.FC = () => {
                       <span className="art-tile-caption">
                         <span className="block font-[var(--fw-semibold)] text-[var(--fs-sm)] truncate">{p.title}</span>
                         <span className="block text-[var(--fs-micro)] opacity-90 font-mono">
-                          {p.completedDate} · {p.durationMinutes}m
+                          {p.completedDate} Â· {p.durationMinutes}m
                         </span>
                       </span>
                     </div>
@@ -368,10 +375,10 @@ export const DrawingView: React.FC = () => {
         <div className="space-y-[var(--sp-4)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[var(--fs-xs)] text-[var(--text-secondary)]">
-              {projects.length} {isAr ? 'مشروع' : 'projects'}
+              {projects.length} {isAr ? 'Ù…Ø´Ø±ÙˆØ¹' : 'projects'}
             </span>
             <Button variant="primary" size="sm" icon="plus" onClick={openNewProject}>
-              {isAr ? 'مشروع جديد' : 'New project'}
+              {isAr ? 'Ù…Ø´Ø±ÙˆØ¹ Ø¬Ø¯ÙŠØ¯' : 'New project'}
             </Button>
           </div>
 
@@ -379,11 +386,11 @@ export const DrawingView: React.FC = () => {
             <StudioSection>
               <StudioEmpty
                 icon="layers"
-                title={isAr ? 'لا مشاريع بعد' : 'No projects yet'}
-                description={isAr ? 'أنشئ مشروعاً لتجميع أعمالك حوله.' : 'Create a project to group your work.'}
+                title={isAr ? 'Ù„Ø§ Ù…Ø´Ø§Ø±ÙŠØ¹ Ø¨Ø¹Ø¯' : 'No projects yet'}
+                description={isAr ? 'Ø£Ù†Ø´Ø¦ Ù…Ø´Ø±ÙˆØ¹Ø§Ù‹ Ù„ØªØ¬Ù…ÙŠØ¹ Ø£Ø¹Ù…Ø§Ù„Ùƒ Ø­ÙˆÙ„Ù‡.' : 'Create a project to group your work.'}
                 action={
                   <Button variant="primary" size="sm" icon="plus" onClick={openNewProject}>
-                    {isAr ? 'إنشاء مشروع' : 'Create project'}
+                    {isAr ? 'Ø¥Ù†Ø´Ø§Ø¡ Ù…Ø´Ø±ÙˆØ¹' : 'Create project'}
                   </Button>
                 }
               />
@@ -400,12 +407,12 @@ export const DrawingView: React.FC = () => {
                     />
                     <span className="block text-[var(--fs-sm)] font-[var(--fw-semibold)] text-[var(--text-primary)] truncate">{p.title}</span>
                     <span className="block text-[var(--fs-micro)] text-[var(--text-secondary)] font-mono">
-                      {stageLabel(p.stage, isAr)} · {mediumLabel(p.medium, isAr)}
+                      {stageLabel(p.stage, isAr)} Â· {mediumLabel(p.medium, isAr)}
                     </span>
                   </button>
                   {p.description && <p className="text-[var(--fs-xs)] text-[var(--text-secondary)] line-clamp-2">{p.description}</p>}
                   <div className="flex items-center justify-between text-[var(--fs-micro)] text-[var(--text-tertiary)] font-mono mt-auto pt-2 border-t border-[var(--studio-line)]">
-                    <span>{p.sessionsCount || 0} {isAr ? 'جلسات' : 'sessions'} · {p.totalMinutesSpent || 0}m</span>
+                    <span>{p.sessionsCount || 0} {isAr ? 'Ø¬Ù„Ø³Ø§Øª' : 'sessions'} Â· {p.totalMinutesSpent || 0}m</span>
                     <span>{p.startedDate}</span>
                   </div>
                 </div>
@@ -419,7 +426,7 @@ export const DrawingView: React.FC = () => {
       {activeTab === 'projects' && openProject && (
         <div className="space-y-[var(--sp-4)]">
           <Button variant="ghost" size="sm" icon="arrow" onClick={() => setOpenProjectId(null)}>
-            {isAr ? 'كل المشاريع' : 'All projects'}
+            {isAr ? 'ÙƒÙ„ Ø§Ù„Ù…Ø´Ø§Ø±ÙŠØ¹' : 'All projects'}
           </Button>
 
           <StudioSection
@@ -427,35 +434,32 @@ export const DrawingView: React.FC = () => {
             action={
               <div className="flex gap-2">
                 <Button variant="secondary" size="sm" icon="edit" onClick={() => openEditProject(openProject)}>
-                  {isAr ? 'تعديل' : 'Edit'}
+                  {isAr ? 'ØªØ¹Ø¯ÙŠÙ„' : 'Edit'}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   icon="brush"
-                  onClick={() => {
-                    setPieceProject(openProject.id);
-                    setActiveTab('practice');
-                  }}
+                  onClick={() => openProjectPractice(openProject)}
                 >
-                  {isAr ? 'تسجيل جلسة' : 'Log session'}
+                  {isAr ? 'ØªØ³Ø¬ÙŠÙ„ Ø¬Ù„Ø³Ø©' : 'Log session'}
                 </Button>
               </div>
             }
           >
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <StudioStat label={isAr ? 'المرحلة' : 'Stage'} value={stageLabel(openProject.stage, isAr)} tone="accent" />
-              <StudioStat label={isAr ? 'الوسيط' : 'Medium'} value={mediumLabel(openProject.medium, isAr)} />
-              <StudioStat label={isAr ? 'وقت العمل' : 'Time spent'} value={`${openProject.totalMinutesSpent || 0}m`} />
-              <StudioStat label={isAr ? 'الجلسات' : 'Sessions'} value={openProject.sessionsCount || 0} />
+              <StudioStat label={isAr ? 'Ø§Ù„Ù…Ø±Ø­Ù„Ø©' : 'Stage'} value={stageLabel(openProject.stage, isAr)} tone="accent" />
+              <StudioStat label={isAr ? 'Ø§Ù„ÙˆØ³ÙŠØ·' : 'Medium'} value={mediumLabel(openProject.medium, isAr)} />
+              <StudioStat label={isAr ? 'ÙˆÙ‚Øª Ø§Ù„Ø¹Ù…Ù„' : 'Time spent'} value={`${openProject.totalMinutesSpent || 0}m`} />
+              <StudioStat label={isAr ? 'Ø§Ù„Ø¬Ù„Ø³Ø§Øª' : 'Sessions'} value={openProject.sessionsCount || 0} />
             </div>
             {openProject.description && (
               <p className="text-[var(--fs-sm)] text-[var(--text-secondary)] leading-relaxed mt-3">{openProject.description}</p>
             )}
             {openProject.tags && openProject.tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2">
-                {openProject.tags.map((t) => (
-                  <span key={t} className="px-2 h-5 inline-flex items-center rounded-[var(--r-full)] border border-[var(--studio-line)] text-[var(--fs-micro)] text-[var(--text-secondary)]">
+                {openProject.tags.map((t, index) => (
+                  <span key={`${t}-${index}`} className="px-2 h-5 inline-flex items-center rounded-[var(--r-full)] border border-[var(--studio-line)] text-[var(--fs-micro)] text-[var(--text-secondary)]">
                     {t}
                   </span>
                 ))}
@@ -463,10 +467,10 @@ export const DrawingView: React.FC = () => {
             )}
           </StudioSection>
 
-          <StudioSection title={isAr ? 'أعمال هذا المشروع' : 'Work in this project'}>
+          <StudioSection title={isAr ? 'Ø£Ø¹Ù…Ø§Ù„ Ù‡Ø°Ø§ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹' : 'Work in this project'}>
             {projectPieces.length === 0 ? (
               <p className="text-[var(--fs-xs)] text-[var(--text-secondary)]">
-                {isAr ? 'لا جلسات مرتبطة بعد.' : 'No linked sessions yet.'}
+                {isAr ? 'Ù„Ø§ Ø¬Ù„Ø³Ø§Øª Ù…Ø±ØªØ¨Ø·Ø© Ø¨Ø¹Ø¯.' : 'No linked sessions yet.'}
               </p>
             ) : (
               <ul className="space-y-2">
@@ -475,7 +479,7 @@ export const DrawingView: React.FC = () => {
                     <span className="min-w-0">
                       <span className="block text-[var(--text-primary)] font-[var(--fw-semibold)] truncate">{p.title}</span>
                       <span className="block text-[var(--text-secondary)] font-mono">
-                        {p.completedDate} · {p.durationMinutes}m · {mediumLabel(p.medium, isAr)}
+                        {p.completedDate} Â· {p.durationMinutes}m Â· {mediumLabel(p.medium, isAr)}
                       </span>
                     </span>
                     <span className="text-[var(--fs-micro)] text-[var(--text-tertiary)]">{stageLabel(p.stage || 'sketching', isAr)}</span>
@@ -494,12 +498,12 @@ export const DrawingView: React.FC = () => {
                 const ok = await dialogs.confirm({
                   tone: 'danger',
                   icon: 'trash',
-                  title: isAr ? 'حذف هذا المشروع؟' : 'Delete this project?',
+                  title: isAr ? 'Ø­Ø°Ù Ù‡Ø°Ø§ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹ØŸ' : 'Delete this project?',
                   description: isAr
-                    ? 'سيُحذف المشروع، وستبقى الأعمال المرتبطة به محفوظة كأعمال مستقلة.'
+                    ? 'Ø³ÙŠÙØ­Ø°Ù Ø§Ù„Ù…Ø´Ø±ÙˆØ¹ØŒ ÙˆØ³ØªØ¨Ù‚Ù‰ Ø§Ù„Ø£Ø¹Ù…Ø§Ù„ Ø§Ù„Ù…Ø±ØªØ¨Ø·Ø© Ø¨Ù‡ Ù…Ø­ÙÙˆØ¸Ø© ÙƒØ£Ø¹Ù…Ø§Ù„ Ù…Ø³ØªÙ‚Ù„Ø©.'
                     : 'The project is removed; its pieces stay in your gallery as standalone work.',
-                  confirmLabel: isAr ? 'حذف' : 'Delete',
-                  cancelLabel: isAr ? 'إلغاء' : 'Cancel'
+                  confirmLabel: isAr ? 'Ø­Ø°Ù' : 'Delete',
+                  cancelLabel: isAr ? 'Ø¥Ù„ØºØ§Ø¡' : 'Cancel'
                 });
                 if (ok) {
                   deleteArtProject(drawingHabit.id, openProject.id);
@@ -507,7 +511,7 @@ export const DrawingView: React.FC = () => {
                 }
               }}
             >
-              {isAr ? 'حذف المشروع' : 'Delete project'}
+              {isAr ? 'Ø­Ø°Ù Ø§Ù„Ù…Ø´Ø±ÙˆØ¹' : 'Delete project'}
             </Button>
           </div>
         </div>
@@ -516,14 +520,14 @@ export const DrawingView: React.FC = () => {
       {/* ============================ PRACTICE ============================ */}
       {activeTab === 'practice' && (
         <div className="space-y-[var(--sp-4)]">
-          <StudioSection title={isAr ? 'تسجيل جلسة تدريب' : 'Log a practice session'}>
+          <StudioSection title={isAr ? 'ØªØ³Ø¬ÙŠÙ„ Ø¬Ù„Ø³Ø© ØªØ¯Ø±ÙŠØ¨' : 'Log a practice session'}>
             <form onSubmit={submitPiece} className="grid gap-3 sm:grid-cols-2">
               <label className="field sm:col-span-2">
-                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'عنوان العمل أو السكتش' : 'Title'}</span>
-                <input value={pieceTitle} onChange={(e) => setPieceTitle(e.target.value)} className="input w-full text-[var(--fs-xs)]" placeholder={isAr ? 'دراسة إضاءة، منظور معماري…' : 'e.g. Anatomy study, landscape sketch'} required />
+                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'Ø¹Ù†ÙˆØ§Ù† Ø§Ù„Ø¹Ù…Ù„ Ø£Ùˆ Ø§Ù„Ø³ÙƒØªØ´' : 'Title'}</span>
+                <input value={pieceTitle} onChange={(e) => setPieceTitle(e.target.value)} className="input w-full text-[var(--fs-xs)]" placeholder={isAr ? 'Ø¯Ø±Ø§Ø³Ø© Ø¥Ø¶Ø§Ø¡Ø©ØŒ Ù…Ù†Ø¸ÙˆØ± Ù…Ø¹Ù…Ø§Ø±ÙŠâ€¦' : 'e.g. Anatomy study, landscape sketch'} required />
               </label>
               <label className="field">
-                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'الوسيط' : 'Medium'}</span>
+                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'Ø§Ù„ÙˆØ³ÙŠØ·' : 'Medium'}</span>
                 <NuqtaSelect value={pieceMedium} onChange={(e) => setPieceMedium(e.target.value as ArtMedium)} className="text-[var(--fs-xs)]">
 
                   {(Object.keys(MEDIUM_LABEL) as ArtMedium[]).map((m) => (
@@ -534,13 +538,13 @@ export const DrawingView: React.FC = () => {
                 </NuqtaSelect>
               </label>
               <label className="field">
-                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'المدة (دقائق)' : 'Minutes'}</span>
+                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'Ø§Ù„Ù…Ø¯Ø© (Ø¯Ù‚Ø§Ø¦Ù‚)' : 'Minutes'}</span>
                 <input type="number" min={1} value={pieceDuration} onChange={(e) => setPieceDuration(Number(e.target.value))} className="input w-full font-mono tabular-nums" required />
               </label>
               <label className="field">
-                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'المشروع المرتبط' : 'Linked project'}</span>
+                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'Ø§Ù„Ù…Ø´Ø±ÙˆØ¹ Ø§Ù„Ù…Ø±ØªØ¨Ø·' : 'Linked project'}</span>
                 <NuqtaSelect value={pieceProject} onChange={(e) => setPieceProject(e.target.value)} className="text-[var(--fs-xs)]">
-                  <option value="">{isAr ? 'عمل حر مستقل' : 'Standalone piece'}</option>
+                  <option value="">{isAr ? 'Ø¹Ù…Ù„ Ø­Ø± Ù…Ø³ØªÙ‚Ù„' : 'Standalone piece'}</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.title}
@@ -549,7 +553,7 @@ export const DrawingView: React.FC = () => {
                 </NuqtaSelect>
               </label>
               <label className="field">
-                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'المرحلة' : 'Stage'}</span>
+                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'Ø§Ù„Ù…Ø±Ø­Ù„Ø©' : 'Stage'}</span>
                 <NuqtaSelect value={pieceStage} onChange={(e) => setPieceStage(e.target.value as ProjectStage)} className="text-[var(--fs-xs)]">
 
                   {(['ideation', 'sketching', 'inking', 'coloring', 'polishing', 'completed'] as ProjectStage[]).map((s) => (
@@ -560,20 +564,20 @@ export const DrawingView: React.FC = () => {
                 </NuqtaSelect>
               </label>
               <label className="field sm:col-span-2">
-                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'ملاحظات وتقنيات' : 'Notes / techniques'}</span>
+                <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'Ù…Ù„Ø§Ø­Ø¸Ø§Øª ÙˆØªÙ‚Ù†ÙŠØ§Øª' : 'Notes / techniques'}</span>
                 <textarea value={pieceNotes} onChange={(e) => setPieceNotes(e.target.value)} rows={2} className="textarea w-full text-[var(--fs-xs)]" />
               </label>
               <div className="sm:col-span-2 flex justify-end">
                 <Button variant="primary" size="sm" type="submit" icon="check">
-                  {isAr ? 'حفظ العمل' : 'Save piece'}
+                  {isAr ? 'Ø­ÙØ¸ Ø§Ù„Ø¹Ù…Ù„' : 'Save piece'}
                 </Button>
               </div>
             </form>
           </StudioSection>
 
-          <StudioSection title={isAr ? 'جلسات التدريب الأخيرة' : 'Recent practice'}>
+          <StudioSection title={isAr ? 'Ø¬Ù„Ø³Ø§Øª Ø§Ù„ØªØ¯Ø±ÙŠØ¨ Ø§Ù„Ø£Ø®ÙŠØ±Ø©' : 'Recent practice'}>
             {pieces.length === 0 ? (
-              <StudioEmpty icon="brush" title={isAr ? 'لا جلسات بعد' : 'No sessions yet'} />
+              <StudioEmpty icon="brush" title={isAr ? 'Ù„Ø§ Ø¬Ù„Ø³Ø§Øª Ø¨Ø¹Ø¯' : 'No sessions yet'} />
             ) : (
               <ul className="space-y-2">
                 {pieces.slice(0, 8).map((p) => (
@@ -581,25 +585,25 @@ export const DrawingView: React.FC = () => {
                     <span className="min-w-0">
                       <span className="block text-[var(--text-primary)] font-[var(--fw-semibold)] truncate">{p.title}</span>
                       <span className="block text-[var(--text-secondary)] font-mono">
-                        {p.completedDate} · {p.durationMinutes}m · {mediumLabel(p.medium, isAr)}
-                        {p.projectTitle ? ` · ${p.projectTitle}` : ''}
+                        {p.completedDate} Â· {p.durationMinutes}m Â· {mediumLabel(p.medium, isAr)}
+                        {p.projectTitle ? ` Â· ${p.projectTitle}` : ''}
                       </span>
                     </span>
                     <Button
                       variant="ghost"
                       size="sm"
                       icon="trash"
-                      aria-label={isAr ? 'حذف العمل' : 'Delete piece'}
+                      aria-label={isAr ? 'Ø­Ø°Ù Ø§Ù„Ø¹Ù…Ù„' : 'Delete piece'}
                       onClick={async () => {
                         const ok = await dialogs.confirm({
                           tone: 'danger',
                           icon: 'trash',
-                          title: isAr ? 'حذف هذا العمل؟' : 'Delete this piece?',
+                          title: isAr ? 'Ø­Ø°Ù Ù‡Ø°Ø§ Ø§Ù„Ø¹Ù…Ù„ØŸ' : 'Delete this piece?',
                           description: isAr
-                            ? 'سيُحذف هذا العمل من معرضك نهائياً.'
+                            ? 'Ø³ÙŠÙØ­Ø°Ù Ù‡Ø°Ø§ Ø§Ù„Ø¹Ù…Ù„ Ù…Ù† Ù…Ø¹Ø±Ø¶Ùƒ Ù†Ù‡Ø§Ø¦ÙŠØ§Ù‹.'
                             : 'This piece is permanently removed from your gallery.',
-                          confirmLabel: isAr ? 'حذف' : 'Delete',
-                          cancelLabel: isAr ? 'إلغاء' : 'Cancel'
+                          confirmLabel: isAr ? 'Ø­Ø°Ù' : 'Delete',
+                          cancelLabel: isAr ? 'Ø¥Ù„ØºØ§Ø¡' : 'Cancel'
                         });
                         if (ok) deleteArtworkPiece(drawingHabit.id, p.id);
                       }}
@@ -629,7 +633,7 @@ export const DrawingView: React.FC = () => {
                     : { borderColor: 'var(--studio-line)', color: 'var(--text-secondary)' }
                 }
               >
-                {m === 'all' ? (isAr ? 'الكل' : 'All') : mediumLabel(m, isAr)}
+                {m === 'all' ? (isAr ? 'Ø§Ù„ÙƒÙ„' : 'All') : mediumLabel(m, isAr)}
               </button>
             ))}
           </div>
@@ -638,11 +642,11 @@ export const DrawingView: React.FC = () => {
             <StudioSection>
               <StudioEmpty
                 icon="image"
-                title={isAr ? 'المعرض فارغ' : 'Gallery is empty'}
-                description={isAr ? 'سجّل عملاً ليظهر في المعرض.' : 'Log a piece to see it in the gallery.'}
+                title={isAr ? 'Ø§Ù„Ù…Ø¹Ø±Ø¶ ÙØ§Ø±Øº' : 'Gallery is empty'}
+                description={isAr ? 'Ø³Ø¬Ù‘Ù„ Ø¹Ù…Ù„Ø§Ù‹ Ù„ÙŠØ¸Ù‡Ø± ÙÙŠ Ø§Ù„Ù…Ø¹Ø±Ø¶.' : 'Log a piece to see it in the gallery.'}
                 action={
                   <Button variant="primary" size="sm" icon="brush" onClick={() => setActiveTab('practice')}>
-                    {isAr ? 'تسجيل عمل' : 'Log a piece'}
+                    {isAr ? 'ØªØ³Ø¬ÙŠÙ„ Ø¹Ù…Ù„' : 'Log a piece'}
                   </Button>
                 }
               />
@@ -661,8 +665,8 @@ export const DrawingView: React.FC = () => {
                     <figcaption className="art-tile-caption">
                       <span className="block font-[var(--fw-semibold)] text-[var(--fs-sm)] truncate">{p.title}</span>
                       <span className="block text-[var(--fs-micro)] opacity-90 font-mono">
-                        {p.completedDate} · {p.durationMinutes}m
-                        {p.projectTitle ? ` · ${p.projectTitle}` : ''}
+                        {p.completedDate} Â· {p.durationMinutes}m
+                        {p.projectTitle ? ` Â· ${p.projectTitle}` : ''}
                       </span>
                     </figcaption>
                   </figure>
@@ -677,20 +681,20 @@ export const DrawingView: React.FC = () => {
       {activeTab === 'progress' && (
         <div className="space-y-[var(--sp-4)]">
           <div className="grid gap-[var(--sp-4)] sm:grid-cols-2 lg:grid-cols-4">
-            <StudioStat label={isAr ? 'إجمالي الساعات' : 'Total hours'} value={`${totalHours}h`} icon="clock" tone="accent" />
-            <StudioStat label={isAr ? 'الأعمال' : 'Pieces'} value={pieces.length} />
-            <StudioStat label={isAr ? 'المشاريع' : 'Projects'} value={projects.length} />
-            <StudioStat label={isAr ? 'الوسيط المفضل' : 'Favourite medium'} value={mediumLabel((drawingData.favoriteMedium as ArtMedium) || 'sketch', isAr)} />
+            <StudioStat label={isAr ? 'Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ø³Ø§Ø¹Ø§Øª' : 'Total hours'} value={`${totalHours}h`} icon="clock" tone="accent" />
+            <StudioStat label={isAr ? 'Ø§Ù„Ø£Ø¹Ù…Ø§Ù„' : 'Pieces'} value={pieces.length} />
+            <StudioStat label={isAr ? 'Ø§Ù„Ù…Ø´Ø§Ø±ÙŠØ¹' : 'Projects'} value={projects.length} />
+            <StudioStat label={isAr ? 'Ø§Ù„ÙˆØ³ÙŠØ· Ø§Ù„Ù…ÙØ¶Ù„' : 'Favourite medium'} value={mediumLabel((drawingData.favoriteMedium as ArtMedium) || 'sketch', isAr)} />
           </div>
 
-          <StudioSection title={isAr ? 'التدفق هذا الأسبوع' : 'Flow this week'}>
-            <StudioBars data={weekBars} unit={isAr ? 'دقيقة' : 'min'} />
+          <StudioSection title={isAr ? 'Ø§Ù„ØªØ¯ÙÙ‚ Ù‡Ø°Ø§ Ø§Ù„Ø£Ø³Ø¨ÙˆØ¹' : 'Flow this week'}>
+            <StudioBars data={weekBars} unit={isAr ? 'Ø¯Ù‚ÙŠÙ‚Ø©' : 'min'} />
           </StudioSection>
 
           <div className="grid gap-[var(--sp-4)] lg:grid-cols-2">
-            <StudioSection title={isAr ? 'الوقت حسب الوسيط' : 'Time by medium'}>
+            <StudioSection title={isAr ? 'Ø§Ù„ÙˆÙ‚Øª Ø­Ø³Ø¨ Ø§Ù„ÙˆØ³ÙŠØ·' : 'Time by medium'}>
               {Object.keys(mediumBreakdown).length === 0 ? (
-                <p className="text-[var(--fs-xs)] text-[var(--text-secondary)]">{isAr ? 'لا بيانات بعد.' : 'No data yet.'}</p>
+                <p className="text-[var(--fs-xs)] text-[var(--text-secondary)]">{isAr ? 'Ù„Ø§ Ø¨ÙŠØ§Ù†Ø§Øª Ø¨Ø¹Ø¯.' : 'No data yet.'}</p>
               ) : (
                 <ul className="space-y-2">
                   {Object.entries(mediumBreakdown)
@@ -713,19 +717,19 @@ export const DrawingView: React.FC = () => {
               )}
             </StudioSection>
 
-            <StudioSection title={isAr ? 'هدف التدفق الأسبوعي' : 'Weekly flow target'}>
+            <StudioSection title={isAr ? 'Ù‡Ø¯Ù Ø§Ù„ØªØ¯ÙÙ‚ Ø§Ù„Ø£Ø³Ø¨ÙˆØ¹ÙŠ' : 'Weekly flow target'}>
               <form onSubmit={saveTargets} className="flex items-end gap-3">
                 <label className="field flex-1">
-                  <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'ساعات أسبوعية' : 'Hours / week'}</span>
+                  <span className="text-[var(--fs-xs)] text-[var(--text-secondary)] block mb-1">{isAr ? 'Ø³Ø§Ø¹Ø§Øª Ø£Ø³Ø¨ÙˆØ¹ÙŠØ©' : 'Hours / week'}</span>
                   <input type="number" min={1} max={40} value={targetHours} onChange={(e) => setTargetHours(Number(e.target.value))} className="input w-full font-mono tabular-nums" />
                 </label>
                 <Button variant="secondary" size="sm" type="submit">
-                  {isAr ? 'حفظ' : 'Save'}
+                  {isAr ? 'Ø­ÙØ¸' : 'Save'}
                 </Button>
               </form>
               <div className="mt-3">
                 <div className="flex justify-between text-[var(--fs-micro)] text-[var(--text-secondary)] mb-1">
-                  <span>{isAr ? 'هذا الأسبوع' : 'This week'}</span>
+                  <span>{isAr ? 'Ù‡Ø°Ø§ Ø§Ù„Ø£Ø³Ø¨ÙˆØ¹' : 'This week'}</span>
                   <span className="font-mono">
                     {(weekMinutes / 60).toFixed(1)} / {targetHours}h
                   </span>
@@ -739,7 +743,7 @@ export const DrawingView: React.FC = () => {
               </div>
               {targetsSaved && (
                 <p role="status" className="text-[var(--fs-xs)] text-[var(--state-success)] mt-2">
-                  {isAr ? 'تم الحفظ.' : 'Saved.'}
+                  {isAr ? 'ØªÙ… Ø§Ù„Ø­ÙØ¸.' : 'Saved.'}
                 </p>
               )}
             </StudioSection>
@@ -754,28 +758,28 @@ export const DrawingView: React.FC = () => {
           setIsNewProject(false);
           setEditingProject(null);
         }}
-        title={isNewProject ? (isAr ? 'مشروع جديد' : 'New project') : isAr ? 'تعديل المشروع' : 'Edit project'}
+        title={isNewProject ? (isAr ? 'Ù…Ø´Ø±ÙˆØ¹ Ø¬Ø¯ÙŠØ¯' : 'New project') : isAr ? 'ØªØ¹Ø¯ÙŠÙ„ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹' : 'Edit project'}
         size="sm"
         footer={
           <>
             <Button variant="ghost" size="sm" onClick={() => { setIsNewProject(false); setEditingProject(null); }}>
-              {isAr ? 'إلغاء' : 'Cancel'}
+              {isAr ? 'Ø¥Ù„ØºØ§Ø¡' : 'Cancel'}
             </Button>
             <Button variant="primary" size="sm" onClick={(e) => saveProject(e as never)}>
-              {isAr ? 'حفظ' : 'Save'}
+              {isAr ? 'Ø­ÙØ¸' : 'Save'}
             </Button>
           </>
         }
       >
         <form onSubmit={saveProject} className="space-y-3">
-          <Field label={isAr ? 'عنوان المشروع' : 'Title'} htmlFor="pr-title" required>
+          <Field label={isAr ? 'Ø¹Ù†ÙˆØ§Ù† Ø§Ù„Ù…Ø´Ø±ÙˆØ¹' : 'Title'} htmlFor="pr-title" required>
             <Input id="pr-title" value={projTitle} onChange={(e) => setProjTitle(e.target.value)} autoFocus />
           </Field>
-          <Field label={isAr ? 'الوصف' : 'Description'} htmlFor="pr-desc">
+          <Field label={isAr ? 'Ø§Ù„ÙˆØµÙ' : 'Description'} htmlFor="pr-desc">
             <Textarea id="pr-desc" rows={2} value={projDesc} onChange={(e) => setProjDesc(e.target.value)} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label={isAr ? 'الوسيط' : 'Medium'} htmlFor="pr-medium">
+            <Field label={isAr ? 'Ø§Ù„ÙˆØ³ÙŠØ·' : 'Medium'} htmlFor="pr-medium">
               <NuqtaSelect id="pr-medium" value={projMedium} onChange={(e) => setProjMedium(e.target.value as ArtMedium)}>
                 {(Object.keys(MEDIUM_LABEL) as ArtMedium[]).map((m) => (
                   <option key={m} value={m}>
@@ -784,7 +788,7 @@ export const DrawingView: React.FC = () => {
                 ))}
               </NuqtaSelect>
             </Field>
-            <Field label={isAr ? 'المرحلة' : 'Stage'} htmlFor="pr-stage">
+            <Field label={isAr ? 'Ø§Ù„Ù…Ø±Ø­Ù„Ø©' : 'Stage'} htmlFor="pr-stage">
               <NuqtaSelect id="pr-stage" value={projStage} onChange={(e) => setProjStage(e.target.value as ProjectStage)}>
                 {(['ideation', 'sketching', 'inking', 'coloring', 'polishing', 'completed', 'archived'] as ProjectStage[]).map((s) => (
                   <option key={s} value={s}>
@@ -794,7 +798,7 @@ export const DrawingView: React.FC = () => {
               </NuqtaSelect>
             </Field>
           </div>
-          <Field label={isAr ? 'لون المشروع' : 'Project colour'} htmlFor="pr-color">
+          <Field label={isAr ? 'Ù„ÙˆÙ† Ø§Ù„Ù…Ø´Ø±ÙˆØ¹' : 'Project colour'} htmlFor="pr-color">
             <div className="flex flex-wrap gap-2">
               {PALETTE.map((c) => (
                 <button
@@ -809,7 +813,7 @@ export const DrawingView: React.FC = () => {
               ))}
             </div>
           </Field>
-          <Field label={isAr ? 'وسوم (مفصولة بفاصلة)' : 'Tags (comma separated)'} htmlFor="pr-tags">
+          <Field label={isAr ? 'ÙˆØ³ÙˆÙ… (Ù…ÙØµÙˆÙ„Ø© Ø¨ÙØ§ØµÙ„Ø©)' : 'Tags (comma separated)'} htmlFor="pr-tags">
             <Input id="pr-tags" value={projTags} onChange={(e) => setProjTags(e.target.value)} />
           </Field>
         </form>

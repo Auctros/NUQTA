@@ -37,6 +37,14 @@ describe('parseNavHash', () => {
     expect(parseNavHash('#/workout/programs')).toEqual({ tab: 'workout', view: 'programs' });
   });
 
+  it('parses only safe, available Marketplace studio destinations', () => {
+    expect(parseNavHash('#/studio/rituals')).toEqual({ tab: 'studio', view: 'rituals' });
+    expect(parseNavHash('#/studio/rituals/extra')).toBeNull();
+    expect(parseNavHash('#/studio/%E0%A4%A')).toBeNull();
+    expect(parseNavHash('#/studio/rituals', () => false)).toBeNull();
+    expect(parseNavHash('#/studio/Bad_ID')).toBeNull();
+  });
+
   it('rejects unknown sections', () => {
     expect(parseNavHash('#/nope')).toBeNull();
     expect(parseNavHash('#/')).toBeNull();
@@ -57,6 +65,7 @@ describe('formatNavHash', () => {
     const routes = [
       { tab: 'today' as const, view: null },
       { tab: 'quran' as const, view: 'murajaah' },
+      { tab: 'studio' as const, view: 'rituals' },
       { tab: 'archive' as const, view: 'studios_logs' }
     ];
     for (const route of routes) {
@@ -188,6 +197,16 @@ describe('initNavigationSync', () => {
 
     // Stay where the person was rather than ejecting them to the dashboard.
     expect(getRoute().tab).toBe('journal');
+    teardown();
+  });
+
+  it('repairs an unavailable Marketplace studio route during browser navigation', () => {
+    const teardown = initNavigationSync(() => {}, 'tasks', (id) => id === 'rituals');
+    window.history.pushState(null, '', '#/studio/not-installed');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+
+    expect(getRoute()).toEqual({ tab: 'tasks', view: null });
+    expect(window.location.hash).toBe('#/tasks');
     teardown();
   });
 

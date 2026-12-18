@@ -1,18 +1,19 @@
 {
   "schemaVersion": 1,
   "id": "language-lab",
-  "version": "1.0.0",
+  "version": "3.0.1",
   "minimumNuqtaVersion": "0.1.0",
   "runtime": "nuqta-web-pwa",
-  "name": { "en": "Language Lab", "ar": "مختبر اللغات" },
-  "description": { "en": "Build a steady language practice with focused sessions and milestones.", "ar": "ابنِ ممارسة ثابتة للغة عبر جلسات مركزة ومراحل واضحة." },
+  "name": {
+    "en": "Language Lab",
+    "ar": "مختبر اللغات"
+  },
+  "description": {
+    "en": "A personal language-learning journey tracker. Organize languages, learning sources, goals, sessions, and progress observations across the resources you already use. Local-first, with no lessons, courses, quizzes, or automated grading.",
+    "ar": "مساحة شخصية لتتبّع رحلة تعلّم اللغات. نظّم اللغات ومصادر التعلّم والأهداف والجلسات وملاحظات التقدّم عبر الموارد التي تستخدمها بالفعل. تعمل محليًا دون دروس أو دورات أو اختبارات أو تقييم آلي."
+  },
   "category": "learning",
-  "icon": "book",
-  "permissions": ["tasks:read", "tasks:write", "goals:read", "notes:local"],
-  "blocks": [
-    { "type": "intro", "title": { "en": "Practice a little, often", "ar": "تدرّب قليلًا وبانتظام" }, "body": { "en": "Pick one skill for this session: listening, speaking, reading, or writing. Save useful phrases in your note.", "ar": "اختر مهارة واحدة للجلسة: الاستماع أو التحدث أو القراءة أو الكتابة. دوّن العبارات المفيدة." } },
-    { "type": "goal-list", "title": { "en": "Learning goals", "ar": "أهداف التعلّم" }, "limit": 5 },
-    { "type": "task-list", "title": { "en": "Practice tasks", "ar": "مهام التدريب" }, "limit": 5 },
-    { "type": "personal-note", "id": "phrases", "title": { "en": "Useful phrases", "ar": "عبارات مفيدة" }, "placeholder": { "en": "Write a phrase and its meaning…", "ar": "اكتب عبارة ومعناها…" } }
-  ]
+  "icon": "book-open",
+  "contributionType": "native",
+  "rendererKey": "language-lab-view"
 }

@@ -24,6 +24,8 @@
  * half-finished delete.
  */
 
+import { isStudioId } from './studioRegistry';
+
 export type NavTab =
   | 'today'
   | 'tasks'
@@ -47,7 +49,8 @@ export type NavTab =
   | 'courses'
   | 'timeline'
   | 'archive'
-  | 'rewards';
+  | 'rewards'
+  | 'studio';
 
 export const NAV_TABS: readonly NavTab[] = [
   'today',
@@ -72,7 +75,8 @@ export const NAV_TABS: readonly NavTab[] = [
   'courses',
   'timeline',
   'archive',
-  'rewards'
+  'rewards',
+  'studio'
 ];
 
 const NAV_TAB_SET = new Set<string>(NAV_TABS);
@@ -98,17 +102,36 @@ const LAST_ROUTE_KEY = 'nuqta.ui.lastRoute';
 const VIEW_TABS_KEY = 'nuqta.ui.viewTabs';
 
 /** `#/workout/programs` → { tab: 'workout', view: 'programs' }. */
-export function parseNavHash(hash: string): NavRoute | null {
+export function parseNavHash(
+  hash: string,
+  isStudioAvailable: (id: string) => boolean = () => true
+): NavRoute | null {
   const cleaned = hash.replace(/^#/, '').replace(/^\/+/, '');
   if (!cleaned) return null;
-  const [rawTab, rawView] = cleaned.split('/');
-  const tab = decodeURIComponent(rawTab ?? '');
+  const segments = cleaned.split('/');
+  let tab: string;
+  let view: string;
+  try {
+    tab = decodeURIComponent(segments[0] ?? '');
+    view = segments[1] ? decodeURIComponent(segments[1]) : '';
+  } catch {
+    return null;
+  }
   if (!isNavTab(tab)) return null;
-  const view = rawView ? decodeURIComponent(rawView) : '';
+  if (tab === 'studio') {
+    return segments.length === 2 && isStudioId(view) && isStudioAvailable(view)
+      ? { tab, view }
+      : null;
+  }
   return { tab, view: view && !NO_VIEW_TABS.has(tab) ? view : null };
 }
 
 export function formatNavHash(route: NavRoute): string {
+  if (route.tab === 'studio') {
+    return route.view && isStudioId(route.view)
+      ? `#/studio/${encodeURIComponent(route.view)}`
+      : `#/${HOME_TAB}`;
+  }
   if (NO_VIEW_TABS.has(route.tab) || !route.view) return `#/${route.tab}`;
   return `#/${route.tab}/${encodeURIComponent(route.view)}`;
 }
@@ -239,10 +262,12 @@ export function applyRoute(
   next: NavRoute,
   { replace = false, updateHistory = true }: { replace?: boolean; updateHistory?: boolean } = {}
 ): void {
-  const normalized: NavRoute = {
-    tab: next.tab,
-    view: NO_VIEW_TABS.has(next.tab) ? null : next.view
-  };
+  const normalized: NavRoute = next.tab === 'studio' && !isStudioId(next.view)
+    ? { tab: HOME_TAB, view: null }
+    : {
+        tab: next.tab,
+        view: NO_VIEW_TABS.has(next.tab) ? null : next.view
+      };
   const changed = route === null || !sameRoute(route, normalized);
   route = normalized;
 
@@ -280,25 +305,41 @@ export function initNavigationSync(
    * app wins: something (a notification, a test, a restore) deliberately changed the
    * screen before mount, and the URL should follow it rather than undo it.
    */
-  currentTab?: NavTab
+  currentTab?: NavTab,
+  isStudioAvailable: (id: string) => boolean = () => true
 ): () => void {
   if (typeof window === 'undefined') return () => {};
 
-  const initial =
+  const candidate =
     currentTab && currentTab !== getRoute().tab
       ? { tab: currentTab, view: readViewTab(currentTab) }
       : ensureRoute();
+  const initial = candidate.tab === 'studio' &&
+    (!candidate.view || !isStudioId(candidate.view) || !isStudioAvailable(candidate.view))
+    ? { tab: HOME_TAB, view: null }
+    : candidate;
   // Normalise the address bar on startup: an invalid or view-less hash is corrected
   // in place, never pushed, so the very first Back press leaves NUQTA as expected.
   applyRoute(initial, { replace: true });
   onRoute(initial);
 
   const fromLocation = () => {
-    const parsed = parseNavHash(window.location.hash);
+    const parsed = parseNavHash(window.location.hash, isStudioAvailable);
+    const rawTab = window.location.hash.replace(/^#/, '').replace(/^\/+/, '').split('/')[0] ?? '';
+    let studioHash = rawTab === 'studio' || /^#\/studio(?:\/|$)/.test(window.location.hash);
+    try {
+      studioHash = studioHash || decodeURIComponent(rawTab) === 'studio';
+    } catch {
+      // The parser below rejects malformed escapes; this check only recognizes a bad studio route for repair.
+    }
+    const repairStudioHash = studioHash && !parsed;
     // An unrecognised destination falls back to the section we are already on
     // rather than throwing the person out to the dashboard.
-    const next: NavRoute = parsed ?? { tab: getRoute().tab, view: null };
-    applyRoute(next, { updateHistory: false });
+    const current = getRoute();
+    const next: NavRoute = parsed ?? (repairStudioHash && current.tab === 'studio'
+      ? { tab: HOME_TAB, view: null }
+      : { tab: current.tab, view: null });
+    applyRoute(next, { replace: repairStudioHash, updateHistory: repairStudioHash });
     onRoute(getRoute());
   };
 

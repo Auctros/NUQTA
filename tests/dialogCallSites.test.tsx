@@ -134,19 +134,19 @@ describe('Deleting an art project asks through the in-app dialog', () => {
   });
 });
 
-describe('Saving a reflection reports through the unified feedback layer', () => {
-  it('shows a success toast inside the app instead of a browser alert', async () => {
+describe('Journal pages save locally', () => {
+  it('persists edited page content on this device', async () => {
     useNuqtaStore.getState().setActiveNavTab('journal');
     render(<App />);
     await settle();
 
-    const well = screen.getByLabelText(/What went well today/i);
-    fireEvent.change(well, { target: { value: 'Finished the draft' } });
+    const editor = screen.getByLabelText(/Journal page content/i);
+    editor.innerHTML = '<p>Finished the draft</p>';
+    fireEvent.input(editor);
 
-    fireEvent.click(screen.getByRole('button', { name: /Save Entry/i }));
-    await settle();
-
-    const toast = await screen.findByText('Reflection saved locally.');
-    expect(toast.closest('[role="status"]')).not.toBeNull();
+    await waitFor(() => {
+      const pages = JSON.parse(localStorage.getItem('nuqta_notion_journal_v2') || '[]');
+      expect(pages[0]?.body).toContain('Finished the draft');
+    });
   });
 });

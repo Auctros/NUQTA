@@ -12,17 +12,24 @@ import type {
   SundayRitualReview,
   HistoryAuditLogEntry,
   YoutubeCourse,
-  StudioInstallation
+  StudioInstallation,
+  StudioUserData
 } from '../types';
-import { isStudioInstallations } from '../../studio-marketplace/shared/schema';
+import {
+  isStudioInstallations,
+  isStudioUserData,
+  separateStudioUserData
+} from '../../studio-marketplace/shared/schema';
+import { isLanguageLabState, migrateLanguageLabState, type LanguageLabState } from './languageLab';
 
 /**
  * Current backup file format. Bump when the shape changes and keep old readers.
  *
- * v3 adds `projects`; v4 adds the local canvas board; v5 adds installed studios. Older files omit these keys,
+ * v3 adds `projects`; v4 adds the local canvas board; v5 adds installed studios;
+ * v6 separates retained studio notes from removable package records. Older files omit these keys,
  * and a restore only replaces the sections a file actually carries.
  */
-export const BACKUP_VERSION = 5;
+export const BACKUP_VERSION = 7;
 export const BACKUP_APP_ID = 'nuqta';
 
 export interface BackupData {
@@ -44,6 +51,9 @@ export interface BackupData {
   /** Local-only visual ideas board. Older backups may omit it. */
   canvasBoard?: { nodes: Array<{ id: string; x: number; y: number; title: string; body: string; color: string }>; edges: Array<{ id: string; from: string; to: string }> };
   studioInstallations?: StudioInstallation[];
+  studioUserData?: StudioUserData[];
+  /** Local Language Lab learning state (profiles/sessions/attempts/progress). Optional for older backups. */
+  languageLab?: LanguageLabState;
 }
 
 export interface BackupFile {
@@ -1273,6 +1283,23 @@ export function parseBackup(jsonString: string): ParseBackupResult {
   if (source.studioInstallations !== undefined) {
     if (!isStudioInstallations(source.studioInstallations)) return { ok: false, error: 'invalid_section', section: 'studioInstallations' };
     data.studioInstallations = source.studioInstallations;
+  }
+
+  if (source.studioUserData !== undefined) {
+    if (!isStudioUserData(source.studioUserData)) return { ok: false, error: 'invalid_section', section: 'studioUserData' };
+    data.studioUserData = source.studioUserData;
+  }
+
+  if (source.languageLab !== undefined) {
+    const migrated = migrateLanguageLabState(source.languageLab);
+    if (!migrated || !isLanguageLabState(migrated)) return { ok: false, error: 'invalid_section', section: 'languageLab' };
+    data.languageLab = migrated;
+  }
+
+  if (data.studioInstallations !== undefined) {
+    const separated = separateStudioUserData(data.studioInstallations, data.studioUserData ?? []);
+    data.studioInstallations = separated.installations;
+    data.studioUserData = separated.userData;
   }
 
   const dangling = findDanglingReference(data, present);
