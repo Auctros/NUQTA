@@ -1,4 +1,10 @@
-import { isStudioCatalog, isStudioPackage, type StudioCatalog, type StudioCatalogEntry } from '../shared/schema';
+import {
+  isMarketplaceNativeStudio,
+  isStudioCatalog,
+  isStudioPackage,
+  type StudioCatalog,
+  type StudioCatalogEntry
+} from '../shared/schema';
 
 interface R2ObjectLike {
   json<T>(): Promise<T>;
@@ -58,7 +64,10 @@ export default {
         if (new TextEncoder().encode(raw).byteLength > 2_000_000) return reply({ error: 'package_too_large' }, 413);
         let value: unknown;
         try { value = JSON.parse(raw); } catch { return reply({ error: 'invalid_json' }, 400); }
-        if (!isStudioPackage(value)) return reply({ error: 'invalid_package' }, 422);
+        if (!isStudioPackage(value) ||
+            (value.contributionType === 'native' && !isMarketplaceNativeStudio(value))) {
+          return reply({ error: 'invalid_package' }, 422);
+        }
         const key = `packages/${value.id}/${value.version}.json`;
         if (await env.STUDIO_PACKAGES.head(key)) return reply({ error: 'release_exists' }, 409);
         const catalog = await readCatalog(env.STUDIO_PACKAGES);
@@ -70,6 +79,8 @@ export default {
           category: value.category, icon: value.icon,
           ...(value.minimumNuqtaVersion ? { minimumNuqtaVersion: value.minimumNuqtaVersion } : {}),
           ...(value.runtime ? { runtime: value.runtime } : {}),
+          ...(value.contributionType ? { contributionType: value.contributionType } : {}),
+          ...(value.contributionType === 'native' ? { rendererKey: value.rendererKey } : {}),
           packageUrl: `${url.origin}/v1/studios/${value.id}/${value.version}`,
           sha256: packageHash, updatedAt: publishedAt
         };

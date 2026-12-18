@@ -2,16 +2,17 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { NuqtaStorageEngine } from '../lib/storage';
 import { downloadStudioPackage, fetchStudioCatalog } from '../lib/studioMarketplaceClient';
 import { useNavigation } from '../lib/useNavigation';
-import { isTaskDone, isTaskPending } from '../lib/taskStatus';
-import { useCompletionHold } from '../lib/useCompletionHold';
-import { localDateKey } from '../lib/dateKey';
-import { useNuqtaStore } from '../store/nuqtaStore';
-import type { Task } from '../types';
 import type { IconName } from './NuqtaIcon';
 import { NuqtaIcon } from './NuqtaIcon';
 import { dialogs, feedback, SpringCheck } from './ui';
+import { BUILT_IN_STUDIOS, NATIVE_STUDIO_IDS } from '../lib/studioRegistry';
+import { refreshStudioRegistry } from '../lib/studioRegistryStore';
+import { isNavTab } from '../lib/navigation';
 import {
   isSemverNewer,
+  isDeclarativeStudioPackage,
+  isMarketplaceNativeStudio,
+  MARKETPLACE_NATIVE_STUDIO_IDS,
   isNuqtaVersionCompatible,
   NUQTA_RUNTIME,
   STUDIO_CATEGORIES,
@@ -20,7 +21,8 @@ import {
   type StudioCatalogEntry,
   type StudioCategory,
   type StudioInstallation,
-  type StudioPackage
+  type StudioPermission,
+  type DeclarativeStudioPackage
 } from '../../studio-marketplace/shared/schema';
 
 type View = 'marketplace' | 'installed' | 'builder';
@@ -34,7 +36,7 @@ const CATEGORY_NAMES: Record<StudioCategory, { en: string; ar: string }> = {
   learning: { en: 'Learning', ar: 'التعلّم' },
   creative: { en: 'Creative', ar: 'الإبداع' }
 };
-const PERMISSION_NAMES: Record<StudioPackage['permissions'][number], { en: string; ar: string }> = {
+const PERMISSION_NAMES: Record<StudioPermission, { en: string; ar: string }> = {
   'tasks:read': { en: 'read your NUQTA tasks', ar: 'عرض مهامك في نقطة' },
   'tasks:write': { en: 'add tasks to NUQTA', ar: 'إضافة مهام إلى نقطة' },
   'habits:read': { en: 'read habit summaries', ar: 'عرض ملخصات العادات' },
@@ -42,45 +44,21 @@ const PERMISSION_NAMES: Record<StudioPackage['permissions'][number], { en: strin
   'goals:read': { en: 'read your goals', ar: 'عرض أهدافك' },
   'notes:local': { en: 'save private notes on this device', ar: 'حفظ ملاحظات خاصة على هذا الجهاز' }
 };
-const NATIVE_STUDIOS: Array<{ id: string; name: string; ar: string; icon: IconName; description: string; arDescription: string; route: 'quran' | 'reading' | 'workout' | 'drawing' }> = [
-  { id: 'quran', name: 'Quran Studio', ar: 'استوديو القرآن', icon: 'mosque', description: 'Memorization, revision, and recitation progress.', arDescription: 'الحفظ والمراجعة وتتبع التلاوة.', route: 'quran' },
-  { id: 'reading', name: 'Reading Vault', ar: 'خزانة القراءة', icon: 'book-open', description: 'Reading sessions, books, and knowledge notes.', arDescription: 'جلسات القراءة والكتب وملاحظات المعرفة.', route: 'reading' },
-  { id: 'workout', name: 'Home Workout', ar: 'استوديو التمرين', icon: 'dumbbell', description: 'Movement sessions and workout logs.', arDescription: 'جلسات الحركة وسجل التمارين.', route: 'workout' },
-  { id: 'drawing', name: 'Creative Art Studio', ar: 'استوديو الرسم', icon: 'brush', description: 'A dedicated space for drawing practice.', arDescription: 'مساحة مخصصة لممارسة الرسم.', route: 'drawing' }
-];
-
 const localized = (value: { en: string; ar: string }, isAr: boolean) => isAr ? value.ar : value.en;
 const categoryLabel = (category: StudioCategory, isAr: boolean) => localized(CATEGORY_NAMES[category], isAr);
 
-const StudioTaskBlock: React.FC<{ title: string; tasks: Task[]; limit: number; isAr: boolean; onToggle: (id: string) => void; onAdd?: (event: React.FormEvent) => void; value: string; onValueChange: (value: string) => void }> = ({ title, tasks, limit, isAr, onToggle, onAdd, value, onValueChange }) => {
-  const pending = tasks.filter(isTaskPending).slice(0, limit);
-  const { rows, hold, isExiting } = useCompletionHold(pending, tasks, 620);
-  return <section className="studio-block">
-    <div className="studio-block-head"><h4>{title}</h4><span>{pending.length}</span></div>
-    {rows.length ? <div className="studio-task-list">{rows.map((task) => <div className={`studio-task-row${isExiting(task.id) ? ' task-row-exiting' : ''}`} key={task.id}><SpringCheck checked={isTaskDone(task)} onChange={() => { if (!isTaskDone(task)) hold(task.id, pending.findIndex((item) => item.id === task.id)); onToggle(task.id); }} label={task.title} ariaLabel={isAr ? `إتمام: ${task.title}` : `Complete: ${task.title}`} size="sm" /></div>)}</div> : <p className="studio-muted">{isAr ? 'لا توجد مهام معلقة. أضف خطوة تالية صغيرة.' : 'Nothing pending here. Add one small next step.'}</p>}
-    {onAdd && <form className="studio-task-form" onSubmit={onAdd}><input value={value} onChange={(event) => onValueChange(event.target.value)} aria-label={isAr ? 'مهمة جديدة' : 'New task'} placeholder={isAr ? 'أضف مهمة إلى نقطة…' : 'Add a task to NUQTA…'} /><button className="btn small primary" type="submit" disabled={!value.trim()}><NuqtaIcon name="plus" className="w-3.5 h-3.5" /> {isAr ? 'أضف' : 'Add'}</button></form>}
-  </section>;
-};
-
 export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr }) => {
   const { navigate } = useNavigation();
-  const tasks = useNuqtaStore((state) => state.tasks);
-  const habits = useNuqtaStore((state) => state.habits);
-  const expenses = useNuqtaStore((state) => state.expenses);
-  const goals = useNuqtaStore((state) => state.goals);
-  const createTask = useNuqtaStore((state) => state.createTask);
-  const toggleTaskStatus = useNuqtaStore((state) => state.toggleTaskStatus);
   const [view, setView] = useState<View>('marketplace');
   const [category, setCategory] = useState<StudioCategory | 'all'>('all');
   const [search, setSearch] = useState('');
   const [catalog, setCatalog] = useState<StudioCatalog | null>(null);
   const [catalogState, setCatalogState] = useState<CatalogState>('loading');
   const [installations, setInstallations] = useState<StudioInstallation[]>(() => NuqtaStorageEngine.getStudioInstallations());
-  const [activeStudioId, setActiveStudioId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [builder, setBuilder] = useState<BuilderForm>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [taskDraft, setTaskDraft] = useState('');
+  const activeInstallations = installations.filter((item) => item.installed !== false);
 
   const refreshCatalog = useCallback(async () => {
     setCatalogState('loading');
@@ -101,6 +79,7 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
       return false;
     }
     setInstallations(next);
+    refreshStudioRegistry(next);
     return true;
   }, [isAr]);
 
@@ -112,7 +91,15 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
   }), [catalog, category, search, isAr]);
 
   const install = useCallback(async (entry: StudioCatalogEntry) => {
-    const replacing = installations.find((item) => item.id === entry.id);
+    const isNativeManifest = entry.contributionType === 'native';
+    if (BUILT_IN_STUDIOS.some((studio) => studio.id === entry.id) ||
+        (NATIVE_STUDIO_IDS.includes(entry.id) && !isNativeManifest) ||
+        (isNativeManifest && !MARKETPLACE_NATIVE_STUDIO_IDS.includes(entry.id as typeof MARKETPLACE_NATIVE_STUDIO_IDS[number]))) {
+      feedback.error(isAr ? 'يتعارض معرّف الحزمة مع استوديو مدمج.' : 'This package ID conflicts with a built-in studio.');
+      return;
+    }
+    const previous = installations.find((item) => item.id === entry.id);
+    const replacing = installations.find((item) => item.id === entry.id && item.installed !== false);
     setBusyId(entry.id);
     const result = await downloadStudioPackage(entry);
     setBusyId(null);
@@ -124,26 +111,34 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
       feedback.error(isAr ? 'هذا الاستوديو لا يدعم بيئة هذا التطبيق.' : 'This studio does not support this NUQTA runtime.');
       return;
     }
+    if (result.value.contributionType === 'native' && !isMarketplaceNativeStudio(result.value)) {
+      feedback.error(isAr ? 'لا يمكن لهذا الاستوديو استخدام واجهة مدمجة أخرى.' : 'This studio cannot claim another built-in renderer.');
+      return;
+    }
     if (!isNuqtaVersionCompatible(result.value.minimumNuqtaVersion)) {
       feedback.error(isAr ? 'يتطلب هذا الاستوديو إصدار نقطة أحدث.' : 'This studio requires a newer NUQTA version.');
       return;
     }
-    const scopeText = result.value.permissions.map((permission) => localized(PERMISSION_NAMES[permission], isAr)).join(isAr ? '، ' : ', ');
+    const permissions = isDeclarativeStudioPackage(result.value) ? result.value.permissions : [];
+    const scopeText = permissions.map((permission) => localized(PERMISSION_NAMES[permission], isAr)).join(isAr ? '، ' : ', ');
+    const hasSavedNotes = Object.keys(NuqtaStorageEngine.getStudioNotes(entry.id)).length > 0;
     const confirmed = await dialogs.confirm({
       title: replacing ? (isAr ? 'تحديث الاستوديو؟' : 'Update this studio?') : (isAr ? 'تثبيت الاستوديو؟' : 'Install this studio?'),
       description: replacing
-        ? (isAr ? `سيُحدّث تعريف الاستوديو مع الاحتفاظ بملاحظاتك. الصلاحيات المطلوبة: ${scopeText || 'لا توجد صلاحيات'}.` : `The definition will update and your notes will stay. Requested access: ${scopeText || 'none'}.`)
-        : (isAr ? `سيُحفظ الاستوديو على جهازك. لا يرسل التثبيت بياناتك إلى المتجر. الصلاحيات المطلوبة: ${scopeText || 'لا توجد صلاحيات'}.` : `The studio will be saved on this device. Installing does not send your data to the store. Requested access: ${scopeText || 'none'}.`),
+        ? (isAr ? `سيُحدّث تعريف الاستوديو مع الاحتفاظ بملاحظاتك المحلية. الصلاحيات المطلوبة: ${scopeText || 'لا توجد صلاحيات'}.` : `The definition will update; your separate local notes will stay. Requested access: ${scopeText || 'none'}.`)
+        : isNativeManifest
+          ? (isAr ? `سيُثبّت البيان فقط ويستخدم واجهة نقطة المدمجة للاستوديو. لا ينفّذ التطبيق كودًا منزّلًا. ${hasSavedNotes ? 'ستبقى ملاحظاتك المحلية.' : ''}` : `Only the manifest is installed; this studio uses its renderer bundled with NUQTA. No downloaded code executes. ${hasSavedNotes ? 'Your local notes will be restored.' : ''}`)
+          : (isAr ? `سيُحفظ الاستوديو على جهازك. لا يرسل التثبيت بياناتك إلى المتجر. الصلاحيات المطلوبة: ${scopeText || 'لا توجد صلاحيات'}.` : `The studio will be saved on this device. Installing does not send your data to the store. Requested access: ${scopeText || 'none'}.`),
       confirmLabel: replacing ? (isAr ? 'تحديث' : 'Update') : (isAr ? 'تثبيت' : 'Install'),
       cancelLabel: isAr ? 'إلغاء' : 'Cancel'
     });
     if (!confirmed) return;
     const next: StudioInstallation = {
       id: result.value.id,
-      installedAt: replacing?.installedAt ?? new Date().toISOString(),
+      installedAt: previous?.installedAt ?? new Date().toISOString(),
       source: 'marketplace',
       package: result.value,
-      notes: replacing?.notes ?? {}
+      enabled: previous?.enabled ?? true
     };
     const saved = persistInstallations([...installations.filter((item) => item.id !== next.id), next]);
     if (saved) feedback.success(replacing ? (isAr ? 'تم تحديث الاستوديو مع الاحتفاظ بملاحظاتك.' : 'Studio updated; your notes were preserved.') : (isAr ? 'تم تثبيت الاستوديو. يعمل الآن دون اتصال.' : 'Studio installed. It is ready to use offline.'));
@@ -152,15 +147,20 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
   const uninstall = useCallback(async (installation: StudioInstallation) => {
     const confirmed = await dialogs.confirm({
       title: isAr ? 'إزالة الاستوديو؟' : 'Remove this studio?',
-      description: isAr ? 'ستُحذف الحزمة وملاحظاتها المحلية. هذا لا يحذف المهام أو الأهداف التي أنشأتها من الاستوديو.' : 'The package and its local notes will be removed. Tasks and goals created from it will remain.',
+      description: isAr ? 'ستُحذف بيانات الحزمة من هذا الجهاز. ستبقى ملاحظاتك المحلية والمهام والأهداف التي أنشأتها.' : 'The package record will be removed from this device. Your separate local notes and any NUQTA tasks or goals remain.',
       confirmLabel: isAr ? 'إزالة' : 'Remove', cancelLabel: isAr ? 'إلغاء' : 'Cancel', tone: 'danger'
     });
     if (!confirmed) return;
-    if (persistInstallations(installations.filter((item) => item.id !== installation.id))) {
-      setActiveStudioId(null);
-      feedback.success(isAr ? 'تمت إزالة الاستوديو.' : 'Studio removed.');
+    const next = installations.filter((item) => item.id !== installation.id);
+    if (persistInstallations(next)) {
+      feedback.success(isAr ? 'تمت إزالة الحزمة. بياناتك الشخصية محفوظة.' : 'Package removed. Your personal data was kept.');
     }
   }, [installations, isAr, persistInstallations]);
+
+  const setStudioEnabled = (installation: StudioInstallation, enabled: boolean) => {
+    const next = installations.map((item) => item.id === installation.id ? { ...item, enabled } : item);
+    persistInstallations(next);
+  };
 
   const updateAvailable = useCallback((installation: StudioInstallation) => {
     const latest = catalog?.studios.find((entry) => entry.id === installation.id);
@@ -169,6 +169,7 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
 
   const beginEdit = (installation: StudioInstallation) => {
     const pkg = installation.package;
+    if (!isDeclarativeStudioPackage(pkg)) return;
     setEditingId(pkg.id);
     setBuilder({
       nameEn: pkg.name.en, nameAr: pkg.name.ar, descriptionEn: pkg.description.en, descriptionAr: pkg.description.ar,
@@ -182,7 +183,7 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
   const saveCreatedStudio = (event: React.FormEvent) => {
     event.preventDefault();
     if (!builder.nameEn.trim() || !builder.nameAr.trim() || !builder.descriptionEn.trim() || !builder.descriptionAr.trim()) return;
-    const previous = installations.find((item) => item.id === editingId);
+    const previous = activeInstallations.find((item) => item.id === editingId);
     const now = new Date().toISOString();
     const id = editingId ?? `my-${crypto.randomUUID().slice(0, 12).toLowerCase()}`;
     const blocks: StudioBlock[] = [
@@ -191,7 +192,7 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
       ...(builder.notes ? [{ type: 'personal-note' as const, id: 'reflection', title: { en: 'Your note', ar: 'ملاحظتك' }, placeholder: { en: 'Write a thought to keep with this studio…', ar: 'اكتب فكرة تريد الاحتفاظ بها في هذا الاستوديو…' } }] : [])
     ];
     if (blocks.length === 1) blocks.push({ type: 'goal-list', title: { en: 'Your goals', ar: 'أهدافك' }, limit: 5 });
-    const pkg: StudioPackage = {
+    const pkg: DeclarativeStudioPackage = {
       schemaVersion: 1, id, version: previous ? nextPatch(previous.package.version) : '1.0.0',
       name: { en: builder.nameEn.trim(), ar: builder.nameAr.trim() },
       description: { en: builder.descriptionEn.trim(), ar: builder.descriptionAr.trim() }, category: builder.category,
@@ -201,29 +202,28 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
         ...(builder.notes ? ['notes:local' as const] : [])
       ], blocks
     };
-    const installation: StudioInstallation = { id, installedAt: previous?.installedAt ?? now, source: 'created', package: pkg, notes: previous?.notes ?? {} };
+    const installation: StudioInstallation = { id, installedAt: previous?.installedAt ?? now, source: 'created', package: pkg, enabled: previous?.enabled ?? true };
     if (persistInstallations([...installations.filter((item) => item.id !== id), installation])) {
-      setView('installed'); setActiveStudioId(id);
+      setView('installed');
       feedback.success(isAr ? (previous ? 'تم حفظ تعديلات استوديوك.' : 'تم إنشاء استوديوك وحفظه على جهازك.') : (previous ? 'Your studio changes are saved.' : 'Your studio is created and saved on this device.'));
     }
   };
 
-  const saveNote = (studioId: string, noteId: string, value: string) => {
-    const next = installations.map((item) => item.id === studioId ? { ...item, notes: { ...item.notes, [noteId]: value } } : item);
-    persistInstallations(next);
-  };
-
-  const submitStudioTask = (event: React.FormEvent, installation: StudioInstallation) => {
-    event.preventDefault();
-    const title = taskDraft.trim();
-    if (!title || !installation.package.permissions.includes('tasks:write')) return;
-    createTask({ title, notes: `${isAr ? 'أُنشئت من الاستوديو:' : 'Created from studio:'} ${localized(installation.package.name, isAr)}`, tags: [`studio:${installation.id}`] });
-    setTaskDraft('');
-    feedback.success(isAr ? 'أُضيفت المهمة إلى قائمة مهامك.' : 'Added to your NUQTA tasks.');
-  };
-
-  const activeStudio = installations.find((item) => item.id === activeStudioId) ?? null;
   const label = (en: string, ar: string) => isAr ? ar : en;
+  const openInstallation = (installation: StudioInstallation) => {
+    if (installation.package.contributionType === 'native' && isNavTab(installation.id)) {
+      navigate(installation.id);
+      return;
+    }
+    navigate('studio', installation.id);
+  };
+  const openCatalogEntry = (entry: StudioCatalogEntry) => {
+    if (entry.contributionType === 'native' && isNavTab(entry.id)) {
+      navigate(entry.id);
+      return;
+    }
+    navigate('studio', entry.id);
+  };
 
   return (
     <section className="panel settings-section extensions-studios" aria-label={label('Extensions & Studios', 'الإضافات والاستوديوهات')}>
@@ -233,12 +233,12 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
           <h2>{label('Extensions & Studios', 'الإضافات والاستوديوهات')}</h2>
           <p>{label('Discover installable studios, keep them on this device, and connect their safe building blocks to your NUQTA tasks and goals.', 'اكتشف استوديوهات قابلة للتثبيت، واحتفظ بها على جهازك، واربط وحداتها الآمنة بمهام نقطة وأهدافها.')}</p>
         </div>
-        <div className="extensions-count"><strong>{installations.length.toString().padStart(2, '0')}</strong><span>{label('installed here', 'مثبتة هنا')}</span></div>
+        <div className="extensions-count"><strong>{activeInstallations.length.toString().padStart(2, '0')}</strong><span>{label('installed here', 'مثبتة هنا')}</span></div>
       </div>
 
       <div className="extensions-tabs" role="tablist" aria-label={label('Studio management', 'إدارة الاستوديوهات')}>
         {(['marketplace', 'installed', 'builder'] as View[]).map((item) => (
-          <button key={item} type="button" role="tab" aria-selected={view === item} className={`extensions-tab ${view === item ? 'active' : ''}`} onClick={() => { setView(item); setActiveStudioId(null); }}>
+          <button key={item} type="button" role="tab" aria-selected={view === item} className={`extensions-tab ${view === item ? 'active' : ''}`} onClick={() => setView(item)}>
             <NuqtaIcon name={item === 'marketplace' ? 'grid' : item === 'installed' ? 'layers' : 'plusCircle'} className="w-3.5 h-3.5" />
             {item === 'marketplace' ? label('Marketplace', 'المتجر') : item === 'installed' ? label('My studios', 'استوديوهاتي') : label('Create studio', 'أنشئ استوديوًا')}
           </button>
@@ -263,7 +263,7 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
         </div>}
         <div className="extensions-catalog-grid">
           {filteredCatalog.map((entry) => {
-            const existing = installations.find((item) => item.id === entry.id);
+            const existing = activeInstallations.find((item) => item.id === entry.id);
             const newer = existing ? updateAvailable(existing) : undefined;
             return <article className="extensions-catalog-card" key={entry.id}>
               <div className="extensions-art studio-art"><span><NuqtaIcon name={entry.icon as IconName} className="w-5 h-5" /></span><i /><i /><i /></div>
@@ -271,49 +271,41 @@ export const ExtensionsStudiosSettings: React.FC<{ isAr: boolean }> = ({ isAr })
                 <div className="extensions-card-meta"><span className="extensions-category-label">{categoryLabel(entry.category, isAr)}</span><span className="extensions-preview-label">{existing ? newer ? label(`Update ${newer.version}`, `تحديث ${newer.version}`) : label('Installed', 'مثبّت') : `v${entry.version}`}</span></div>
                 <h3>{localized(entry.name, isAr)}</h3><p>{localized(entry.description, isAr)}</p>
                 <div className="studio-card-actions">
-                  {existing && !newer ? <button className="extensions-preview-btn" type="button" onClick={() => { setView('installed'); setActiveStudioId(existing.id); }}>{label('Open studio', 'افتح الاستوديو')} <NuqtaIcon name="chevronRight" className="w-3.5 h-3.5" /></button> : <button className="extensions-preview-btn" type="button" disabled={busyId === entry.id || (catalogState !== 'ready' && catalogState !== 'cached')} onClick={() => void install(entry)}>{busyId === entry.id ? label('Downloading…', 'جارٍ التنزيل…') : existing ? label('Update', 'تحديث') : label('Install', 'تثبيت')} <NuqtaIcon name="arrow" className="w-3.5 h-3.5" /></button>}
+                  {existing && !newer ? <button className="extensions-preview-btn" type="button" disabled={existing.enabled === false} onClick={() => openCatalogEntry(entry)}>{label('Open studio', 'افتح الاستوديو')} <NuqtaIcon name="chevronRight" className="w-3.5 h-3.5" /></button> : <button className="extensions-preview-btn" type="button" disabled={busyId === entry.id || (catalogState !== 'ready' && catalogState !== 'cached')} onClick={() => void install(entry)}>{busyId === entry.id ? label('Downloading…', 'جارٍ التنزيل…') : existing ? label('Update', 'تحديث') : label('Install', 'تثبيت')} <NuqtaIcon name="arrow" className="w-3.5 h-3.5" /></button>}
                 </div>
               </div>
             </article>;
           })}
           {(catalogState === 'ready' || catalogState === 'cached') && filteredCatalog.length === 0 && <div className="extensions-empty"><NuqtaIcon name="search" className="w-5 h-5"/><strong>{label('No studios found', 'لا توجد استوديوهات')}</strong><span>{label('Try another search or category.', 'جرّب كلمة بحث أو تصنيفًا آخر.')}</span></div>}
         </div>
-        <div className="extensions-catalog-note"><NuqtaIcon name="lock" className="w-4 h-4"/><span>{label('Packages contain declarative blocks only; the app never executes downloaded code. Your NUQTA data stays on this device.', 'الحزم وحدات تعريفية فقط؛ لا يشغّل التطبيق كودًا منزّلًا. تظل بياناتك في نقطة على هذا الجهاز.')}</span></div>
+        <div className="extensions-catalog-note"><NuqtaIcon name="lock" className="w-4 h-4"/><span>{label('Marketplace packages are data only. Declarative blocks use the safe runtime; native manifests can only select an allowlisted renderer already bundled with NUQTA.', 'حزم المتجر بيانات فقط. تستخدم الوحدات التعريفية بيئة آمنة؛ ولا تختار البيانات الأصلية إلا واجهة مدمجة ومسموحًا بها مسبقًا في نقطة.')}</span></div>
       </>}
 
-      {view === 'installed' && <>
-        {activeStudio ? <div className="studio-runtime">
-          <div className="studio-runtime-head"><button type="button" className="btn small subtle" onClick={() => setActiveStudioId(null)}><NuqtaIcon name="chevronLeft" className="w-3.5 h-3.5" /> {label('My studios', 'استوديوهاتي')}</button><span className="extensions-native-pill">{label('Works offline', 'يعمل دون اتصال')}</span></div>
-          <div className="studio-runtime-title"><span className="studio-runtime-icon"><NuqtaIcon name={activeStudio.package.icon as IconName} className="w-5 h-5" /></span><div><span className="extensions-category-label">{categoryLabel(activeStudio.package.category, isAr)} · v{activeStudio.package.version}</span><h3>{localized(activeStudio.package.name, isAr)}</h3><p>{localized(activeStudio.package.description, isAr)}</p></div></div>
-          <div className="studio-runtime-blocks">{activeStudio.package.blocks.map((block, index) => {
-            if (block.type === 'intro') return <section className="studio-block" key={`${block.type}-${index}`}><h4>{localized(block.title, isAr)}</h4><p>{localized(block.body, isAr)}</p></section>;
-            if (block.type === 'task-list') return activeStudio.package.permissions.includes('tasks:read')
-              ? <StudioTaskBlock key={`${block.type}-${index}`} title={localized(block.title, isAr)} tasks={tasks} limit={block.limit ?? 8} isAr={isAr} onToggle={toggleTaskStatus} onAdd={activeStudio.package.permissions.includes('tasks:write') ? (event) => submitStudioTask(event, activeStudio) : undefined} value={taskDraft} onValueChange={setTaskDraft} />
-              : <section className="studio-block" key={`${block.type}-${index}`}><h4>{localized(block.title, isAr)}</h4><p className="studio-muted">{label('Task access was not granted.', 'لم تُمنح صلاحية المهام.')}</p></section>;
-            if (block.type === 'habit-summary') return <section className="studio-block" key={`${block.type}-${index}`}><div className="studio-block-head"><h4>{localized(block.title, isAr)}</h4><span>{habits.length}</span></div>{activeStudio.package.permissions.includes('habits:read') ? <p className="studio-muted">{label(`${habits.filter((habit) => habit.completedDates.includes(localDateKey())).length} habits completed today`, `${habits.filter((habit) => habit.completedDates.includes(localDateKey())).length} عادات مكتملة اليوم`)}</p> : <p className="studio-muted">{label('Habit access was not granted.', 'لم تُمنح صلاحية العادات.')}</p>}</section>;
-            if (block.type === 'expense-summary') {
-              const monthKey = localDateKey().slice(0, 7);
-              const monthExpenses = expenses.filter((expense) => expense.date.startsWith(monthKey));
-              const outgoing = monthExpenses.filter((expense) => expense.type === 'expense').reduce((sum, expense) => sum + expense.amount, 0);
-              const incoming = monthExpenses.filter((expense) => expense.type === 'income').reduce((sum, expense) => sum + expense.amount, 0);
-              const amountLabel = (amount: number) => new Intl.NumberFormat(isAr ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 }).format(amount);
-              return <section className="studio-block" key={`${block.type}-${index}`}><div className="studio-block-head"><h4>{localized(block.title, isAr)}</h4><span>{monthExpenses.length}</span></div>{activeStudio.package.permissions.includes('expenses:read') ? <div className="studio-finance-summary"><div><span>{label('Spent this month', 'مصروفات هذا الشهر')}</span><strong>{amountLabel(outgoing)}</strong></div><div><span>{label('Income this month', 'دخل هذا الشهر')}</span><strong>{amountLabel(incoming)}</strong></div></div> : <p className="studio-muted">{label('Expense access was not granted.', 'لم تُمنح صلاحية المصروفات.')}</p>}</section>;
-            }
-            if (block.type === 'goal-list') return <section className="studio-block" key={`${block.type}-${index}`}><div className="studio-block-head"><h4>{localized(block.title, isAr)}</h4><span>{goals.filter((goal) => goal.status === 'active').length}</span></div>{activeStudio.package.permissions.includes('goals:read') ? goals.filter((goal) => goal.status === 'active').slice(0, block.limit ?? 5).map((goal) => <p className="studio-goal-row" key={goal.id}><NuqtaIcon name="target" className="w-3.5 h-3.5" />{goal.title}</p>) : <p className="studio-muted">{label('Goal access was not granted.', 'لم تُمنح صلاحية الأهداف.')}</p>}</section>;
-            return <section className="studio-block" key={`${block.type}-${index}`}><label className="studio-field-label" htmlFor={`studio-note-${activeStudio.id}-${block.id}`}>{localized(block.title, isAr)}</label><textarea id={`studio-note-${activeStudio.id}-${block.id}`} defaultValue={activeStudio.notes[block.id] ?? ''} placeholder={localized(block.placeholder, isAr)} onBlur={(event) => saveNote(activeStudio.id, block.id, event.currentTarget.value)} /></section>;
-          })}</div>
-          <p className="studio-local-note"><NuqtaIcon name="lock" className="w-3.5 h-3.5" />{label('Tasks you complete are updated in your NUQTA task list. Studio notes are stored locally with the installation.', 'المهام التي تنجزها تتحدث في قائمة نقطة. تُحفظ ملاحظات الاستوديو محليًا مع تثبيته.')}</p>
-        </div> : <div className="extensions-installed-list">
-          <div className="extensions-view-intro"><strong>{label('Your spaces', 'مساحاتك')}</strong><span>{label('Installed packages are cached on this device. Built-in studios remain part of NUQTA.', 'الحزم المثبتة محفوظة على هذا الجهاز. الاستوديوهات الأساسية جزء من نقطة.')}</span></div>
-          {installations.map((installation) => {
+      {view === 'installed' && <div className="extensions-installed-list">
+          <div className="extensions-view-intro"><strong>{label('Your spaces', 'مساحاتك')}</strong><span>{label('Installed packages stay on this device.', 'تبقى الحزم المثبتة على هذا الجهاز.')}</span></div>
+          {activeInstallations.map((installation) => {
             const newer = updateAvailable(installation);
-            return <article className="extensions-installed-item" key={installation.id}><span className="extensions-installed-icon"><NuqtaIcon name={installation.package.icon as IconName} className="w-4 h-4" /></span><div className="extensions-installed-copy"><strong>{localized(installation.package.name, isAr)}</strong><small>{localized(installation.package.description, isAr)}</small></div><span className="extensions-native-pill">{newer ? label(`Update ${newer.version}`, `تحديث ${newer.version}`) : installation.source === 'created' ? label('Created here', 'من إنشائك') : `v${installation.package.version}`}</span><button className="btn small subtle" type="button" onClick={() => setActiveStudioId(installation.id)}>{label('Open', 'افتح')} <NuqtaIcon name="chevronRight" className="w-3 h-3" /></button>{installation.source === 'created' && <button className="btn small subtle" type="button" onClick={() => beginEdit(installation)} aria-label={label('Edit studio', 'تعديل الاستوديو')}><NuqtaIcon name="edit" className="w-3.5 h-3.5" /></button>}{newer && <button className="btn small primary" type="button" disabled={busyId === installation.id} onClick={() => void install(newer)}>{label('Update', 'تحديث')}</button>}<button className="btn small subtle" type="button" onClick={() => void uninstall(installation)} aria-label={label('Remove studio', 'إزالة الاستوديو')}><NuqtaIcon name="trash" className="w-3.5 h-3.5" /></button></article>;
+            const enabled = installation.enabled !== false;
+            return <article className="extensions-installed-item" key={installation.id}>
+              <span className="extensions-installed-icon"><NuqtaIcon name={installation.package.icon as IconName} className="w-4 h-4" /></span>
+              <div className="extensions-installed-copy"><strong>{localized(installation.package.name, isAr)}</strong><small>{localized(installation.package.description, isAr)}</small></div>
+              <span className="extensions-native-pill">{!enabled ? label('Disabled', 'معطّل') : newer ? label('Update ' + newer.version, 'تحديث ' + newer.version) : 'v' + installation.package.version}</span>
+              <button className="btn small subtle" type="button" disabled={!enabled} onClick={() => openInstallation(installation)}>{label('Open', 'افتح')}</button>
+              <button className="btn small subtle" type="button" onClick={() => setStudioEnabled(installation, !enabled)} aria-label={enabled ? label('Disable studio', 'تعطيل الاستوديو') : label('Enable studio', 'تفعيل الاستوديو')}>{label(enabled ? 'Disable' : 'Enable', enabled ? 'تعطيل' : 'تفعيل')}</button>
+              {installation.source === 'created' && <button className="btn small subtle" type="button" onClick={() => beginEdit(installation)} aria-label={label('Edit studio', 'تعديل الاستوديو')}><NuqtaIcon name="edit" className="w-3.5 h-3.5" /></button>}
+              {newer && <button className="btn small primary" type="button" disabled={busyId === installation.id} onClick={() => void install(newer)}>{label('Update', 'تحديث')}</button>}
+              <button className="btn small subtle" type="button" onClick={() => void uninstall(installation)} aria-label={label('Remove studio', 'إزالة الاستوديو')}><NuqtaIcon name="trash" className="w-3.5 h-3.5" /></button>
+            </article>;
           })}
           <div className="extensions-view-intro"><strong>{label('Included with NUQTA', 'مضمنة في نقطة')}</strong><span>{label('These studios are available without downloading a package.', 'هذه الاستوديوهات متاحة دون تنزيل حزمة.')}</span></div>
-          {NATIVE_STUDIOS.map((studio) => <article className="extensions-installed-item" key={studio.id}><span className="extensions-installed-icon"><NuqtaIcon name={studio.icon} className="w-4 h-4" /></span><div className="extensions-installed-copy"><strong>{label(studio.name, studio.ar)}</strong><small>{label(studio.description, studio.arDescription)}</small></div><span className="extensions-native-pill">{label('Built-in', 'مدمج')}</span><button className="btn small subtle" type="button" onClick={() => navigate(studio.route)}>{label('Open', 'افتح')} <NuqtaIcon name="chevronRight" className="w-3 h-3" /></button></article>)}
-          {installations.length === 0 && <div className="extensions-empty"><NuqtaIcon name="layers" className="w-5 h-5"/><strong>{label('No added studios yet', 'لم تضف استوديوهات بعد')}</strong><span>{label('Install a package or create a studio to see it here.', 'ثبّت حزمة أو أنشئ استوديوًا ليظهر هنا.')}</span></div>}
-        </div>}
-      </>}
+          {BUILT_IN_STUDIOS.map((studio) => <article className="extensions-installed-item" key={studio.id}>
+            <span className="extensions-installed-icon"><NuqtaIcon name={studio.icon} className="w-4 h-4" /></span>
+            <div className="extensions-installed-copy"><strong>{localized(studio.name, isAr)}</strong><small>{localized(studio.description, isAr)}</small></div>
+            <span className="extensions-native-pill">{label('Built-in', 'مدمج')}</span>
+            <button className="btn small subtle" type="button" onClick={() => { if (isNavTab(studio.id)) navigate(studio.id); }}>{label('Open', 'افتح')}</button>
+          </article>)}
+          {activeInstallations.length === 0 && <div className="extensions-empty"><NuqtaIcon name="layers" className="w-5 h-5"/><strong>{label('No added studios yet', 'لم تضف استوديوهات بعد')}</strong><span>{label('Install a package or create a studio to see it here.', 'ثبّت حزمة أو أنشئ استوديوًا ليظهر هنا.')}</span></div>}
+      </div>}
 
       {view === 'builder' && <form className="studio-builder" onSubmit={saveCreatedStudio}>
         <div className="studio-builder-intro"><span className="studio-runtime-icon"><NuqtaIcon name="sparkle" className="w-5 h-5" /></span><div><h3>{editingId ? label('Edit your studio', 'عدّل استوديوك') : label('Create a personal studio', 'أنشئ استوديوك الشخصي')}</h3><p>{label('Choose what it contains. It stays on this device and uses only the NUQTA data you select.', 'اختر مكوناته. يظل على هذا الجهاز ولا يستخدم إلا بيانات نقطة التي تختارها.')}</p></div></div>

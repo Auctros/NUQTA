@@ -3,7 +3,7 @@
  * tests pin the promises that make that safe: exactly three destinations, the
  * active mark follows whatever the app says is current (from either surface),
  * a page outside the dock highlights nothing, and the rail keeps every
- * destination it had before.
+ * available destination, including installed studio contributions.
  */
 import React from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -75,7 +75,7 @@ describe('Floating navigation dock', () => {
     render(<App />);
     await settle();
 
-    expect(rail().querySelectorAll('button[data-sidebar-nav="true"]')).toHaveLength(21);
+    expect(rail().querySelectorAll('button[data-sidebar-nav="true"]')).toHaveLength(20);
     expect(dock().querySelectorAll('button[data-sidebar-nav="true"]')).toHaveLength(0);
   });
 

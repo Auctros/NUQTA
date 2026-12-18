@@ -49,7 +49,7 @@ import { computeDailyEnergyScore } from '../lib/energyAlgorithm';
 import { computeCurrentStreak } from '../lib/habitSchedule';
 import { isTaskPending } from '../lib/taskStatus';
 import { isWeeklyReviewDay } from '../lib/week';
-import { initialNavTab } from '../lib/navigation';
+import { initialNavTab, type NavTab } from '../lib/navigation';
 import {
   draftFromTask,
   materializeSeries,
@@ -257,7 +257,7 @@ interface NuqtaStoreState {
   isRescueModeOpen: boolean;
   isQuickCaptureOpen: boolean;
   isSundayRitualOpen: boolean;
-  activeNavTab: 'today' | 'tasks' | 'habits' | 'goals' | 'projects' | 'canvas' | 'focus' | 'calendar' | 'health' | 'finance' | 'journal' | 'insights' | 'simulator' | 'profile' | 'quran' | 'reading' | 'workout' | 'drawing' | 'walking' | 'courses' | 'timeline' | 'archive' | 'rewards';
+  activeNavTab: NavTab;
   searchQuery: string;
   selectedTagFilter: string | null;
 
