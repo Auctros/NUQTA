@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./canvas.css";
+@import "./companion.css";
 @import "./nuqta-theme.css";
 
 /* ============================================================
@@ -2833,6 +2834,14 @@ html::-webkit-scrollbar-corner {
    plus its offset, so the last row of content can always scroll above it. */
 .app-footer {
   padding-bottom: calc(22px + var(--dock-clearance));
+}
+
+/* The folded companion sits in the footer's inline-end corner on desktop;
+   keep the privacy note clear of it. */
+@media (min-width: 1021px) {
+  .app-footer {
+    padding-inline-end: calc(clamp(22px, 3vw, 46px) + 74px);
+  }
 }
 
 /* Feedback must never land behind the dock. Below ~1020px the toast column is

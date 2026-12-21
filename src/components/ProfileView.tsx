@@ -13,6 +13,7 @@ import { isCategoryEnabled } from '../lib/notificationEngine';
 import { renderNotificationText } from '../lib/notificationMessages';
 import { ExtensionsStudiosSettings } from './ExtensionsStudiosSettings';
 import { ProductivityConnectionsSettings } from './ProductivityConnectionsSettings';
+import { CompanionSettings } from './companion/CompanionSettings';
 import type { NotificationCategory } from '../types';
 
 /** The categories a user can switch. `reminder` is a system alias, not a choice. */
@@ -455,6 +456,8 @@ export const ProfileView: React.FC = () => {
               </div>
             </div>
           </div>
+
+          <CompanionSettings isAr={isAr} />
 
           {/* Notifications & Audio System */}
           <div className="panel settings-section">

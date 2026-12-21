@@ -1,0 +1,381 @@
+import React, { useRef } from 'react';
+import type { CompanionActivity } from '../../lib/companion/state';
+
+export type MascotReaction = 'hop' | null;
+
+interface MascotProps {
+  activity: CompanionActivity;
+  compact?: boolean;
+  reaction?: MascotReaction;
+}
+
+type Expression = 'content' | 'focused' | 'happy' | 'sleepy' | 'surprised';
+
+const EXPRESSION: Record<CompanionActivity, Expression> = {
+  idle: 'content',
+  preparing: 'surprised',
+  studying: 'focused',
+  working: 'focused',
+  reading: 'content',
+  creating: 'focused',
+  exercising: 'happy',
+  resting: 'sleepy',
+  paused: 'content',
+  completed: 'happy'
+};
+
+function Star({ x, y, scale = 1, delay = 0 }: { x: number; y: number; scale?: number; delay?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <path
+        className="mascot-sparkle"
+        style={{ animationDelay: `${delay}ms` }}
+        d="M0 -6 C1 -1 1 -1 6 0 C1 1 1 1 0 6 C-1 1 -1 1 -6 0 C-1 -1 -1 -1 0 -6 Z"
+      />
+    </g>
+  );
+}
+
+function Z({ x, y, delay = 0 }: { x: number; y: number; delay?: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path className="mascot-zzz" style={{ animationDelay: `${delay}ms` }} d="M0 0 H7 L0 7 H7" />
+    </g>
+  );
+}
+
+/**
+ * NUQTA's companion: a small ink-drop creature with leaf ears and the
+ * brand's dot on its chest. The same body, ears and face render in every
+ * state; only the pose, expression, props and held objects change, so the
+ * character stays recognisable while the activity reads clearly.
+ *
+ * All motion is CSS (src/companion.css). This component owns geometry and
+ * state, never a timer, so it is cheap to mount and test.
+ */
+export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, reaction = null }) => {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const expression = EXPRESSION[activity];
+  const focused = expression === 'focused' || expression === 'surprised';
+  const eyes = expression === 'sleepy' ? 'closed' : expression === 'happy' ? 'happy' : 'open';
+  const mouth =
+    activity === 'completed'
+      ? 'cheer'
+      : activity === 'exercising'
+        ? 'happy'
+        : activity === 'preparing'
+          ? 'surprised'
+          : expression === 'sleepy'
+            ? 'sleepy'
+            : expression === 'focused'
+              ? 'focused'
+              : 'content';
+
+  const held =
+    activity === 'studying' || activity === 'creating'
+      ? 'pencil'
+      : activity === 'exercising'
+        ? 'dumbbell'
+        : activity === 'paused'
+          ? 'mug'
+          : null;
+
+  const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const node = svgRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width - 0.5) * 2));
+    const y = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height - 0.5) * 2));
+    node.style.setProperty('--gaze-x', `${(x * 2.6).toFixed(2)}px`);
+    node.style.setProperty('--gaze-y', `${(y * 2.1).toFixed(2)}px`);
+  };
+
+  const resetGaze = () => {
+    const node = svgRef.current;
+    if (!node) return;
+    node.style.setProperty('--gaze-x', '0px');
+    node.style.setProperty('--gaze-y', '0px');
+  };
+
+  return (
+    <svg
+      ref={svgRef}
+      className={`mascot ${compact ? 'mascot--compact' : ''}`}
+      data-activity={activity}
+      data-reaction={reaction ?? undefined}
+      viewBox={compact ? '16 2 100 122' : '0 0 132 140'}
+      role="presentation"
+      aria-hidden="true"
+      focusable="false"
+      onPointerMove={onPointerMove}
+      onPointerLeave={resetGaze}
+    >
+      {!compact && <ellipse className="mascot-shadow" cx="66" cy="131" rx="37" ry="5.5" />}
+
+      <g className="mascot-bob">
+        {activity === 'resting' && !compact && (
+          <g className="mascot-prop mascot-cushion" data-on="true">
+            <ellipse className="mascot-cushion-body" cx="66" cy="116" rx="47" ry="14" />
+            <ellipse className="mascot-cushion-top" cx="66" cy="112" rx="38" ry="10" />
+            <path className="mascot-cushion-tuft" d="M30 114 l-6 -4 M102 114 l6 -4" />
+          </g>
+        )}
+
+        <g className="mascot-pose">
+          <g className="mascot-breathe">
+            <path className="mascot-ear" d="M47 34 C34 26 30 9 42 5 C54 1 59 19 55 32 Z" />
+            <path className="mascot-ear-vein" d="M46 30 C43 20 44 12 47 8" />
+            <path className="mascot-ear mascot-ear-right" d="M85 34 C98 26 102 9 90 5 C78 1 73 19 77 32 Z" />
+            <path className="mascot-ear-vein" d="M86 30 C89 20 88 12 85 8" />
+
+            <path
+              className="mascot-body"
+              d="M66 24 C94 24 112 43 112 72 C112 102 94 120 66 120 C38 120 20 102 20 72 C20 43 38 24 66 24 Z"
+            />
+            <path
+              className="mascot-body-shade"
+              d="M20 72 C20 102 38 120 66 120 C94 120 112 102 112 72 C104 98 88 110 66 110 C44 110 28 98 20 72 Z"
+            />
+            <ellipse className="mascot-body-highlight" cx="49" cy="46" rx="18" ry="12" />
+            <ellipse className="mascot-belly" cx="66" cy="90" rx="30" ry="24" />
+
+            <ellipse className="mascot-foot" cx="50" cy="120" rx="11" ry="5.5" />
+            <ellipse className="mascot-foot" cx="82" cy="120" rx="11" ry="5.5" />
+
+            <g className="mascot-dot">
+              <circle className="mascot-dot-ring" cx="66" cy="94" r="8" />
+              <circle className="mascot-dot-core" cx="66" cy="94" r="4.4" />
+              <circle className="mascot-dot-glint" cx="64.6" cy="92.6" r="1.2" />
+            </g>
+
+            <g className="mascot-face">
+              {eyes === 'open' && (
+                <g className="mascot-eyes">
+                  <g className="mascot-eye">
+                    <ellipse className="mascot-eye-white" cx="52" cy="68" rx="8.2" ry="9.6" />
+                    <g className="mascot-pupils">
+                      <g className="mascot-gaze">
+                        <circle className="mascot-pupil" cx="52" cy="70" r="4.1" />
+                        <circle className="mascot-glint" cx="49.6" cy="66.4" r="1.7" />
+                      </g>
+                    </g>
+                  </g>
+                  <g className="mascot-eye">
+                    <ellipse className="mascot-eye-white" cx="80" cy="68" rx="8.2" ry="9.6" />
+                    <g className="mascot-pupils">
+                      <g className="mascot-gaze">
+                        <circle className="mascot-pupil" cx="80" cy="70" r="4.1" />
+                        <circle className="mascot-glint" cx="77.6" cy="66.4" r="1.7" />
+                      </g>
+                    </g>
+                  </g>
+                </g>
+              )}
+              {eyes === 'happy' && (
+                <g className="mascot-eyes mascot-eyes-happy">
+                  <path d="M43 68 Q52 60 61 68" />
+                  <path d="M71 68 Q80 60 89 68" />
+                </g>
+              )}
+              {eyes === 'closed' && (
+                <g className="mascot-eyes mascot-eyes-closed">
+                  <path d="M43 67 Q52 73 61 67" />
+                  <path d="M71 67 Q80 73 89 67" />
+                </g>
+              )}
+
+              {focused && (
+                <g className="mascot-brows">
+                  {expression === 'surprised' ? (
+                    <>
+                      <path d="M43 51 Q51 46 59 50" />
+                      <path d="M89 51 Q81 46 73 50" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="M44 52 Q51 55 58 57" />
+                      <path d="M88 52 Q81 55 74 57" />
+                    </>
+                  )}
+                </g>
+              )}
+
+              <ellipse className="mascot-cheek" cx="38" cy="80" rx="7" ry="3.6" />
+              <ellipse className="mascot-cheek" cx="94" cy="80" rx="7" ry="3.6" />
+
+              {mouth === 'content' && <path className="mascot-mouth" d="M58 88 Q66 93 74 88" />}
+              {mouth === 'focused' && <path className="mascot-mouth" d="M61 89 Q66 87 71 89" />}
+              {mouth === 'happy' && <path className="mascot-mouth" d="M58 87 Q66 96 74 87" />}
+              {mouth === 'sleepy' && <path className="mascot-mouth" d="M62 89 Q66 91 70 89" />}
+              {mouth === 'cheer' && <path className="mascot-mouth mascot-mouth-open" d="M57 86 Q66 101 75 86 Q66 92 57 86 Z" />}
+              {mouth === 'surprised' && <ellipse className="mascot-mouth mascot-mouth-open" cx="66" cy="90" rx="3" ry="3.6" />}
+            </g>
+          </g>
+
+          {!compact && (
+            <g className="mascot-props mascot-props-back" key={`props-back-${activity}`}>
+              {activity === 'studying' && (
+                <>
+                  <g className="mascot-prop" data-on="true">
+                    <rect className="mascot-desk" x="6" y="104" width="120" height="7" rx="3.5" />
+                    <rect className="mascot-desk-edge" x="14" y="111" width="104" height="3" rx="1.5" />
+                    <rect className="mascot-desk-leg" x="22" y="114" width="3" height="10" rx="1.5" />
+                    <rect className="mascot-desk-leg" x="107" y="114" width="3" height="10" rx="1.5" />
+                  </g>
+                  <g className="mascot-prop" data-on="true">
+                    <circle className="mascot-lamp-glow" cx="17" cy="77" r="13" />
+                    <path className="mascot-lamp-arm" d="M15 101 C15 89 16 81 20 75" />
+                    <rect className="mascot-lamp-base" x="6" y="100" width="20" height="4" rx="2" />
+                    <path className="mascot-lamp-shade" d="M6 75 L26 75 L21 64 L11 64 Z" />
+                  </g>
+                  <g className="mascot-prop" data-on="true" transform="rotate(-4 66 98)">
+                    <rect className="mascot-paper" x="47" y="92" width="38" height="12" rx="2" />
+                    <path className="mascot-paper-line" d="M51 96 H62 M70 96 H81 M51 100 H60 M70 100 H81" />
+                    <path className="mascot-paper-spine" d="M66 92 V104" />
+                  </g>
+                </>
+              )}
+
+              {activity === 'working' && (
+                <g className="mascot-prop" data-on="true">
+                  <rect className="mascot-laptop-screen-frame" x="47" y="89" width="38" height="15" rx="2.5" />
+                  <rect className="mascot-laptop-screen" x="50" y="91.5" width="32" height="10" rx="1.5" />
+                  <path className="mascot-laptop-code" d="M54 94.5 H64 M54 97 H70 M54 99.5 H61" />
+                  <rect className="mascot-laptop-base" x="41" y="103" width="50" height="6" rx="2" />
+                  <rect className="mascot-laptop-notch" x="61" y="104" width="10" height="1.6" rx="0.8" />
+                  <path className="mascot-laptop-keys" d="M48 107 H84 M52 109 H80" />
+                </g>
+              )}
+
+              {activity === 'reading' && (
+                <g className="mascot-prop" data-on="true">
+                  <path className="mascot-book-page" d="M44 96 Q55 92 66 96 L66 112 Q55 108 44 111 Z" />
+                  <path className="mascot-book-page mascot-book-page-right" d="M66 96 Q77 92 88 96 L88 111 Q77 108 66 112 Z" />
+                  <path className="mascot-book-line" d="M48 99 Q56 97 62 99 M48 103 Q56 101 62 103 M70 99 Q76 97 84 99 M70 103 Q76 101 84 103" />
+                  <path className="mascot-book-spine" d="M66 96 V112" />
+                  <path className="mascot-page-turn" d="M66 96 Q77 92 88 96 L88 111 Q77 108 66 112 Z" />
+                </g>
+              )}
+
+              {activity === 'creating' && (
+                <g className="mascot-prop" data-on="true" transform="rotate(-6 66 100)">
+                  <rect className="mascot-paper" x="43" y="94" width="46" height="13" rx="2" />
+                  <path className="mascot-paper-line" d="M48 99 H58 M48 103 H62" />
+                  <circle className="mascot-paint-dot mascot-paint-dot-1" cx="70" cy="99" r="2.2" />
+                  <circle className="mascot-paint-dot mascot-paint-dot-2" cx="76" cy="101" r="2.2" />
+                  <circle className="mascot-paint-dot mascot-paint-dot-3" cx="72" cy="104" r="2.2" />
+                </g>
+              )}
+
+              {activity === 'exercising' && (
+                <g className="mascot-prop" data-on="true">
+                  <path className="mascot-headband" d="M41 40 Q66 31 91 40" />
+                  <circle className="mascot-headband-knot" cx="91" cy="40" r="3" />
+                  <g transform="translate(105 58)">
+                    <path className="mascot-sweat" d="M0 -6 C4 0 5 3 5 5 A5 5 0 0 1 -5 5 C-5 3 -4 0 0 -6 Z" />
+                  </g>
+                </g>
+              )}
+            </g>
+          )}
+
+          <g className="mascot-arm-layer">
+            <g className="mascot-arm-pos mascot-arm-left">
+              <g className="mascot-arm-move">
+                <path className="mascot-arm-outline" d="M30 78 C21 84 18 94 22 102" />
+                <path className="mascot-arm" d="M30 78 C21 84 18 94 22 102" />
+                <circle className="mascot-hand" cx="22" cy="102" r="6.6" />
+              </g>
+            </g>
+            <g className="mascot-arm-pos mascot-arm-right">
+              <g className="mascot-arm-move">
+                <path className="mascot-arm-outline" d="M102 78 C111 84 114 94 110 102" />
+                <path className="mascot-arm" d="M102 78 C111 84 114 94 110 102" />
+                <circle className="mascot-hand" cx="110" cy="102" r="6.6" />
+                {held && !compact && (
+                  <g className={`mascot-held mascot-held--${held}`} transform="translate(110 102)">
+                    {held === 'pencil' && (
+                      <g transform="rotate(-125)">
+                        <rect className="mascot-pencil-body" x="-2" y="-21" width="4" height="19" rx="1.2" />
+                        <path className="mascot-pencil-tip" d="M-2 -21 L0 -26 L2 -21 Z" />
+                        <rect className="mascot-pencil-eraser" x="-2" y="-3" width="4" height="3" rx="1.2" />
+                      </g>
+                    )}
+                    {held === 'dumbbell' && (
+                      <g transform="rotate(110)">
+                        <rect className="mascot-dumbbell-bar" x="-16" y="-2" width="32" height="4" rx="2" />
+                        <rect className="mascot-dumbbell-weight" x="-19" y="-9" width="5" height="18" rx="2" />
+                        <rect className="mascot-dumbbell-weight" x="14" y="-9" width="5" height="18" rx="2" />
+                      </g>
+                    )}
+                    {held === 'mug' && (
+                      <g transform="rotate(-40) translate(-1 -7)">
+                        <rect className="mascot-mug" x="-7" y="-8" width="14" height="13" rx="4" />
+                        <path className="mascot-mug-handle" d="M7 -4 Q13 -4 13 0 Q13 4 7 4" />
+                        <path className="mascot-steam" d="M-3 -12 q2 -3 0 -6" />
+                        <path className="mascot-steam" d="M2 -12 q2 -3 0 -6" style={{ animationDelay: '700ms' }} />
+                      </g>
+                    )}
+                  </g>
+                )}
+              </g>
+            </g>
+          </g>
+
+          <g className="mascot-typing-layer" key={`typing-${activity}`}>
+            <g className="mascot-typing-arm mascot-typing-left">
+              <path className="mascot-arm-outline" d="M30 80 C38 90 46 99 55 103" />
+              <path className="mascot-arm" d="M30 80 C38 90 46 99 55 103" />
+              <circle className="mascot-hand" cx="55" cy="103" r="6.2" />
+            </g>
+            <g className="mascot-typing-arm mascot-typing-right">
+              <path className="mascot-arm-outline" d="M102 80 C94 90 86 99 77 103" />
+              <path className="mascot-arm" d="M102 80 C94 90 86 99 77 103" />
+              <circle className="mascot-hand" cx="77" cy="103" r="6.2" />
+            </g>
+          </g>
+
+          {!compact && (
+            <g className="mascot-props mascot-props-front" key={`props-front-${activity}`}>
+              {activity === 'resting' && (
+                <g className="mascot-prop" data-on="true">
+                  <path className="mascot-blanket" d="M30 98 Q66 90 102 98 L100 116 Q66 126 32 116 Z" />
+                  <path className="mascot-blanket-fold" d="M40 101 Q60 107 80 101 M44 108 Q62 113 84 107" />
+                </g>
+              )}
+
+              {activity === 'paused' && (
+                <g className="mascot-prop mascot-pause-badge" data-on="true">
+                  <circle className="mascot-badge-disc" cx="104" cy="46" r="12" />
+                  <rect className="mascot-badge-bar" x="100" y="41" width="2.6" height="10" rx="1.3" />
+                  <rect className="mascot-badge-bar" x="105.4" y="41" width="2.6" height="10" rx="1.3" />
+                </g>
+              )}
+            </g>
+          )}
+        </g>
+
+        {!compact && (
+          <g className="mascot-effects" key={`effects-${activity}`}>
+            {(activity === 'completed' || activity === 'preparing') && (
+              <>
+                <Star x={24} y={52} scale={0.9} delay={0} />
+                <Star x={108} y={46} scale={1.1} delay={180} />
+                <Star x={104} y={94} scale={0.8} delay={360} />
+                <Star x={27} y={98} scale={0.7} delay={540} />
+              </>
+            )}
+            {activity === 'resting' && (
+              <>
+                <Z x={100} y={52} delay={0} />
+                <Z x={110} y={40} delay={900} />
+                <Z x={118} y={28} delay={1800} />
+              </>
+            )}
+          </g>
+        )}
+      </g>
+    </svg>
+  );
+};

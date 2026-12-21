@@ -15,6 +15,7 @@ import { NuqtaIcon } from './components/NuqtaIcon';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { SidebarNavGroup, SidebarNavItem } from './components/sidebar/SidebarNavGroup';
 import { AppDock } from './components/dock/AppDock';
+import { ActivityCompanion } from './components/ActivityCompanion';
 import { applyThemeClass } from './lib/themeTransition';
 import { readSidebarCollapsed, readSidebarGroups, writeSidebarCollapsed, writeSidebarGroups } from './lib/uiPrefs';
 import { initNavigationSync, isNavTab } from './lib/navigation';
@@ -1077,6 +1078,12 @@ export default function App() {
           {activeNavTab === 'archive' && <ArchiveHistoryView />}
           {activeNavTab === 'profile' && <ProfileView />}
           {activeNavTab === 'simulator' && <WhatIfSimulator />}
+
+          {/* A living companion across sections, not a Focus-only widget. It lives
+              inside `.page-content` because the `page-in` animation gives that
+              element a stacking context; a dialog rendered here at z 80 then
+              paints over the fixed card (z 23) instead of being trapped below it. */}
+          <ActivityCompanion />
         </main>
 
         {/* App Footer */}

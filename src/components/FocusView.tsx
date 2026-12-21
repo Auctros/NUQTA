@@ -6,7 +6,7 @@ import { NuqtaIcon } from './NuqtaIcon';
 import confetti from 'canvas-confetti';
 import { NuqtaNotificationEngine } from '../lib/notifications';
 import { NuqtaSelect } from './ui';
-import { ActivityCompanion } from './ActivityCompanion';
+import { publishFocusSignal } from '../lib/companion/session';
 
 export const FocusView: React.FC = () => {
   const { tasks, focusSessions, logFocusSession, updateFocusSession, profile, setActiveNavTab } = useNuqtaStore();
@@ -25,8 +25,26 @@ export const FocusView: React.FC = () => {
   const [postMood, setPostMood] = useState<1 | 2 | 3 | 4 | 5>(3);
   const [distractionSources, setDistractionSources] = useState<string[]>([]);
   const [pendingFocusSession, setPendingFocusSession] = useState<null | { id: string; durationMinutes: number }>(null);
+  const [completedAt, setCompletedAt] = useState<number | null>(null);
 
   const todayStr = localDateKey();
+  const focusTask = tasks.find((task) => task.id === taskId);
+
+  // Publish the timer snapshot for the floating companion. The companion never
+  // touches the timer; this is a one-way signal, cleared when the view unmounts.
+  useEffect(() => {
+    publishFocusSignal({
+      active: true,
+      mode,
+      running,
+      remaining,
+      total: preset * 60,
+      task: focusTask ? { title: focusTask.title, tags: focusTask.tags } : null,
+      completedAt
+    });
+  }, [mode, running, remaining, preset, focusTask, completedAt]);
+
+  useEffect(() => () => publishFocusSignal(null), []);
 
   useEffect(() => {
     let timer: NodeJS.Timeout | null = null;
@@ -48,6 +66,7 @@ export const FocusView: React.FC = () => {
     setMode(newMode);
     setPreset(minutes);
     setRemaining(minutes * 60);
+    setCompletedAt(null);
   };
 
   const handleFinishSession = () => {
@@ -69,6 +88,7 @@ export const FocusView: React.FC = () => {
       setPostMood(beforeMood as 1 | 2 | 3 | 4 | 5);
       setDistractionSources([]);
       setShowDistractionCheckIn(true);
+      setCompletedAt(Date.now());
     } else {
       NuqtaNotificationEngine.notify({
         title: isAr ? 'انتهت الاستراحة · جاهز للعودة؟' : 'Break Ended · Ready to resume?',
@@ -208,6 +228,7 @@ export const FocusView: React.FC = () => {
               onClick={() => {
                 setRunning(false);
                 setRemaining(preset * 60);
+                setCompletedAt(null);
               }}
             >
               {isAr ? 'إعادة ضبط' : 'Reset'}
@@ -375,14 +396,6 @@ export const FocusView: React.FC = () => {
         </section>
       )}
 
-      {mode === 'focus' && (
-        <ActivityCompanion
-          isAr={isAr}
-          running={running}
-          remaining={remaining}
-          taskTitle={tasks.find((task) => task.id === taskId)?.title}
-        />
-      )}
     </div>
   );
 };
