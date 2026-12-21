@@ -21,15 +21,20 @@ import {
   separateStudioUserData
 } from '../../studio-marketplace/shared/schema';
 import { isLanguageLabState, migrateLanguageLabState, type LanguageLabState } from './languageLab';
+import { isCanvasState, migrateCanvasState, type CanvasState } from './canvas/model';
+import { isCanvasAssetRecord, type CanvasAssetRecord } from './canvas/assets';
 
 /**
  * Current backup file format. Bump when the shape changes and keep old readers.
  *
  * v3 adds `projects`; v4 adds the local canvas board; v5 adds installed studios;
- * v6 separates retained studio notes from removable package records. Older files omit these keys,
- * and a restore only replaces the sections a file actually carries.
+ * v6 separates retained studio notes from removable package records; v7 adds Language Lab;
+ * v8 adds the multi-document Canvas state (`canvas`) and its local image assets
+ * (`canvasAssets`), while still accepting the legacy single-board `canvasBoard`.
+ * Older files omit these keys, and a restore only replaces the sections a file
+ * actually carries.
  */
-export const BACKUP_VERSION = 7;
+export const BACKUP_VERSION = 8;
 export const BACKUP_APP_ID = 'nuqta';
 
 export interface BackupData {
@@ -48,8 +53,12 @@ export interface BackupData {
   historyAuditLogs: HistoryAuditLogEntry[];
   /** Present for mirror recovery; older backup files may omit the course library. */
   courses?: YoutubeCourse[];
-  /** Local-only visual ideas board. Older backups may omit it. */
+  /** Legacy local-only single ideas board. Older backups may omit it. */
   canvasBoard?: { nodes: Array<{ id: string; x: number; y: number; title: string; body: string; color: string }>; edges: Array<{ id: string; from: string; to: string }> };
+  /** Multi-document Canvas state (v2). Older backups may omit it. */
+  canvas?: CanvasState;
+  /** Local image assets referenced by Canvas image elements (stored in IndexedDB). */
+  canvasAssets?: CanvasAssetRecord[];
   studioInstallations?: StudioInstallation[];
   studioUserData?: StudioUserData[];
   /** Local Language Lab learning state (profiles/sessions/attempts/progress). Optional for older backups. */
@@ -1278,6 +1287,24 @@ export function parseBackup(jsonString: string): ParseBackupResult {
   if (source.canvasBoard !== undefined) {
     if (!isCanvasBoard(source.canvasBoard)) return { ok: false, error: 'invalid_section', section: 'canvasBoard' };
     data.canvasBoard = source.canvasBoard as BackupData['canvasBoard'];
+  }
+
+  if (source.canvas !== undefined) {
+    const migrated = migrateCanvasState(source.canvas);
+    if (!migrated || !isCanvasState(migrated)) return { ok: false, error: 'invalid_section', section: 'canvas' };
+    data.canvas = migrated;
+  }
+
+  if (source.canvasAssets !== undefined) {
+    if (!Array.isArray(source.canvasAssets) || !source.canvasAssets.every(isCanvasAssetRecord)) {
+      return { ok: false, error: 'invalid_section', section: 'canvasAssets' };
+    }
+    const ids = new Set<string>();
+    for (const asset of source.canvasAssets) {
+      if (ids.has(asset.id)) return { ok: false, error: 'invalid_section', section: 'canvasAssets' };
+      ids.add(asset.id);
+    }
+    data.canvasAssets = source.canvasAssets;
   }
 
   if (source.studioInstallations !== undefined) {

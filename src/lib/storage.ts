@@ -42,6 +42,21 @@ import {
   isLanguageLabState,
   type LanguageLabState
 } from './languageLab';
+import {
+  createEmptyCanvasState,
+  isCanvasState,
+  isLegacyCanvasBoard,
+  migrateCanvasState,
+  nowIso,
+  type CanvasState
+} from './canvas/model';
+import {
+  isCanvasAssetRecord,
+  listCachedCanvasAssets,
+  registerCanvasAssets,
+  replaceCanvasAssets,
+  type CanvasAssetRecord
+} from './canvas/assets';
 
 /** Kept importable from here for backward compatibility; the implementation lives in dateKey.ts. */
 export { localDateKey } from './dateKey';
@@ -634,15 +649,87 @@ export class NuqtaStorageEngine {
       NuqtaIndexedDB.replaceAll(STORES.LANGUAGE_LAB, [{ id: 'primary', ...migrated }])
     );
   }
-  static getCanvasBoard(): NonNullable<BackupData['canvasBoard']> {
-    const board = readValue<unknown>(STORAGE_KEYS.CANVAS, () => ({ nodes: [], edges: [] }), isCanvasBoardData);
-    return isCanvasBoardData(board) ? board : { nodes: [], edges: [] };
+  // ------------------------------------------------------------- Canvas (v2)
+  /**
+   * Multi-document Canvas state. Reads the current v2 state, migrates a legacy
+   * single board on the fly, and returns an empty library when nothing is stored.
+   * The empty first-run state is never written while reading.
+   */
+  static getCanvasState(): CanvasState {
+    const raw = readValue<unknown>(
+      STORAGE_KEYS.CANVAS,
+      () => null,
+      (v) => migrateCanvasState(v) !== null
+    );
+    if (raw === null) return createEmptyCanvasState(nowIso(), false);
+    const migrated = migrateCanvasState(raw);
+    return migrated ?? createEmptyCanvasState(nowIso(), false);
   }
+
+  static saveCanvasState(state: CanvasState): boolean {
+    if (!isCanvasState(state)) return false;
+    return persist(STORAGE_KEYS.CANVAS, state, () =>
+      NuqtaIndexedDB.replaceAll(STORES.CANVAS, [{ id: 'primary', ...state }])
+    );
+  }
+
+  /**
+   * Legacy single-board read. Returns the untouched legacy board only while it is
+   * still what is stored; a v2 Canvas state is never misreported or quarantined.
+   */
+  static getCanvasBoard(): NonNullable<BackupData['canvasBoard']> {
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(STORAGE_KEYS.CANVAS);
+    } catch {
+      return { nodes: [], edges: [] };
+    }
+    if (raw === null) return { nodes: [], edges: [] };
+    try {
+      const parsed = JSON.parse(raw);
+      if (isCanvasBoardData(parsed)) return parsed;
+    } catch {
+      /* v2 / corrupt: legacy reader reports empty; v2 reader handles it */
+    }
+    return { nodes: [], edges: [] };
+  }
+  /** Legacy single-board write. Kept for old callers; the editor uses saveCanvasState. */
   static saveCanvasBoard(board: NonNullable<BackupData['canvasBoard']>): boolean {
     if (!isCanvasBoardData(board)) return false;
     return persist(STORAGE_KEYS.CANVAS, board, () =>
       NuqtaIndexedDB.replaceAll(STORES.CANVAS, [{ id: 'primary', ...board }])
     );
+  }
+
+  /** Return the stored legacy board only when the key still holds one. */
+  private static storedLegacyCanvasBoard(): NonNullable<BackupData['canvasBoard']> | null {
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(STORAGE_KEYS.CANVAS);
+    } catch {
+      return null;
+    }
+    if (raw === null) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return isCanvasBoardData(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Legacy exports keep their `canvasBoard` section when the key still holds a
+   * legacy board. A migrated/current install exports the `canvas` section only,
+   * so scene data is never duplicated in the backup.
+   */
+  private static collectLegacyCanvas(): NonNullable<BackupData['canvasBoard']> | null {
+    return this.storedLegacyCanvasBoard();
+  }
+
+  /** Local Canvas image assets currently cached in memory (hydrated at boot). */
+  static getCanvasAssets(): CanvasAssetRecord[] {
+    return listCachedCanvasAssets().filter(isCanvasAssetRecord);
   }
 
   static getStudioInstallations(): StudioInstallation[] {
@@ -757,6 +844,8 @@ export class NuqtaStorageEngine {
   /** Snapshot of everything currently stored. Side-effect free. */
   static collectData(): BackupData {
     const studios = separateStudioUserData(this.getStudioInstallations(), this.getStudioUserData());
+    const legacyCanvas = this.collectLegacyCanvas();
+    const canvasAssets = this.getCanvasAssets();
     return {
       tasks: this.getTasks(),
       habits: this.getHabits(),
@@ -770,7 +859,9 @@ export class NuqtaStorageEngine {
       profile: this.getProfile(),
       sundayReviews: this.getSundayReviews(),
       historyAuditLogs: this.getHistoryAuditLogs(),
-      canvasBoard: this.getCanvasBoard(),
+      ...(legacyCanvas ? { canvasBoard: legacyCanvas } : {}),
+      canvas: this.getCanvasState(),
+      ...(canvasAssets.length > 0 ? { canvasAssets } : {}),
       studioInstallations: studios.installations,
       studioUserData: studios.userData,
       languageLab: this.getLanguageLabState()
@@ -843,7 +934,8 @@ export class NuqtaStorageEngine {
       [STORAGE_KEYS.META, nextMeta]
     ];
     if (data.courses !== undefined) entries.push([STORAGE_KEYS.COURSES, data.courses]);
-    if (data.canvasBoard !== undefined) entries.push([STORAGE_KEYS.CANVAS, data.canvasBoard]);
+    if (data.canvas !== undefined) entries.push([STORAGE_KEYS.CANVAS, data.canvas]);
+    else if (data.canvasBoard !== undefined) entries.push([STORAGE_KEYS.CANVAS, data.canvasBoard]);
     if (data.languageLab !== undefined) entries.push([STORAGE_KEYS.LANGUAGE_LAB, data.languageLab]);
     if (studioInstallations !== undefined) entries.push([STORAGE_KEYS.STUDIO_INSTALLS, studioInstallations]);
     if (studioUserData !== undefined) entries.push([STORAGE_KEYS.STUDIO_USER_DATA, studioUserData]);
@@ -872,6 +964,12 @@ export class NuqtaStorageEngine {
       return false;
     }
 
+    // Register restored canvas images immediately (so a re-render sees them) and
+    // mirror them into IndexedDB asynchronously, like the rest of the mirror.
+    if (data.canvasAssets !== undefined) {
+      registerCanvasAssets(data.canvasAssets);
+      void replaceCanvasAssets(data.canvasAssets);
+    }
     void this.refreshMirror({ ...data, profile, studioInstallations, studioUserData }, nextMeta);
     return true;
   }
@@ -891,7 +989,11 @@ export class NuqtaStorageEngine {
       NuqtaIndexedDB.replaceAll(STORES.SUNDAY_REVIEWS, data.sundayReviews),
       NuqtaIndexedDB.replaceAll(STORES.HISTORY_AUDIT, data.historyAuditLogs),
       NuqtaIndexedDB.replaceAll(STORES.COURSES, data.courses ?? this.getCourses()),
-      ...(data.canvasBoard !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.CANVAS, [{ id: 'primary', ...data.canvasBoard }])] : []),
+      ...(data.canvas !== undefined
+        ? [NuqtaIndexedDB.replaceAll(STORES.CANVAS, [{ id: 'primary', ...data.canvas }])]
+        : data.canvasBoard !== undefined
+          ? [NuqtaIndexedDB.replaceAll(STORES.CANVAS, [{ id: 'primary', ...data.canvasBoard }])]
+          : []),
       ...(data.studioInstallations !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.STUDIO_INSTALLS, data.studioInstallations)] : []),
       ...(data.studioUserData !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.STUDIO_USER_DATA, data.studioUserData)] : []),
       ...(data.languageLab !== undefined ? [NuqtaIndexedDB.replaceAll(STORES.LANGUAGE_LAB, [{ id: 'primary', ...data.languageLab }])] : []),
@@ -939,10 +1041,20 @@ export class NuqtaStorageEngine {
     let missing = false;
     try { missing = localStorage.getItem(STORAGE_KEYS.CANVAS) === null; } catch { return false; }
     if (!missing) return false;
-    const rows = await NuqtaIndexedDB.getAll<{ id: string; nodes: unknown; edges: unknown }>(STORES.CANVAS);
-    const board = rows.find((row) => row.id === 'primary');
-    if (!board || !isCanvasBoardData(board)) return false;
-    try { return writeRaw(STORAGE_KEYS.CANVAS, JSON.stringify({ nodes: board.nodes, edges: board.edges })); } catch { return false; }
+    const rows = await NuqtaIndexedDB.getAll<Record<string, unknown>>(STORES.CANVAS);
+    const row = rows.find((r) => r && r.id === 'primary') ?? rows[0];
+    if (!row) return false;
+    const { id: _id, ...rest } = row;
+    if (isLegacyCanvasBoard(rest)) {
+      try {
+        return writeRaw(STORAGE_KEYS.CANVAS, JSON.stringify({ nodes: rest.nodes, edges: rest.edges }));
+      } catch {
+        return false;
+      }
+    }
+    const migrated = migrateCanvasState(rest);
+    if (!migrated || !isCanvasState(migrated)) return false;
+    return writeRaw(STORAGE_KEYS.CANVAS, JSON.stringify(migrated));
   }
 
   static async recoverStudioInstallationsFromMirrorIfNeeded(): Promise<boolean> {
@@ -1028,13 +1140,23 @@ export class NuqtaStorageEngine {
         NuqtaIndexedDB.getAll<SundayRitualReview>(STORES.SUNDAY_REVIEWS),
         NuqtaIndexedDB.getAll<HistoryAuditLogEntry>(STORES.HISTORY_AUDIT),
         NuqtaIndexedDB.getAll<YoutubeCourse>(STORES.COURSES),
-        NuqtaIndexedDB.getAll<{ id: string; nodes: unknown; edges: unknown }>(STORES.CANVAS),
+        NuqtaIndexedDB.getAll<Record<string, unknown>>(STORES.CANVAS),
         NuqtaIndexedDB.getAll<StudioInstallation>(STORES.STUDIO_INSTALLS),
         NuqtaIndexedDB.getAll<StudioUserData>(STORES.STUDIO_USER_DATA),
         NuqtaIndexedDB.getAll<any>(STORES.LANGUAGE_LAB)
       ]);
-    const canvas = canvasRows.find((row) => row.id === 'primary');
-    const canvasBoard = canvas && isCanvasBoardData(canvas) ? { nodes: canvas.nodes, edges: canvas.edges } as NonNullable<BackupData['canvasBoard']> : undefined;
+    const canvasRow = canvasRows.find((row) => row && row.id === 'primary') ?? canvasRows[0];
+    let canvasBoard: NonNullable<BackupData['canvasBoard']> | undefined;
+    let canvasState: CanvasState | undefined;
+    if (canvasRow) {
+      const { id: _rowId, ...rest } = canvasRow;
+      if (isLegacyCanvasBoard(rest)) {
+        canvasBoard = { nodes: rest.nodes, edges: rest.edges };
+      } else {
+        const migrated = migrateCanvasState(rest);
+        if (migrated && isCanvasState(migrated)) canvasState = migrated;
+      }
+    }
     const languageLabRow = languageLabRows.find((row: any) => row && row.id === 'primary') ?? languageLabRows[0];
     const languageLabState = (() => { if (!languageLabRow) return undefined; const { id: _id, ...state } = languageLabRow as Record<string, unknown>; const migrated = migrateLanguageLabState(state); return migrated && isLanguageLabState(migrated) ? migrated : undefined; })();
 
@@ -1053,6 +1175,7 @@ export class NuqtaStorageEngine {
       studioUserData.length > 0 ||
       (languageLabState !== undefined && (languageLabState.profiles.length > 0 || languageLabState.sources.length > 0 || languageLabState.goals.length > 0 || languageLabState.sessions.length > 0 || languageLabState.observations.length > 0 || languageLabState.vocabNotes.length > 0 || !!languageLabState.legacyArchive)) ||
       (canvasBoard !== undefined && (canvasBoard.nodes.length > 0 || canvasBoard.edges.length > 0)) ||
+      (canvasState !== undefined && canvasState.canvases.some((doc) => doc.elements.length > 0)) ||
       profiles.length > 0 ||
       sundayReviews.length > 0 ||
       historyAuditLogs.length > 0;
@@ -1082,6 +1205,7 @@ export class NuqtaStorageEngine {
       sundayReviews,
       historyAuditLogs,
       courses,
+      ...(canvasState ? { canvas: canvasState } : {}),
       ...(canvasBoard ? { canvasBoard } : {}),
       ...(isStudioInstallations(studioInstallations) ? { studioInstallations } : {}),
       ...(isStudioUserData(studioUserData) ? { studioUserData } : {}),
@@ -1095,7 +1219,7 @@ export class NuqtaStorageEngine {
 
   /** True when the user has no content of their own yet. */
   static isEmpty(): boolean {
-    const canvas = this.getCanvasBoard();
+    const canvasState = this.getCanvasState();
     const studios = this.getStudioInstallations();
     const studioUserData = this.getStudioUserData();
     return (
@@ -1106,8 +1230,7 @@ export class NuqtaStorageEngine {
       this.getSavingsGoals().length === 0 &&
       this.getJournalEntries().length === 0 &&
       this.getFocusSessions().length === 0 &&
-      canvas.nodes.length === 0 &&
-      canvas.edges.length === 0 &&
+      !canvasState.canvases.some((doc) => doc.elements.length > 0) &&
       studios.length === 0 &&
       studioUserData.length === 0 &&
       (() => { const s = this.getLanguageLabState(); return s.profiles.length===0 && s.sources.length===0 && s.goals.length===0 && s.sessions.length===0 && s.observations.length===0 && s.vocabNotes.length===0 && !s.legacyArchive; })()

@@ -100,7 +100,7 @@ describe('Studio package and user-data boundary', () => {
     const backup = NuqtaStorageEngine.exportFullBackup();
     const parsedBackup = JSON.parse(backup);
     expect(parsedBackup.version).toBe(BACKUP_VERSION);
-    expect(parsedBackup.version).toBe(7);
+    expect(parsedBackup.version).toBe(8);
     expect(parsedBackup.data.studioInstallations[0]).not.toHaveProperty('notes');
     expect(parsedBackup.data.studioUserData).toEqual([
       { id: 'rituals', notes: { intention: 'Keep my intention' } }
@@ -116,7 +116,7 @@ describe('Studio package and user-data boundary', () => {
 
     expect(NuqtaStorageEngine.saveStudioInstallations([])).toBe(true);
     expect(NuqtaStorageEngine.saveStudioUserData([])).toBe(true);
-    expect(NuqtaStorageEngine.importBackup(backup)).toMatchObject({ ok: true, version: 7 });
+    expect(NuqtaStorageEngine.importBackup(backup)).toMatchObject({ ok: true, version: 8 });
     expect(NuqtaStorageEngine.getStudioInstallations()).toEqual([installation]);
     expect(NuqtaStorageEngine.getStudioNotes('rituals')).toEqual({ intention: 'Keep my intention' });
   });

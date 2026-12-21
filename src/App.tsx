@@ -1065,7 +1065,7 @@ export default function App() {
           {activeNavTab === 'courses' && <CoursesView isAr={isAr} />}
           {activeNavTab === 'goals' && <GoalsView />}
           {activeNavTab === 'projects' && <ProjectsView />}
-          {activeNavTab === 'canvas' && <CanvasView />}
+          {activeNavTab === 'canvas' && <CanvasView isAr={isAr} />}
           {activeNavTab === 'focus' && <FocusView />}
           {activeNavTab === 'calendar' && <CalendarView />}
           {activeNavTab === 'finance' && <FinanceView />}

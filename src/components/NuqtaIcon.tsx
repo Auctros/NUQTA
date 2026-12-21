@@ -71,7 +71,46 @@ export type IconName =
   | 'minus'
   | 'snowflake'
   | 'save'
-  | 'footprints';
+  | 'footprints'
+  | 'cursor'
+  | 'hand'
+  | 'pen'
+  | 'square'
+  | 'rounded-square'
+  | 'circle'
+  | 'diamond'
+  | 'slash'
+  | 'arrow-line'
+  | 'text'
+  | 'sticky'
+  | 'eraser'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'fit'
+  | 'redo'
+  | 'copy'
+  | 'unlock'
+  | 'front'
+  | 'back'
+  | 'forward'
+  | 'backward'
+  | 'folder'
+  | 'download'
+  | 'upload'
+  | 'magnet'
+  | 'map'
+  | 'help'
+  | 'align-left'
+  | 'align-center'
+  | 'align-right'
+  | 'align-top'
+  | 'align-middle'
+  | 'align-bottom'
+  | 'distribute-h'
+  | 'distribute-v'
+  | 'group'
+  | 'ungroup'
+  | 'duplicate';
 
 const iconPaths: Record<IconName, React.ReactNode> = {
   grid: (
@@ -425,6 +464,217 @@ const iconPaths: Record<IconName, React.ReactNode> = {
     <>
       <path d="M7.5 3.5c1.6 0 2.5 1.4 2.5 3.2 0 1.3-.4 2.1-.4 3.2 0 .9.5 1.3.5 2.2 0 1.1-1.1 1.8-2.6 1.8S4.9 13.2 4.9 12.1c0-.9.5-1.3.5-2.2 0-1.1-.4-1.9-.4-3.2C5 4.9 5.9 3.5 7.5 3.5Z" />
       <path d="M16.5 9.6c1.6 0 2.5 1.4 2.5 3.2 0 1.3-.4 2.1-.4 3.2 0 .9.5 1.3.5 2.2 0 1.1-1.1 1.8-2.6 1.8s-2.6-.7-2.6-1.8c0-.9.5-1.3.5-2.2 0-1.1-.4-1.9-.4-3.2 0-1.8.9-3.2 2.5-3.2Z" />
+    </>
+  ),
+  cursor: <path d="M5 3.5 19 11l-6.2 1.6L10 19Z" />,
+  hand: (
+    <>
+      <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11" />
+      <path d="M11 11V5a1.5 1.5 0 0 1 3 0v6" />
+      <path d="M14 11V6.5a1.5 1.5 0 0 1 3 0V14" />
+      <path d="M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.9-2.6L5 14.2a1.5 1.5 0 0 1 2.5-1.7L8 13" />
+    </>
+  ),
+  pen: (
+    <>
+      <path d="M4 20l4.2-1 10.6-10.6a2.1 2.1 0 0 0-3-3L5.2 16Z" />
+      <path d="m14.5 6.8 3 3M4 20l1.2-4.8" />
+    </>
+  ),
+  square: <rect x="4" y="4" width="16" height="16" rx="1.5" />,
+  'rounded-square': <rect x="4" y="4" width="16" height="16" rx="5" />,
+  circle: <circle cx="12" cy="12" r="8.5" />,
+  diamond: <path d="M12 3.5 20.5 12 12 20.5 3.5 12Z" />,
+  slash: <path d="M4.5 19.5 19.5 4.5" />,
+  'arrow-line': (
+    <>
+      <path d="M4.5 19.5 19.5 4.5" />
+      <path d="M10 4.5h9.5V14" />
+    </>
+  ),
+  text: <path d="M5 6V4.5h14V6M12 4.5v15M9 19.5h6" />,
+  sticky: (
+    <>
+      <path d="M4.5 4.5h15v10l-5 5h-10Z" />
+      <path d="M14.5 19.5v-5h5" />
+    </>
+  ),
+  eraser: (
+    <>
+      <path d="m4.5 14.5 8-8a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L11 20H7.5Z" />
+      <path d="m9.5 9.5 5.5 5.5M11 20h9" />
+    </>
+  ),
+  'zoom-in': (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 5 5M10.5 7.5v6M7.5 10.5h6" />
+    </>
+  ),
+  'zoom-out': (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 5 5M7.5 10.5h6" />
+    </>
+  ),
+  fit: (
+    <>
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+      <rect x="8.5" y="8.5" width="7" height="7" rx="1" />
+    </>
+  ),
+  redo: (
+    <>
+      <path d="m17 2 4 4-4 4" />
+      <path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" />
+      <path d="M21 13v2a3 3 0 0 1-3 3H3" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+    </>
+  ),
+  unlock: (
+    <>
+      <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+      <path d="M8 10.5V7a4 4 0 0 1 7.6-1.6" />
+    </>
+  ),
+  front: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2M12 14h4M14 12v4" />
+    </>
+  ),
+  back: (
+    <>
+      <rect x="4" y="4" width="12" height="12" rx="2" />
+      <path d="M16 8h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-2M10 10H8M10 10v2" />
+    </>
+  ),
+  forward: (
+    <>
+      <rect x="9" y="9" width="6" height="6" rx="1.5" />
+      <path d="M12 2.5 15 5.5h-6ZM12 21.5l3-3h-6ZM2.5 12l3-3v6ZM21.5 12l-3-3v6" />
+    </>
+  ),
+  backward: (
+    <>
+      <rect x="9" y="9" width="6" height="6" rx="1.5" />
+      <path d="M12 2.5 9 5.5h6ZM12 21.5l-3-3h6ZM2.5 12l3 3v-6ZM21.5 12l-3 3v-6" />
+    </>
+  ),
+  folder: (
+    <>
+      <path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" />
+      <path d="M3.5 10.5h17" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v11m0 0 4-4m-4 4-4-4" />
+      <path d="M4.5 19.5h15" />
+    </>
+  ),
+  upload: (
+    <>
+      <path d="M12 16V5m0 0 4 4m-4-4-4 4" />
+      <path d="M4.5 19.5h15" />
+    </>
+  ),
+  magnet: (
+    <>
+      <path d="M5 4.5h4v8a3 3 0 0 0 6 0v-8h4v8a7 7 0 0 1-14 0Z" />
+      <path d="M5 8.5h4M15 8.5h4" />
+    </>
+  ),
+  map: (
+    <>
+      <path d="m3.5 6.5 5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2Z" />
+      <path d="M9 4.5v13M15 6.5v13" />
+    </>
+  ),
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.2 9.3a2.9 2.9 0 1 1 4.6 2.4c-.9.6-1.8 1.2-1.8 2.5" />
+      <circle cx="12" cy="17.3" r="0.6" />
+    </>
+  ),
+  'align-left': (
+    <>
+      <path d="M4 3.5v17" />
+      <rect x="7" y="6" width="11" height="4" rx="1" />
+      <rect x="7" y="14" width="7" height="4" rx="1" />
+    </>
+  ),
+  'align-center': (
+    <>
+      <path d="M12 3.5v17" />
+      <rect x="5.5" y="6" width="13" height="4" rx="1" />
+      <rect x="8" y="14" width="8" height="4" rx="1" />
+    </>
+  ),
+  'align-right': (
+    <>
+      <path d="M20 3.5v17" />
+      <rect x="6" y="6" width="11" height="4" rx="1" />
+      <rect x="10" y="14" width="7" height="4" rx="1" />
+    </>
+  ),
+  'align-top': (
+    <>
+      <path d="M3.5 4h17" />
+      <rect x="6" y="7" width="4" height="11" rx="1" />
+      <rect x="14" y="7" width="4" height="7" rx="1" />
+    </>
+  ),
+  'align-middle': (
+    <>
+      <path d="M3.5 12h17" />
+      <rect x="6" y="5.5" width="4" height="13" rx="1" />
+      <rect x="14" y="8" width="4" height="8" rx="1" />
+    </>
+  ),
+  'align-bottom': (
+    <>
+      <path d="M3.5 20h17" />
+      <rect x="6" y="6" width="4" height="11" rx="1" />
+      <rect x="14" y="10" width="4" height="7" rx="1" />
+    </>
+  ),
+  'distribute-h': (
+    <>
+      <path d="M4 3.5v17M20 3.5v17" />
+      <rect x="9.5" y="7" width="5" height="10" rx="1" />
+    </>
+  ),
+  'distribute-v': (
+    <>
+      <path d="M3.5 4h17M3.5 20h17" />
+      <rect x="7" y="9.5" width="10" height="5" rx="1" />
+    </>
+  ),
+  group: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2" strokeDasharray="3 3" />
+      <rect x="7" y="7" width="4.5" height="4.5" rx="1" />
+      <rect x="12.5" y="12.5" width="4.5" height="4.5" rx="1" />
+    </>
+  ),
+  ungroup: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+      <path d="M13.5 5.5h3a1 1 0 0 1 1 1v3M10.5 18.5h-3a1 1 0 0 1-1-1v-3" strokeDasharray="2.5 2.5" />
+    </>
+  ),
+  duplicate: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2M14 11.5v5M11.5 14h5" />
     </>
   )
 };

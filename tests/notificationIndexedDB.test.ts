@@ -84,15 +84,16 @@ describe('IndexedDB notification store upgrade', () => {
     legacy.close();
 
     const db = await openNuqtaDB();
-    expect(db.version).toBe(9);
+    expect(db.version).toBe(10);
     expect(db.objectStoreNames.contains(STORES.LANGUAGE_LAB)).toBe(true);
     expect(db.objectStoreNames.contains(STORES.STUDIO_USER_DATA)).toBe(true);
+    expect(db.objectStoreNames.contains(STORES.CANVAS_ASSETS)).toBe(true);
     expect(await NuqtaIndexedDB.getAll<{ id: string; packageVersion: string }>(STORES.STUDIO_INSTALLS))
       .toEqual([{ id: 'rituals', packageVersion: '1.0.1' }]);
     db.close();
   });
 
-  it('upgrades a v8 database to v9 preserving existing stores/records and adding language_lab', async () => {
+  it('upgrades a v8 database to v10 preserving existing stores/records and adding language_lab + canvas_assets', async () => {
     const { openNuqtaDB, NuqtaIndexedDB, STORES } = await load();
     await seedLegacyDb(8, [
       STORES.TASKS, STORES.HABITS, STORES.GOALS, STORES.PROJECTS, STORES.FOCUS, STORES.HEALTH,
@@ -117,8 +118,9 @@ describe('IndexedDB notification store upgrade', () => {
     legacy.close();
 
     const db = await openNuqtaDB();
-    expect(db.version).toBe(9);
+    expect(db.version).toBe(10);
     expect(db.objectStoreNames.contains(STORES.LANGUAGE_LAB)).toBe(true);
+    expect(db.objectStoreNames.contains(STORES.CANVAS_ASSETS)).toBe(true);
     expect(await NuqtaIndexedDB.getAll<{ id: string; title: string }>(STORES.TASKS)).toEqual([{ id: 't1', title: 'keep' }]);
     expect(await NuqtaIndexedDB.getAll<{ id: string; packageVersion: string }>(STORES.STUDIO_INSTALLS)).toEqual([{ id: 'rituals', packageVersion: '1.0.1' }]);
     expect(await NuqtaIndexedDB.getAll<{ id: string; schemaVersion: number }>(STORES.META)).toEqual([{ id: 'meta', schemaVersion: 1, createdAt: '2026-01-01T00:00:00.000Z' }]);
