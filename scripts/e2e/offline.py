@@ -67,9 +67,18 @@ with sync_playwright() as p:
         failures.append("manifest is missing, invalid or lacks a name/start_url/icons")
 
     # 3. The service worker must install AND take control of this page before we go offline.
-    result["sw_active"] = page.evaluate(
-        "navigator.serviceWorker.ready.then(r => !!(r && r.active && r.active.state === 'activated'))"
-    )
+    # `ready` can resolve while the worker is still 'activating' (state flips right after
+    # clients.claim()), so wait for the activated state instead of sampling it once.
+    try:
+        page.wait_for_function(
+            "navigator.serviceWorker.ready.then(r => !!(r && r.active && r.active.state === 'activated'))",
+            timeout=8000,
+        )
+        result["sw_active"] = True
+    except Exception:  # noqa: BLE001
+        result["sw_active"] = page.evaluate(
+            "navigator.serviceWorker.getRegistration().then(r => !!(r && r.active && r.active.state === 'activated'))"
+        )
     try:
         page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=8000)
         result["sw_controls_page"] = True

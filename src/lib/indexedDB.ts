@@ -8,11 +8,12 @@ const DB_NAME = 'nuqta_local_db';
 /**
  * v3 adds `notifications`; v4 adds `courses`; v5 adds `projects`; v6 adds `canvas`;
  * v7 adds studio installs; v8 separates retained studio user data from package records;
- * v9 adds Language Lab local learning state (profiles/sessions/attempts/review projections).
+ * v9 adds Language Lab local learning state (profiles/sessions/attempts/review projections);
+ * v10 adds the local Canvas asset store (images kept out of scene records).
  * what runs `onupgradeneeded` so an existing install gains the new store instead of
  * silently mirroring nothing.
  */
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 
 export const STORES = {
   TASKS: 'tasks',
@@ -30,6 +31,7 @@ export const STORES = {
   NOTIFICATIONS: 'notifications',
   COURSES: 'courses',
   CANVAS: 'canvas',
+  CANVAS_ASSETS: 'canvas_assets',
   STUDIO_INSTALLS: 'studio_installs',
   STUDIO_USER_DATA: 'studio_user_data',
   LANGUAGE_LAB: 'language_lab',
@@ -131,6 +133,11 @@ export function openNuqtaDB(): Promise<IDBDatabase> {
       // v6: the visual canvas is a single local-only board.
       if (!db.objectStoreNames.contains(STORES.CANVAS)) {
         db.createObjectStore(STORES.CANVAS, { keyPath: 'id' });
+      }
+
+      // v10: canvas image assets (separate from scene records so scenes stay small).
+      if (!db.objectStoreNames.contains(STORES.CANVAS_ASSETS)) {
+        db.createObjectStore(STORES.CANVAS_ASSETS, { keyPath: 'id' });
       }
 
       if (!db.objectStoreNames.contains(STORES.STUDIO_INSTALLS)) {

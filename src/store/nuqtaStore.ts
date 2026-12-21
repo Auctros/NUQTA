@@ -50,6 +50,7 @@ import { computeCurrentStreak } from '../lib/habitSchedule';
 import { isTaskPending } from '../lib/taskStatus';
 import { isWeeklyReviewDay } from '../lib/week';
 import { initialNavTab, type NavTab } from '../lib/navigation';
+import { hydrateCanvasAssets } from '../lib/canvas/assets';
 import {
   draftFromTask,
   materializeSeries,
@@ -496,6 +497,9 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
   selectedTagFilter: null,
 
   initializeStore: () => {
+    // Canvas images live in IndexedDB; warm the in-memory cache at boot so the
+    // Canvas view and a backup export both see them without waiting.
+    void hydrateCanvasAssets();
     const tasks = NuqtaStorageEngine.getTasks();
     const habits = NuqtaStorageEngine.getHabits();
     const goals = NuqtaStorageEngine.getGoals();
