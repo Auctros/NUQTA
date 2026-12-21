@@ -1,0 +1,547 @@
+/* ============================================================
+   Google Calendar — read-only external calendar surface
+   All colour comes from the semantic tokens, so both themes work.
+   ============================================================ */
+
+.gcal-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--surface-raised);
+  min-width: 0;
+}
+.gcal-banner.is-connected {
+  border-color: var(--tone-info-line);
+  background: color-mix(in srgb, var(--tone-info) 5%, var(--surface-raised));
+}
+.gcal-banner-logo,
+.gcal-banner-logo svg {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.gcal-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.gcal-banner-copy strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.gcal-banner-copy small {
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.gcal-banner-readonly {
+  padding: 1px 6px;
+  border: 1px solid var(--tone-info-line);
+  border-radius: 999px;
+  color: var(--tone-info);
+  background: var(--tone-info-wash);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  white-space: nowrap;
+}
+.gcal-banner-actions {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.gcal-banner-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.gcal-banner-btn.primary {
+  border-color: var(--tone-info-line);
+  background: var(--tone-info-wash);
+  color: var(--tone-info);
+}
+.gcal-banner-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.gcal-banner-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.gcal-banner-manage {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  padding: 6px 9px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.gcal-banner-manage:hover {
+  color: var(--text-primary);
+  background: var(--surface-inset);
+}
+
+.gcal-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  font-size: 8.5px;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  background: var(--surface-inset);
+}
+.gcal-status i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.gcal-status--live { color: var(--tone-success); border-color: var(--tone-success-line); background: var(--tone-success-wash); }
+.gcal-status--warn { color: var(--tone-warning); border-color: var(--tone-warning-line); background: var(--tone-warning-wash); }
+.gcal-status--error { color: var(--tone-danger); border-color: var(--tone-danger-line); background: var(--tone-danger-wash); }
+.gcal-status--idle { color: var(--text-tertiary); }
+
+.pc-card--google {
+  border-color: var(--tone-info-line) !important;
+}
+.light-mode .pc-card.pc-card--google {
+  border-color: var(--tone-info-line) !important;
+}
+.pc-card--google .pc-card-top {
+  align-items: flex-start;
+}
+.gcal-card-flow b {
+  color: var(--tone-info) !important;
+}
+.gcal-setup {
+  display: flex;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid var(--tone-warning-line);
+  border-radius: var(--r-sm);
+  background: var(--tone-warning-wash);
+  color: var(--text-secondary);
+}
+.gcal-setup-icon {
+  color: var(--tone-warning);
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+.gcal-setup strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 10px;
+  margin-bottom: 4px;
+}
+.gcal-setup p,
+.gcal-setup small {
+  display: block;
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.6;
+}
+.gcal-setup small { margin-top: 5px; color: var(--text-tertiary); }
+
+.gcal-intro,
+.gcal-reconnect,
+.gcal-connected {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.gcal-intro p,
+.gcal-reconnect p {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+.gcal-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid var(--tone-info-line);
+  border-radius: var(--r-sm);
+  background: var(--tone-info-wash);
+  color: var(--tone-info);
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.gcal-primary-btn:hover:not(:disabled) {
+  border-color: var(--tone-info);
+}
+.gcal-primary-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.gcal-privacy {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-tertiary);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.gcal-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--text-tertiary);
+  font-size: 9px;
+}
+.gcal-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.gcal-account strong,
+.gcal-account small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gcal-account strong { font-size: 10px; color: var(--text-primary); }
+.gcal-account small { font-size: 9px; color: var(--text-tertiary); margin-top: 2px; }
+.gcal-icon-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.gcal-icon-btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--border-strong); }
+.gcal-icon-btn:disabled { opacity: .45; cursor: not-allowed; }
+.gcal-calendars {
+  display: grid;
+  gap: 2px;
+  max-height: 148px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.gcal-calendar-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.gcal-calendar-row:hover { background: var(--surface-chip); }
+.gcal-calendar-row input {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--tone-info);
+  flex-shrink: 0;
+}
+.gcal-calendar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.gcal-calendar-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+.gcal-calendar-name em {
+  margin-inline-start: 5px;
+  padding: 1px 4px;
+  border: 1px solid var(--tone-info-line);
+  border-radius: 999px;
+  color: var(--tone-info);
+  background: var(--tone-info-wash);
+  font-size: 7px;
+  font-style: normal;
+}
+.gcal-calendar-row small {
+  color: var(--text-tertiary);
+  font-size: 7px;
+  text-transform: uppercase;
+  letter-spacing: .3px;
+  flex-shrink: 0;
+}
+.gcal-empty { margin: 5px; font-size: 9px; color: var(--text-tertiary); }
+.gcal-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.gcal-link-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  color: var(--text-tertiary);
+  font-size: 9px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.gcal-link-btn:hover { color: var(--text-secondary); }
+.gcal-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 9px;
+  border: 1px solid var(--tone-danger-line);
+  border-radius: var(--r-sm);
+  background: var(--tone-danger-wash);
+  color: var(--tone-danger);
+  font-size: 9px;
+  line-height: 1.55;
+}
+.gcal-error svg { flex-shrink: 0; margin-top: 1px; }
+.gcal-error button {
+  margin-inline-start: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gcal-consent p { margin: 0 0 12px; font-size: 12px; line-height: 1.7; color: var(--text-secondary); }
+.gcal-consent ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 13px;
+  display: grid;
+  gap: 8px;
+}
+.gcal-consent li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.gcal-consent li svg { flex-shrink: 0; color: var(--tone-info); margin-top: 1px; }
+.gcal-consent-note,
+.gcal-consent-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--tone-info-line);
+  border-radius: var(--r-sm);
+  background: var(--tone-info-wash);
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1.6;
+}
+.gcal-consent-note svg { color: var(--tone-info); flex-shrink: 0; }
+.gcal-consent-warning {
+  margin-top: 9px;
+  border-color: var(--tone-warning-line);
+  background: var(--tone-warning-wash);
+  color: var(--tone-warning);
+}
+.gcal-consent-warning svg { flex-shrink: 0; }
+.gcal-keep-cache {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+  cursor: pointer;
+}
+.gcal-keep-cache input { margin-top: 2px; accent-color: var(--tone-info); }
+.gcal-keep-cache strong { display: block; font-size: 11px; color: var(--text-primary); }
+.gcal-keep-cache small { display: block; margin-top: 3px; font-size: 9px; line-height: 1.55; color: var(--text-tertiary); }
+
+.gcal-detail { display: flex; flex-direction: column; gap: 13px; }
+.gcal-detail-source {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.gcal-detail-logo,
+.gcal-detail-logo svg { width: 30px; height: 30px; flex-shrink: 0; }
+.gcal-detail-source strong,
+.gcal-detail-source small { display: block; }
+.gcal-detail-source strong { font-size: 13px; color: var(--text-primary); }
+.gcal-detail-source small { font-size: 10px; color: var(--text-tertiary); margin-top: 2px; }
+.gcal-detail-status {
+  margin-inline-start: auto;
+  padding: 2px 7px;
+  border: 1px solid var(--tone-warning-line);
+  border-radius: 999px;
+  background: var(--tone-warning-wash);
+  color: var(--tone-warning);
+  font-size: 8px;
+  white-space: nowrap;
+}
+.gcal-detail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.gcal-detail-row svg { color: var(--tone-info); flex-shrink: 0; margin-top: 2px; }
+.gcal-detail-row strong { display: block; font-size: 12px; color: var(--text-primary); font-weight: 600; }
+.gcal-detail-row small { display: block; margin-top: 3px; font-size: 10px; color: var(--text-tertiary); }
+.gcal-detail-description {
+  white-space: pre-wrap;
+  padding: 10px 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.gcal-detail-join {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  padding: 8px 11px;
+  border: 1px solid var(--tone-info-line);
+  border-radius: var(--r-sm);
+  background: var(--tone-info-wash);
+  color: var(--tone-info);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.gcal-detail-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.gcal-detail-note svg { flex-shrink: 0; margin-top: 1px; }
+.gcal-detail-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+.cal-event-chip.is-google {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--tone-info-wash);
+  border: 1px solid var(--tone-info-line);
+  color: var(--text-primary);
+  min-width: 0;
+}
+.light-mode .cal-event-chip.is-google {
+  background: var(--tone-info-wash);
+  color: var(--text-primary);
+}
+.gcal-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tone-info);
+  flex-shrink: 0;
+}
+.agenda-item.is-google {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.agenda-item.is-google:hover { background: var(--surface-inset); }
+.agenda-item.is-google:last-child { border-bottom: 0; }
+.agenda-marker.gcal-marker { background: var(--tone-info); }
+.gcal-agenda-meta {
+  display: flex !important;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.gcal-agenda-meta em {
+  padding: 1px 5px;
+  border: 1px solid var(--tone-warning-line);
+  border-radius: 999px;
+  background: var(--tone-warning-wash);
+  color: var(--tone-warning);
+  font-size: 7px;
+  font-style: normal;
+}
+.gcal-agenda-arrow { color: var(--text-tertiary); margin-inline-start: auto; flex-shrink: 0; }
+
+@media (max-width: 760px) {
+  .gcal-banner { flex-wrap: wrap; align-items: flex-start; }
+  .gcal-banner-actions { width: 100%; margin-inline-start: 0; }
+  .gcal-banner-copy { flex: 1; }
+  .gcal-banner-btn { flex: 1; justify-content: center; }
+}
+@media (max-width: 420px) {
+  .gcal-status { font-size: 7.5px; }
+  .gcal-primary-btn { align-self: stretch; }
+}
+
+/* The Google card carries a status pill, so its title needs a second line
+   instead of ellipsis at three-column and mobile widths. */
+.gcal-card .pc-card-top { flex-wrap: wrap; row-gap: 8px; }
+.gcal-card .pc-provider-copy { flex: 1 1 150px; }
+.gcal-card .pc-provider-copy strong,
+.gcal-card .pc-provider-copy small { white-space: normal; overflow: visible; text-overflow: clip; }
+.gcal-card .gcal-status { margin-inline-start: auto; }

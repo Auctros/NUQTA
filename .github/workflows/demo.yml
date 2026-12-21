@@ -43,6 +43,10 @@ jobs:
         run: npm run build
         env:
           GITHUB_PAGES: 'true'
+          # Public OAuth client ID. Set the repository variable VITE_GOOGLE_CLIENT_ID to
+          # enable the read-only Google Calendar import on the live demo; unset leaves it
+          # disabled and the rest of the app fully local. Never add a client secret here.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3

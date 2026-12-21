@@ -8,6 +8,7 @@ import { isTopmostOverlay, popOverlay, pushOverlay } from './lib/overlayStack';
 import { isTaskPending } from './lib/taskStatus';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useNuqtaStore } from './store/nuqtaStore';
+import { useGoogleCalendarStore } from './store/googleCalendarStore';
 import { courseFromPayload, describeYoutubeError, findCourseByPlaylistId, type PlaylistPayload, YoutubeClient } from './lib/youtubeClient';
 import { readSharedPlaylistTarget } from './lib/youtubeShareTarget';
 import { feedback } from './components/ui/dialogController';
@@ -164,6 +165,7 @@ export default function App() {
         if (!cancelled) {
           NuqtaStorageEngine.migrateStudioInstallationData();
           initializeStore();
+          useGoogleCalendarStore.getState().hydrate();
           setIsStoreReady(true);
         }
       });

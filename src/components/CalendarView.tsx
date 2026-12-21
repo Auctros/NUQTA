@@ -1,19 +1,38 @@
-import { localDateKey, parseDateKey } from '../lib/dateKey';
+import { addDaysToKey, localDateKey, parseDateKey } from '../lib/dateKey';
 import { indexFromWeekStart, weekDayLabels } from '../lib/week';
 import { isTaskDone, isTaskPending } from '../lib/taskStatus';
 import React, { useState } from 'react';
 import { useNuqtaStore } from '../store/nuqtaStore';
+import { useGoogleCalendarStore } from '../store/googleCalendarStore';
 import { NuqtaIcon, IconName } from './NuqtaIcon';
 import { SpringCheck } from './ui';
+import { GoogleCalendarBanner } from './integrations/GoogleCalendarBanner';
+import { GoogleCalendarEventDetail } from './integrations/GoogleCalendarEventDetail';
+import {
+  compareGoogleEvents,
+  eventOccursOnDate,
+  type GoogleCalendarEvent
+} from '../lib/integrations/googleCalendar/model';
+import { formatGoogleEventTime, googleEventDisplayTitle } from '../lib/integrations/googleCalendar/presentation';
+import { formatTimeLabel, useTimeFormat } from '../lib/timeFormat';
+import { useNavigation } from '../lib/useNavigation';
 
 export const CalendarView: React.FC = () => {
-  const { tasks, habits, focusSessions, goals, toggleTaskStatus, updateTask, profile, setActiveNavTab } = useNuqtaStore();
+  const { tasks, habits, focusSessions, goals, toggleTaskStatus, updateTask, profile } = useNuqtaStore();
+  const { navigate } = useNavigation();
   const isAr = profile.language === 'ar';
 
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(() => new Date());
   const [selectedDate, setSelectedDate] = useState<string>(() => localDateKey());
+  const [selectedGoogleEvent, setSelectedGoogleEvent] = useState<GoogleCalendarEvent | null>(null);
+  const googleCache = useGoogleCalendarStore((state) => state.cache);
+  const timeFormat = useTimeFormat();
 
   const todayStr = localDateKey();
+  const selectedGoogleCalendarIds = new Set(googleCache.selectedCalendarIds);
+  const visibleGoogleEvents = googleCache.events
+    .filter((event) => selectedGoogleCalendarIds.has(event.calendarId))
+    .sort(compareGoogleEvents);
 
   const shiftMonth = (delta: number) => {
     setCurrentMonthDate((prev) => {
@@ -43,6 +62,7 @@ export const CalendarView: React.FC = () => {
     const isToday = key === todayStr;
     const isSelected = key === selectedDate;
     const dayTasks = tasks.filter((t) => isTaskPending(t) && t.scheduledDate === key);
+    const dayGoogleEvents = visibleGoogleEvents.filter((event) => eventOccursOnDate(event, key));
 
     return {
       date: d,
@@ -51,7 +71,8 @@ export const CalendarView: React.FC = () => {
       isCurrentMonth,
       isToday,
       isSelected,
-      tasks: dayTasks
+      tasks: dayTasks,
+      googleEvents: dayGoogleEvents
     };
   });
 
@@ -66,6 +87,21 @@ export const CalendarView: React.FC = () => {
   const agendaTasks = tasks
     .filter((t) => isTaskPending(t) && t.scheduledDate === selectedDate)
     .sort((a, b) => (a.scheduledTime || '99:99').localeCompare(b.scheduledTime || '99:99'));
+
+  const dayGoogleEvents = visibleGoogleEvents.filter((event) => eventOccursOnDate(event, selectedDate));
+  const agendaCount = agendaTasks.length + dayGoogleEvents.length;
+  const agendaEntries = [
+    ...agendaTasks.map((task) => ({
+      kind: 'task' as const,
+      sort: task.scheduledTime || '99:99',
+      task
+    })),
+    ...dayGoogleEvents.map((event) => ({
+      kind: 'google' as const,
+      sort: event.allDay ? '00:00' : event.startTime || '00:00',
+      event
+    }))
+  ].sort((a, b) => a.sort.localeCompare(b.sort));
 
   // Selected date historical life events (sessions & achievements)
   const dayHistoricalEvents: Array<{ id: string; title: string; meta: string; icon: IconName; color: string }> = [];
@@ -191,16 +227,22 @@ export const CalendarView: React.FC = () => {
             <NuqtaIcon name="sparkle" className="w-4 h-4" />
             <span>{isAr ? 'جدولة ذكية للمهام' : 'Auto Schedule'}</span>
           </button>
-          <button className="btn subtle" onClick={() => setActiveNavTab('archive')}>
+          <button className="btn subtle" onClick={() => navigate('archive')}>
             <NuqtaIcon name="archive" className="w-4 h-4" />
             <span>{isAr ? 'الذاكرة والأرشيف' : 'Archive'}</span>
           </button>
-          <button className="btn subtle" onClick={() => setActiveNavTab('tasks')}>
+          <button className="btn subtle" onClick={() => navigate('tasks')}>
             <span className="btn-icon">+</span>
             <span>{isAr ? 'إضافة مهمة' : 'Add Task'}</span>
           </button>
         </div>
       </div>
+
+      <GoogleCalendarBanner
+        isAr={isAr}
+        focusDate={currentMonthDate}
+        onManage={() => navigate('profile')}
+      />
 
       <div className="calendar-layout">
         {/* Left Calendar Grid Panel */}
@@ -230,26 +272,42 @@ export const CalendarView: React.FC = () => {
               </div>
             ))}
 
-            {cells.map((cell) => (
-              <button
-                key={cell.key}
-                type="button"
-                onClick={() => setSelectedDate(cell.key)}
-                className={`calendar-cell ${!cell.isCurrentMonth ? 'other-month' : ''} ${cell.isToday ? 'today' : ''} ${cell.isSelected ? 'selected' : ''}`}
-              >
-                <span className="day-num">{cell.dayNum}</span>
-                <span className="cal-events">
-                  {cell.tasks.slice(0, 2).map((t) => (
-                    <span key={t.id} className="cal-event-chip">
-                      {t.title}
-                    </span>
-                  ))}
-                </span>
-                {cell.tasks.length > 2 && (
-                  <span className="event-count">+{cell.tasks.length - 2}</span>
-                )}
-              </button>
-            ))}
+            {cells.map((cell) => {
+              const googleSlots = Math.max(0, 2 - cell.tasks.length);
+              const shownGoogle = cell.googleEvents.slice(0, googleSlots);
+              const totalItems = cell.tasks.length + cell.googleEvents.length;
+              const extraItems = totalItems - cell.tasks.slice(0, 2).length - shownGoogle.length;
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  onClick={() => setSelectedDate(cell.key)}
+                  className={`calendar-cell ${!cell.isCurrentMonth ? 'other-month' : ''} ${cell.isToday ? 'today' : ''} ${cell.isSelected ? 'selected' : ''}`}
+                >
+                  <span className="day-num">{cell.dayNum}</span>
+                  <span className="cal-events">
+                    {cell.tasks.slice(0, 2).map((t) => (
+                      <span key={t.id} className="cal-event-chip">
+                        {t.title}
+                      </span>
+                    ))}
+                    {shownGoogle.map((event) => (
+                      <span
+                        key={event.id}
+                        className="cal-event-chip is-google"
+                        title={`${googleEventDisplayTitle(event, isAr)} · ${formatGoogleEventTime(event, timeFormat, isAr)}`}
+                      >
+                        <span className="gcal-dot" aria-hidden="true" />
+                        {googleEventDisplayTitle(event, isAr)}
+                      </span>
+                    ))}
+                  </span>
+                  {extraItems > 0 && (
+                    <span className="event-count">+{extraItems}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           <p className="fine-print">
@@ -266,7 +324,7 @@ export const CalendarView: React.FC = () => {
               <h2>{isAr ? 'جدول اليوم' : "Selected Day's Agenda"}</h2>
               <p>{isAr ? 'المهام المرتبة زمنياً' : 'Chronological schedule'}</p>
             </div>
-            <span className="tag">{agendaTasks.length}</span>
+            <span className="tag">{agendaCount}</span>
           </div>
 
           <div className="agenda-date">
@@ -278,42 +336,79 @@ export const CalendarView: React.FC = () => {
             })}
           </div>
 
-          {agendaTasks.length === 0 ? (
+          {agendaCount === 0 ? (
             <div className="empty-inline">
-              {isAr ? 'لا توجد مهام مجدولة لهذا اليوم' : 'No tasks scheduled for this day'}
+              {isAr ? 'لا توجد مهام أو أحداث Google لهذا اليوم' : 'No tasks or Google events scheduled for this day'}
               <br />
               <button
                 className="btn small primary"
                 style={{ marginTop: '10px' }}
-                onClick={() => setActiveNavTab('tasks')}
+                onClick={() => navigate('tasks')}
               >
                 + {isAr ? 'إضافة مهمة' : 'Add Task'}
               </button>
             </div>
           ) : (
             <div className="space-y-1">
-              {agendaTasks.map((t) => (
-                <div key={t.id} className="agenda-item">
-                  <span className="agenda-time">{t.scheduledTime || '—'}</span>
-                  <span className="agenda-marker"></span>
-                  <div className="agenda-main">
-                    <strong>{t.title}</strong>
-                    <small>
-                      {t.estimatedMinutes ? `${t.estimatedMinutes} ${isAr ? 'دقيقة' : 'mins'}` : (isAr ? 'بدون تقدير وقت' : 'untimed')}
-                      {t.isTopThree ? <span className="inline-flex items-center gap-1"> · <NuqtaIcon name="star" className="w-3 h-3" /> {isAr ? 'أهم 3' : 'Top 3'}</span> : ''}
-                    </small>
-                    <div style={{ marginTop: '7px', display: 'flex', gap: '6px' }}>
-                      <SpringCheck
-                        checked={isTaskDone(t)}
-                        onChange={() => toggleTaskStatus(t.id)}
-                        size="sm"
-                        label={isAr ? 'تم' : 'Done'}
-                        ariaLabel={isAr ? 'إتمام المهمة' : 'Complete task'}
-                      />
+              {agendaEntries.map((entry) =>
+                entry.kind === 'task' ? (
+                  <div key={entry.task.id} className="agenda-item">
+                    <span className="agenda-time">{entry.task.scheduledTime || '—'}</span>
+                    <span className="agenda-marker"></span>
+                    <div className="agenda-main">
+                      <strong>{entry.task.title}</strong>
+                      <small>
+                        {entry.task.estimatedMinutes ? `${entry.task.estimatedMinutes} ${isAr ? 'دقيقة' : 'mins'}` : (isAr ? 'بدون تقدير وقت' : 'untimed')}
+                        {entry.task.isTopThree ? <span className="inline-flex items-center gap-1"> · <NuqtaIcon name="star" className="w-3 h-3" /> {isAr ? 'أهم 3' : 'Top 3'}</span> : ''}
+                      </small>
+                      <div style={{ marginTop: '7px', display: 'flex', gap: '6px' }}>
+                        <SpringCheck
+                          checked={isTaskDone(entry.task)}
+                          onChange={() => toggleTaskStatus(entry.task.id)}
+                          size="sm"
+                          label={isAr ? 'تم' : 'Done'}
+                          ariaLabel={isAr ? 'إتمام المهمة' : 'Complete task'}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                ) : (
+                  <button
+                    key={entry.event.id}
+                    type="button"
+                    className="agenda-item is-google"
+                    onClick={() => setSelectedGoogleEvent(entry.event)}
+                    aria-label={`${googleEventDisplayTitle(entry.event, isAr)} — Google Calendar`}
+                  >
+                    <span className="agenda-time">
+                      {entry.event.allDay
+                        ? (isAr ? 'طوال اليوم' : 'All day')
+                        : entry.event.startTime
+                          ? formatTimeLabel(entry.event.startTime, timeFormat, isAr)
+                          : '—'}
+                    </span>
+                    <span className="agenda-marker gcal-marker"></span>
+                    <div className="agenda-main">
+                      <strong>{googleEventDisplayTitle(entry.event, isAr)}</strong>
+                      <small className="gcal-agenda-meta">
+                        <span
+                          className="gcal-dot"
+                          style={{ background: entry.event.calendarColor ?? 'var(--tone-info)' }}
+                          aria-hidden="true"
+                        />
+                        {entry.event.calendarSummary}
+                        {(!entry.event.allDay ||
+                          entry.event.startDate !== addDaysToKey(entry.event.endDate, -1)) &&
+                          ` · ${formatGoogleEventTime(entry.event, timeFormat, isAr)}`}
+                        {entry.event.status === 'tentative' && (
+                          <em>{isAr ? 'مبدئي' : 'Tentative'}</em>
+                        )}
+                      </small>
+                    </div>
+                    <NuqtaIcon name="arrow" className="w-3.5 h-3.5 gcal-agenda-arrow" />
+                  </button>
+                )
+              )}
             </div>
           )}
 
@@ -341,6 +436,12 @@ export const CalendarView: React.FC = () => {
           )}
         </aside>
       </div>
+
+      <GoogleCalendarEventDetail
+        event={selectedGoogleEvent}
+        isAr={isAr}
+        onClose={() => setSelectedGoogleEvent(null)}
+      />
     </div>
   );
 };

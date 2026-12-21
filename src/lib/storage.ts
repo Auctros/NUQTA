@@ -57,6 +57,11 @@ import {
   replaceCanvasAssets,
   type CanvasAssetRecord
 } from './canvas/assets';
+import {
+  emptyGoogleCalendarCache,
+  isGoogleCalendarCache,
+  type GoogleCalendarCache
+} from './integrations/googleCalendar/model';
 
 /** Kept importable from here for backward compatibility; the implementation lives in dateKey.ts. */
 export { localDateKey } from './dateKey';
@@ -99,6 +104,12 @@ const STORAGE_KEYS = {
   STUDIO_INSTALLS: 'nuqta_studio_installs_v1',
   STUDIO_USER_DATA: 'nuqta_studio_user_data_v1',
   LANGUAGE_LAB: LANGUAGE_LAB_STORAGE_KEY,
+  /**
+   * A local-only Google Calendar snapshot. It is deliberately absent from
+   * SYNC_SECTION_KEYS and from backups: imported provider events are a cache, not a
+   * native NUQTA record, and the snapshot can always be refreshed from Google.
+   */
+  GOOGLE_CALENDAR: 'nuqta_google_calendar_v1',
   META: 'nuqta_meta_v1'
 } as const;
 
@@ -419,7 +430,8 @@ function hasAnyNuqtaData(): boolean {
       STORAGE_KEYS.CANVAS,
       STORAGE_KEYS.STUDIO_INSTALLS,
       STORAGE_KEYS.STUDIO_USER_DATA,
-      STORAGE_KEYS.LANGUAGE_LAB
+      STORAGE_KEYS.LANGUAGE_LAB,
+      STORAGE_KEYS.GOOGLE_CALENDAR
     ]);
     return Object.keys(localStorage).some(
       (k) => datasetKeys.has(k) && !k.includes('__corrupt_')
@@ -626,6 +638,39 @@ export class NuqtaStorageEngine {
   }
   static saveCourses(courses: YoutubeCourse[]): boolean {
     return persist(STORAGE_KEYS.COURSES, courses, () => NuqtaIndexedDB.replaceAll(STORES.COURSES, courses));
+  }
+
+  // Google Calendar snapshot (local-only; never synchronized or backed up).
+  static getGoogleCalendarCache(): GoogleCalendarCache {
+    return readValue<GoogleCalendarCache>(
+      STORAGE_KEYS.GOOGLE_CALENDAR,
+      emptyGoogleCalendarCache,
+      isGoogleCalendarCache
+    );
+  }
+
+  static saveGoogleCalendarCache(cache: GoogleCalendarCache): boolean {
+    if (!isGoogleCalendarCache(cache)) return false;
+    return persist(STORAGE_KEYS.GOOGLE_CALENDAR, cache, () =>
+      NuqtaIndexedDB.replaceAll(STORES.GOOGLE_CALENDAR, [{ id: 'primary', ...cache }])
+    );
+  }
+
+  /**
+   * Remove the local Google snapshot from both localStorage and the mirror.
+   * Awaitable so a disconnect cannot be undone by a later mirror recovery.
+   */
+  static async clearGoogleCalendarCache(): Promise<boolean> {
+    // Clear the mirror first: if it cannot be cleared, keep localStorage so a later
+    // mirror recovery cannot resurrect data the user just disconnected.
+    const mirrorCleared = await NuqtaIndexedDB.replaceAll(STORES.GOOGLE_CALENDAR, []);
+    if (!mirrorCleared) return false;
+    try {
+      localStorage.removeItem(STORAGE_KEYS.GOOGLE_CALENDAR);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // Language Lab: local-only language-learning journey tracker (profiles/sources/goals/sessions/observations/notes).
@@ -1087,18 +1132,35 @@ export class NuqtaStorageEngine {
     if (!migrated || !isLanguageLabState(migrated)) return false;
     return writeRaw(STORAGE_KEYS.LANGUAGE_LAB, JSON.stringify(migrated));
   }
+  static async recoverGoogleCalendarFromMirrorIfNeeded(): Promise<boolean> {
+    let missing = false;
+    try {
+      missing = localStorage.getItem(STORAGE_KEYS.GOOGLE_CALENDAR) === null;
+    } catch {
+      return false;
+    }
+    if (!missing) return false;
+    const rows = await NuqtaIndexedDB.getAll<Record<string, unknown>>(STORES.GOOGLE_CALENDAR);
+    const row = rows.find((item) => item && item.id === 'primary') ?? rows[0];
+    if (!row) return false;
+    const { id: _id, ...cache } = row;
+    if (!isGoogleCalendarCache(cache)) return false;
+    return writeRaw(STORAGE_KEYS.GOOGLE_CALENDAR, JSON.stringify(cache));
+  }
+
   static async recoverFromMirrorIfNeeded(): Promise<boolean> {
     const metaState = readMetaState();
     if (metaState.status === 'ok') {
-      const [courses, canvas, studios, studioUserData, languageLab] = await Promise.all([
+      const [courses, canvas, studios, studioUserData, languageLab, googleCalendar] = await Promise.all([
         this.recoverCoursesFromMirrorIfNeeded(),
         this.recoverCanvasFromMirrorIfNeeded(),
         this.recoverStudioInstallationsFromMirrorIfNeeded(),
         this.recoverStudioUserDataFromMirrorIfNeeded(),
-        this.recoverLanguageLabFromMirrorIfNeeded()
+        this.recoverLanguageLabFromMirrorIfNeeded(),
+        this.recoverGoogleCalendarFromMirrorIfNeeded()
       ]);
       this.migrateStudioInstallationData();
-      return courses || canvas || studios || studioUserData || languageLab;
+      return courses || canvas || studios || studioUserData || languageLab || googleCalendar;
     }
 
     // A corrupt/missing metadata record alone is NOT proof that localStorage lost its
@@ -1111,15 +1173,16 @@ export class NuqtaStorageEngine {
           detail: 'unreadable metadata with localStorage data still present; recovery skipped to preserve it'
         });
       }
-      const [courses, canvas, studios, studioUserData, languageLab] = await Promise.all([
+      const [courses, canvas, studios, studioUserData, languageLab, googleCalendar] = await Promise.all([
         this.recoverCoursesFromMirrorIfNeeded(),
         this.recoverCanvasFromMirrorIfNeeded(),
         this.recoverStudioInstallationsFromMirrorIfNeeded(),
         this.recoverStudioUserDataFromMirrorIfNeeded(),
-        this.recoverLanguageLabFromMirrorIfNeeded()
+        this.recoverLanguageLabFromMirrorIfNeeded(),
+        this.recoverGoogleCalendarFromMirrorIfNeeded()
       ]);
       this.migrateStudioInstallationData();
-      return courses || canvas || studios || studioUserData || languageLab;
+      return courses || canvas || studios || studioUserData || languageLab || googleCalendar;
     }
 
     const metaRows = await NuqtaIndexedDB.getAll<StorageMeta & { id: string }>(STORES.META);
@@ -1160,6 +1223,8 @@ export class NuqtaStorageEngine {
     const languageLabRow = languageLabRows.find((row: any) => row && row.id === 'primary') ?? languageLabRows[0];
     const languageLabState = (() => { if (!languageLabRow) return undefined; const { id: _id, ...state } = languageLabRow as Record<string, unknown>; const migrated = migrateLanguageLabState(state); return migrated && isLanguageLabState(migrated) ? migrated : undefined; })();
 
+    const googleCalendarRecovered = await this.recoverGoogleCalendarFromMirrorIfNeeded();
+
     const mirrorHasData =
       tasks.length > 0 ||
       habits.length > 0 ||
@@ -1179,7 +1244,7 @@ export class NuqtaStorageEngine {
       profiles.length > 0 ||
       sundayReviews.length > 0 ||
       historyAuditLogs.length > 0;
-    if (!mirrorHasData) return false;
+    if (!mirrorHasData) return googleCalendarRecovered;
 
     const healthMetrics: Record<string, HealthMetric> = {};
     health.forEach((h) => {
@@ -1212,7 +1277,8 @@ export class NuqtaStorageEngine {
       ...(languageLabState ? { languageLab: languageLabState } : {})
     };
     const { id: _metaId, ...meta } = metaRows[0];
-    return this.restoreData(data, meta);
+    const restored = await this.restoreData(data, meta);
+    return restored || googleCalendarRecovered;
   }
 
   // ------------------------------------------------------------ sample data

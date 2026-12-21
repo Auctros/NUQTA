@@ -69,31 +69,47 @@ const grep = (re, { except = [] } = {}) =>
     hits.push('index.html references an external URL outside the CSP');
   }
 
-  // The CSP itself is reviewed, not blanket-permitted. The one accepted exception is
-  // YouTube thumbnails for imported courses: images only, exactly one host. Keeping
-  // the allow-list explicit means a future edit cannot quietly widen it.
+  // The CSP itself is reviewed, not blanket-permitted. Accepted exceptions are:
+  // YouTube thumbnails for imported courses (images only, one host), the app's own
+  // Tailscale sync server and first-party Studio Marketplace Worker, and the exact
+  // Google origins used by the optional read-only Calendar integration. Keep every
+  // allow-list explicit so a future edit cannot quietly widen it.
   const allow = /img-src([^;]*)/.exec(csp?.[1] ?? '')?.[1] ?? '';
   const externalImgHosts = [...allow.matchAll(/https?:\/\/([^\s;'"]+)/g)].map((m) => m[1]);
   const unreviewedHosts = externalImgHosts.filter((host) => host !== 'i.ytimg.com');
   if (unreviewedHosts.length) {
     hits.push(`img-src allows an unreviewed host: ${unreviewedHosts.join(', ')}`);
   }
-  //     The app's own Tailscale sync server and the first-party Studio Marketplace
-  //     Worker are the reviewed connect-src exceptions. Keep both exact.
-  for (const directive of ['script-src', 'default-src']) {
-    const value = new RegExp(`${directive}([^;]*)`).exec(csp?.[1] ?? '')?.[1] ?? '';
-    if (/https?:\/\//.test(value)) hits.push(`${directive} allows an external origin`);
+  const reviewedScriptOrigins = new Set(['https://accounts.google.com']);
+  const script = /script-src([^;]*)/.exec(csp?.[1] ?? '')?.[1] ?? '';
+  const scriptOrigins = [...script.matchAll(/(?:https?|wss?):\/\/([^\s;'"]+)/g)].map((m) => m[0]);
+  const unreviewedScriptOrigins = scriptOrigins.filter((origin) => !reviewedScriptOrigins.has(origin));
+  if (unreviewedScriptOrigins.length) {
+    hits.push(`script-src allows an unreviewed origin: ${unreviewedScriptOrigins.join(', ')}`);
   }
+  const defaultSrc = /default-src([^;]*)/.exec(csp?.[1] ?? '')?.[1] ?? '';
+  if (/https?:\/\//.test(defaultSrc)) hits.push('default-src allows an external origin');
+
   const connect = /connect-src([^;]*)/.exec(csp?.[1] ?? '')?.[1] ?? '';
   const connectOrigins = [...connect.matchAll(/(?:https?|wss?):\/\/([^\s;'"]+)/g)].map((m) => m[0]);
-  const reviewedSyncOrigins = new Set([
+  const reviewedConnectOrigins = new Set([
     'https://ali.tail7da1d8.ts.net',
     'wss://ali.tail7da1d8.ts.net',
-    'https://nuqta-studio-marketplace.a00-husseini.workers.dev'
+    'https://nuqta-studio-marketplace.a00-husseini.workers.dev',
+    'https://accounts.google.com',
+    'https://www.googleapis.com',
+    'https://oauth2.googleapis.com'
   ]);
-  const unreviewedConnectOrigins = connectOrigins.filter((origin) => !reviewedSyncOrigins.has(origin));
+  const unreviewedConnectOrigins = connectOrigins.filter((origin) => !reviewedConnectOrigins.has(origin));
   if (unreviewedConnectOrigins.length) {
     hits.push(`connect-src allows an unreviewed origin: ${unreviewedConnectOrigins.join(', ')}`);
+  }
+
+  const frame = /frame-src([^;]*)/.exec(csp?.[1] ?? '')?.[1] ?? '';
+  const frameOrigins = [...frame.matchAll(/(?:https?|wss?):\/\/([^\s;'"]+)/g)].map((m) => m[0]);
+  const unreviewedFrameOrigins = frameOrigins.filter((origin) => origin !== 'https://accounts.google.com');
+  if (unreviewedFrameOrigins.length) {
+    hits.push(`frame-src allows an unreviewed origin: ${unreviewedFrameOrigins.join(', ')}`);
   }
 
   if (hits.length) fail('No third-party requests: fonts and images must be self-hosted', hits.join('\n    '));
@@ -223,6 +239,12 @@ const grep = (re, { except = [] } = {}) =>
 //     data from the explicitly configured Cloudflare Worker. It sends no NUQTA records,
 //     requires same-origin package URLs and verifies both the package hash and schema.
 //
+//     The Google Calendar client is the fifth: it talks only to the exact Google
+//     Calendar API origin with a short-lived in-memory OAuth token, and to the Google
+//     token-revocation endpoint. It never sends a token in a URL and never writes one to
+//     storage. Identity Services is loaded as a <script> by identity.ts, not through a
+//     network primitive, and its origin is pinned in the CSP.
+//
 //     What it guarantees: outside `NETWORK_MODULES`, no fetch/WebSocket/XHR/beacon/
 //     EventSource/geolocation primitive appears in first-party `.ts`/`.tsx` source,
 //     whether written directly or reached through `globalThis`/`window`/`self`, and
@@ -236,7 +258,8 @@ const grep = (re, { except = [] } = {}) =>
     'src/lib/sync/client.ts',
     'src/lib/youtubeClient.ts',
     'src/lib/booksClient.ts',
-    'src/lib/studioMarketplaceClient.ts'
+    'src/lib/studioMarketplaceClient.ts',
+    'src/lib/integrations/googleCalendar/client.ts'
   ]);
 
   // `fetch(` / `.fetch(` / `globalThis.fetch` / `globalThis["fetch"]` all match, as do
