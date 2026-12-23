@@ -10,6 +10,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import App from '../src/App';
 import { useNuqtaStore } from '../src/store/nuqtaStore';
+import { DEFAULT_DOCK_PREFS, readDockPrefs, writeDockPrefs } from '../src/lib/dockPrefs';
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 80)); });
 
@@ -22,6 +23,7 @@ beforeEach(() => {
   useNuqtaStore.getState().initializeStore();
   useNuqtaStore.getState().setActiveNavTab('today');
   useNuqtaStore.getState().setLanguage('en');
+  writeDockPrefs(DEFAULT_DOCK_PREFS);
 });
 
 describe('Floating navigation dock', () => {
@@ -89,6 +91,67 @@ describe('Floating navigation dock', () => {
 
     items[1].focus();
     expect(document.activeElement).toBe(items[1]);
+  });
+
+  it('renders a visual tooltip for every item without duplicating the accessible name', async () => {
+    render(<App />);
+    await settle();
+
+    const slots = Array.from(dock().querySelectorAll<HTMLElement>('.dock-slot'));
+    expect(slots).toHaveLength(3);
+    expect(slots.map((slot) => slot.querySelector('.dock-tooltip')?.textContent)).toEqual([
+      'Overview',
+      'Tasks',
+      'Goals'
+    ]);
+    expect(slots.every((slot) => slot.querySelector('.dock-tooltip')?.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(dockButton('Overview').getAttribute('aria-label')).toBe('Overview');
+  });
+
+  it('can be hidden and restored from Profile, and stays hidden after a remount', async () => {
+    const first = render(<App />);
+    await settle();
+
+    fireEvent.click(screen.getByRole('button', { name: /Local profile/i }));
+    await settle();
+    expect(screen.getByText('Navigation Dock')).toBeTruthy();
+
+    const toggle = screen.getByRole('checkbox', { name: /Show navigation dock/i }) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    fireEvent.click(toggle);
+    await settle();
+
+    expect(readDockPrefs().visible).toBe(false);
+    expect(screen.queryByRole('navigation', { name: /Quick navigation/i })).toBeNull();
+    expect(document.querySelector('.app-dock')).toBeNull();
+
+    first.unmount();
+    useNuqtaStore.getState().setActiveNavTab('profile');
+    window.location.hash = '#/profile';
+    render(<App />);
+    await settle();
+    expect(screen.queryByRole('navigation', { name: /Quick navigation/i })).toBeNull();
+
+    const restore = screen.getByRole('checkbox', { name: /Show navigation dock/i }) as HTMLInputElement;
+    fireEvent.click(restore);
+    await settle();
+    expect(readDockPrefs().visible).toBe(true);
+    expect(screen.getByRole('navigation', { name: /Quick navigation/i })).toBeTruthy();
+  });
+
+  it('steps aside on Focus so it cannot cover the timer controls', async () => {
+    render(<App />);
+    await settle();
+
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Focus' }));
+    await settle();
+    expect(useNuqtaStore.getState().activeNavTab).toBe('focus');
+    expect(screen.queryByRole('navigation', { name: /Quick navigation/i })).toBeNull();
+    expect(document.querySelector('.app-dock')).toBeNull();
+
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Overview' }));
+    await settle();
+    expect(screen.getByRole('navigation', { name: /Quick navigation/i })).toBeTruthy();
   });
 
   it('speaks Arabic when the app does, without reordering the items', async () => {

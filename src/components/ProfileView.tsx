@@ -8,6 +8,7 @@ import { resetSyncState, deleteEverywhere, isSyncEnabled } from '../lib/sync/lif
 import { NuqtaNotificationEngine, nuqtaAudio } from '../lib/notifications';
 import { NuqtaSelect, NuqtaTimePicker } from './ui';
 import { useTimeFormat, writeTimeFormat } from '../lib/timeFormat';
+import { updateDockPrefs, useDockPrefs } from '../lib/dockPrefs';
 import { dialogs } from './ui/dialogController';
 import { isCategoryEnabled } from '../lib/notificationEngine';
 import { renderNotificationText } from '../lib/notificationMessages';
@@ -91,6 +92,7 @@ export const ProfileView: React.FC = () => {
 
   const isAr = profile.language === 'ar';
   const timeFormat = useTimeFormat();
+  const dockPrefs = useDockPrefs();
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -417,6 +419,24 @@ export const ProfileView: React.FC = () => {
                 <NuqtaIcon name={profile.theme === 'dark' ? 'moon' : 'sun'} className="w-3.5 h-3.5" />
                 <span>{profile.theme === 'dark' ? (isAr ? 'داكن' : 'Dark') : (isAr ? 'فاتح' : 'Light')}</span>
               </button>
+            </div>
+
+            <div className="toggle-row">
+              <div className="toggle-copy">
+                <strong>{isAr ? 'شريط التنقل العائم' : 'Navigation Dock'}</strong>
+                <small>
+                  {isAr
+                    ? 'إظهار أو إخفاء شريط التنقل العائم أسفل الشاشة. يختفي في شاشة التركيز.'
+                    : 'Show or hide the floating navigation dock. It steps aside on Focus.'}
+                </small>
+              </div>
+              <input
+                type="checkbox"
+                className="toggle"
+                checked={dockPrefs.visible}
+                onChange={(event) => updateDockPrefs({ visible: event.target.checked })}
+                aria-label={isAr ? 'إظهار شريط التنقل العائم' : 'Show navigation dock'}
+              />
             </div>
 
             <div className="field theme-accent-field">

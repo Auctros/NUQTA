@@ -19,6 +19,7 @@ import { AppDock } from './components/dock/AppDock';
 import { ActivityCompanion } from './components/ActivityCompanion';
 import { applyThemeClass } from './lib/themeTransition';
 import { readSidebarCollapsed, readSidebarGroups, writeSidebarCollapsed, writeSidebarGroups } from './lib/uiPrefs';
+import { useDockPrefs } from './lib/dockPrefs';
 import { initNavigationSync, isNavTab } from './lib/navigation';
 import { useNavigation } from './lib/useNavigation';
 import { NATIVE_STUDIO_IDS } from './lib/studioRegistry';
@@ -79,6 +80,10 @@ export default function App() {
 
   // One path for every destination change: the URL and the store move together.
   const { route, navigate } = useNavigation();
+  const dockPrefs = useDockPrefs();
+  // Focus is an immersive timer surface: its controls sit at the bottom of the
+  // viewport, so the dock steps aside rather than covering Start / Reset / Log.
+  const showDock = dockPrefs.visible && activeNavTab !== 'focus';
   const studioRegistry = useStudioRegistry();
   const studioRegistryRef = React.useRef(studioRegistry);
   studioRegistryRef.current = studioRegistry;
@@ -720,7 +725,7 @@ export default function App() {
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${sidebarOpen ? 'drawer-open' : ''}`}
+      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${sidebarOpen ? 'drawer-open' : ''} ${showDock ? '' : 'dock-hidden'}`}
     >
       <AmbientBackdrop />
       <StorageIssueBanner isAr={isAr} />
@@ -1102,8 +1107,12 @@ export default function App() {
       </div>
 
       {/* Shortcut layer: three destinations that also live in the rail, kept
-          within reach while the rail is folded or parked behind the drawer. */}
-      <AppDock items={dockItems} activeId={activeSidebarId} onNavigate={handleNavSelect} isAr={isAr} />
+          within reach while the rail is folded or parked behind the drawer.
+          Unmounting, rather than hiding with CSS, keeps a disabled dock out of
+          the tab order, the accessibility tree, and pointer hit-testing. */}
+      {showDock && (
+        <AppDock items={dockItems} activeId={activeSidebarId} onNavigate={handleNavSelect} isAr={isAr} />
+      )}
     </div>
   );
 }

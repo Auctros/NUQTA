@@ -2670,9 +2670,11 @@ html::-webkit-scrollbar-corner {
 :root {
   /* Room the page keeps clear at its foot so the last row can scroll
      above the dock instead of ending underneath it. */
-  --dock-clearance: 104px;
+  --dock-clearance: 108px;
 }
 
+/* The dock is chrome, not a second navigation model. It repeats three rail
+   destinations, floats over the page, and owns no navigation state. */
 .app-dock {
   position: fixed;
   left: 50%;
@@ -2680,17 +2682,39 @@ html::-webkit-scrollbar-corner {
   transform: translateX(-50%);
   z-index: var(--z-dock);
   display: flex;
-  align-items: center;
-  gap: 2px;
+  align-items: flex-end;
+  gap: 4px;
   width: max-content;
   max-width: calc(100vw - 24px);
-  padding: 6px;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  padding: 7px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
   border: 1px solid var(--glass-border-strong);
   box-shadow: var(--glass-shadow), var(--glass-highlight);
   -webkit-backdrop-filter: blur(var(--blur-float)) saturate(135%);
   backdrop-filter: blur(var(--blur-float)) saturate(135%);
+  animation: dock-rise 340ms var(--ease-spring) backwards;
+  transition:
+    opacity 160ms var(--ease-standard),
+    visibility 160ms;
+}
+
+@keyframes dock-rise {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.dock-slot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
 }
 
 .app-dock .dock-item {
@@ -2698,136 +2722,273 @@ html::-webkit-scrollbar-corner {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  /* Equal widths keep the whole dock symmetric around the viewport centre, and
-     leave the longest label ("Overview") room without truncating. */
-  min-width: 72px;
-  min-height: 54px;
-  padding: 6px 10px 10px;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 54px;
+  min-height: 50px;
+  padding: 0 3px 5px;
   border: 0;
-  border-radius: 13px;
+  border-radius: 16px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.1;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color 160ms var(--ease-standard),
-    color 160ms var(--ease-standard);
+  cursor: pointer;
+  transition: color 160ms var(--ease-standard);
 }
 
 .app-dock .dock-item:hover {
-  background: var(--surface-faint);
   color: var(--text-primary);
 }
 
-.app-dock .dock-item:active {
-  background: var(--surface-active);
+.app-dock .dock-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  transform-origin: 50% 85%;
+  transform: scale(var(--dock-scale, 1));
+  transition: transform 160ms cubic-bezier(0.2, 0.9, 0.25, 1.12);
 }
 
-.app-dock .dock-item.is-active {
-  background: color-mix(in srgb, var(--brand-strong) 15%, transparent);
-  /* `--brand` rather than `--brand-strong`: the stronger mint is tuned for dark
-     surfaces and drops under 3:1 on the light theme's pale wash. */
+.app-dock.is-tracking .dock-icon {
+  transition-duration: 90ms;
+  will-change: transform;
+}
+
+.app-dock .dock-icon-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: var(--surface-inset);
+  color: inherit;
+  box-shadow: var(--glass-highlight);
+  transition:
+    background-color 160ms var(--ease-standard),
+    border-color 160ms var(--ease-standard),
+    color 160ms var(--ease-standard),
+    transform 120ms var(--ease-standard);
+}
+
+.dock-slot:hover .dock-icon-frame {
+  border-color: var(--border-strong);
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+.app-dock .dock-item:active .dock-icon-frame {
+  transform: scale(0.94);
+}
+
+.app-dock .dock-item.is-active .dock-icon-frame {
+  border-color: color-mix(in srgb, var(--brand-strong) 34%, var(--border-soft));
+  background: color-mix(in srgb, var(--brand-strong) 15%, var(--surface-inset));
   color: var(--brand);
 }
 
-/* Inset so the ring can never be clipped by the dock's own padding. */
-.app-dock .dock-item:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: -2px;
-}
-
-.app-dock .dock-icon {
-  display: inline-flex;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
+.app-dock .dock-item.is-active {
+  color: var(--brand);
 }
 
 .app-dock .dock-icon svg {
-  width: 100%;
-  height: 100%;
+  width: 20px;
+  height: 20px;
 }
 
 .app-dock .dock-label {
+  display: none;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: inherit;
 }
 
-/* The indicator is a small mark under the label, not a second highlight: the
-   background already says "here", this only sharpens it. */
+/* A dot says "here" without turning the active icon into a second button. */
 .app-dock .dock-indicator {
   position: absolute;
   left: 50%;
-  bottom: 4px;
-  width: 16px;
-  height: 2.5px;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
   border-radius: var(--r-full);
   background: currentColor;
   opacity: 0;
-  transform: translateX(-50%) scaleX(0.35);
+  transform: translateX(-50%) scale(0.35);
   transition:
     opacity 160ms var(--ease-standard),
-    transform 180ms var(--ease-standard);
+    transform 180ms var(--ease-spring);
 }
 
 .app-dock .dock-item.is-active .dock-indicator {
-  opacity: 1;
-  transform: translateX(-50%) scaleX(1);
+  opacity: 0.9;
+  transform: translateX(-50%) scale(1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .app-dock .dock-item,
-  .app-dock .dock-indicator {
-    transition-duration: 1ms;
-  }
+.app-dock .dock-badge {
+  position: absolute;
+  top: -4px;
+  inset-inline-end: -4px;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--r-full);
+  background: var(--brand-strong);
+  color: var(--text-on-accent);
+  box-shadow: 0 0 0 2px var(--surface-raised);
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
 }
 
-/* The mobile drawer owns the screen while it is open: the dock steps out of the
-   way instead of showing through the scrim, and leaves the tab order with it. */
-.app-dock {
+.app-dock .dock-badge::after {
+  content: attr(data-count);
+}
+
+/* Tooltips are visual only: the button's aria-label is the accessible name,
+   so a tooltip cannot become a duplicate announcement. */
+.app-dock .dock-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 9px);
+  z-index: 2;
+  padding: 5px 9px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--glass-shadow);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 5px);
   transition:
-    opacity 160ms var(--ease-standard),
-    visibility 160ms;
+    opacity 140ms var(--ease-standard),
+    transform 160ms var(--ease-spring),
+    visibility 0s linear 160ms;
 }
 
+.dock-slot:hover .dock-tooltip,
+.dock-slot:focus-within .dock-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition-delay: 0s;
+}
+
+.app-dock .dock-item:focus-visible {
+  outline: none;
+}
+
+.app-dock .dock-item:focus-visible .dock-icon-frame {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 35%, transparent);
+}
+
+/* The mobile drawer owns the screen while it is open: the dock steps out of
+   the way instead of showing through the scrim, and leaves the tab order. */
 .app-shell.drawer-open .app-dock {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .app-dock {
-    transition-duration: 1ms;
-  }
+/* Hiding the dock also gives its reserved strip of page back. */
+.app-shell.dock-hidden {
+  --dock-clearance: 0px;
 }
 
-/* Narrow screens: the three targets stay comfortably tappable, the surface
-   loses a little padding, and the dock sits on the safe-area inset. */
 @media (max-width: 900px) {
   :root {
     --dock-clearance: calc(96px + env(safe-area-inset-bottom, 0px));
   }
+}
 
+/* Touch and narrow layouts get labels, not hover. */
+@media (max-width: 900px), (hover: none), (pointer: coarse) {
   .app-dock {
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    padding: 5px;
-    border-radius: 16px;
-    gap: 1px;
+    gap: 2px;
+    padding: 5px 6px;
+    border-radius: 19px;
   }
 
   .app-dock .dock-item {
-    min-width: 68px;
-    min-height: 52px;
-    padding: 6px 8px 10px;
-    border-radius: 12px;
-    font-size: 10.5px;
+    width: 64px;
+    min-height: 56px;
+    padding: 4px 6px 8px;
+    border-radius: 14px;
+    font-size: 10px;
+  }
+
+  .app-dock .dock-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .app-dock .dock-icon-frame {
+    border-radius: 11px;
+  }
+
+  .app-dock .dock-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .app-dock .dock-label {
+    display: block;
+  }
+
+  .app-dock .dock-tooltip {
+    display: none;
+  }
+
+  .app-dock .dock-indicator {
+    bottom: 2px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .app-dock .dock-icon {
+    transform: none !important;
+    will-change: auto;
+  }
+}
+
+@media (max-width: 380px) {
+  .app-dock .dock-item {
+    width: 58px;
+    font-size: 9.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dock,
+  .app-dock .dock-icon,
+  .app-dock .dock-indicator,
+  .app-dock .dock-tooltip {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
+
+  .app-dock .dock-icon,
+  .app-dock .dock-item:active .dock-icon-frame {
+    transform: none !important;
   }
 }
 
