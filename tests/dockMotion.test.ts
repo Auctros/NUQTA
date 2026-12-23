@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DOCK_MAX_SCALE,
   DOCK_PROXIMITY_RANGE,
-  dockScaleForDistance
+  dockProximity,
+  dockScaleForDistance,
+  dockSizeForDistance
 } from '../src/components/dock/dockMotion';
 
 describe('Dock proximity curve', () => {
@@ -24,5 +26,18 @@ describe('Dock proximity curve', () => {
     expect(dockScaleForDistance(Number.NaN)).toBe(1);
     expect(dockScaleForDistance(0, 1)).toBe(1);
     expect(dockScaleForDistance(0, 1.2, 0)).toBe(1);
+  });
+
+  it('interpolates the item size itself, not just a transform', () => {
+    expect(dockSizeForDistance(0, 40, 60, 120)).toBe(60);
+    expect(dockSizeForDistance(120, 40, 60, 120)).toBe(40);
+    expect(dockSizeForDistance(Number.NaN, 40, 60, 120)).toBe(40);
+  });
+
+  it('lets strength bend the curve while keeping the influence radius', () => {
+    const flat = dockProximity(60, 120, 0.5);
+    const eager = dockProximity(60, 120, 1.8);
+    expect(eager).toBeGreaterThan(flat);
+    expect(dockProximity(180, 120, 2)).toBe(0);
   });
 });

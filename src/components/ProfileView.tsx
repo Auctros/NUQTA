@@ -8,7 +8,8 @@ import { resetSyncState, deleteEverywhere, isSyncEnabled } from '../lib/sync/lif
 import { NuqtaNotificationEngine, nuqtaAudio } from '../lib/notifications';
 import { NuqtaSelect, NuqtaTimePicker } from './ui';
 import { useTimeFormat, writeTimeFormat } from '../lib/timeFormat';
-import { updateDockPrefs, useDockPrefs } from '../lib/dockPrefs';
+import { DockStudio } from './dock/DockStudio';
+import type { DockItem } from './dock/AppDock';
 import { dialogs } from './ui/dialogController';
 import { isCategoryEnabled } from '../lib/notificationEngine';
 import { renderNotificationText } from '../lib/notificationMessages';
@@ -48,7 +49,11 @@ const CATEGORY_LABEL: Record<NotificationCategory, { ar: string; en: string }> =
   reminder: { ar: 'تذكير', en: 'Reminder' }
 };
 
-export const ProfileView: React.FC = () => {
+export interface ProfileViewProps {
+  dockItems?: DockItem[];
+}
+
+export const ProfileView: React.FC<ProfileViewProps> = ({ dockItems = [] }) => {
   const {
     profile,
     updateProfileName,
@@ -92,7 +97,6 @@ export const ProfileView: React.FC = () => {
 
   const isAr = profile.language === 'ar';
   const timeFormat = useTimeFormat();
-  const dockPrefs = useDockPrefs();
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -421,24 +425,6 @@ export const ProfileView: React.FC = () => {
               </button>
             </div>
 
-            <div className="toggle-row">
-              <div className="toggle-copy">
-                <strong>{isAr ? 'شريط التنقل العائم' : 'Navigation Dock'}</strong>
-                <small>
-                  {isAr
-                    ? 'إظهار أو إخفاء شريط التنقل العائم أسفل الشاشة. يختفي في شاشة التركيز.'
-                    : 'Show or hide the floating navigation dock. It steps aside on Focus.'}
-                </small>
-              </div>
-              <input
-                type="checkbox"
-                className="toggle"
-                checked={dockPrefs.visible}
-                onChange={(event) => updateDockPrefs({ visible: event.target.checked })}
-                aria-label={isAr ? 'إظهار شريط التنقل العائم' : 'Show navigation dock'}
-              />
-            </div>
-
             <div className="field theme-accent-field">
               <label>{isAr ? 'لون التطبيق' : 'App accent color'}</label>
               <small className="block text-[var(--fs-micro)] text-[var(--text-tertiary)]">
@@ -477,6 +463,7 @@ export const ProfileView: React.FC = () => {
             </div>
           </div>
 
+          <DockStudio items={dockItems} isAr={isAr} />
           <CompanionSettings isAr={isAr} />
 
           {/* Notifications & Audio System */}

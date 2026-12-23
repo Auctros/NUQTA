@@ -384,6 +384,8 @@ export interface ContextMenuProps {
   /** Accessible name for the menu. */
   ariaLabel: string;
   className?: string;
+  /** Notified when the menu opens or finishes closing (used to suspend auto-hide). */
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -398,7 +400,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   children,
   disabled = false,
   ariaLabel,
-  className = ''
+  className = '',
+  onOpenChange
 }) => {
   const [open, setOpen] = useState(false);
   const [rtl, setRtl] = useState(false);
@@ -425,15 +428,17 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     focusBefore.current = (document.activeElement as HTMLElement) ?? null;
     setPoint(p);
     setOpen(true);
-  }, []);
+    onOpenChange?.(true);
+  }, [onOpenChange]);
 
   const close = useCallback(() => {
     setOpen(false);
+    onOpenChange?.(false);
     // Focus returns to where the user was. Without this the menu would be a trap:
     // Escape would leave focus on a node that is about to be removed.
     const target = focusBefore.current;
     if (target && document.contains(target)) target.focus();
-  }, []);
+  }, [onOpenChange]);
 
   useEffect(() => {
     if (!open) return;

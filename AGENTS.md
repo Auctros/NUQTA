@@ -400,34 +400,50 @@ declarative state flag, CSS transitions that flag, and nothing else.
 - **The icon rail has no headings.** When the sidebar is collapsed to icons, every
   destination renders flat at full width with its tooltip; group headings are not rendered
   at all, so no destination can become unreachable.
-- **The dock is a shortcut layer, not a second navigation model.** `AppDock`
-  (`src/components/dock/AppDock.tsx`) repeats three destinations — Overview (`today`),
-  Tasks, Goals — at the foot of the viewport, drawn from the same `navDefs` the rail uses,
-  so a rename or icon change lands in both places at once. The active item is
-  `activeNavTab`; it renders no mark when the current page is outside its three
-  (`aria-current="page"` on the dock and the rail always name the same destination). The
-  count badge on Overview is `homeNav.count`, never a second counter.
-  Do not add drag-reorder, a second item list, running indicators or another settings
-  surface — the rail is where navigation is organised; the dock is only a reachability
-  shortcut.
+- **The dock is a configurable shortcut layer, not a second navigation model.** `AppDock`
+  (`src/components/dock/AppDock.tsx`) draws its destinations from the same `navDefs` the
+  rail uses, so a rename or icon change lands in both places at once. It starts with
+  Overview (`today`), Tasks and Goals, and the Profile's Dock Studio can add up to six
+  destinations, reorder or remove them. `dockLabel` is the short caption for the dock only;
+  the rail keeps its full labels. The active item is `activeNavTab`, and it renders no mark
+  when the current page is outside the dock (`aria-current="page"` on the dock and the rail
+  always name the same destination). The count badge on Overview is `homeNav.count`, never
+  a second counter.
+- **Dock configuration is one preference object, previewed by the real component.**
+  `src/lib/dockConfig.ts` owns the vocabulary, presets (`classic`, `aceternity`,
+  `reactbits`, `minimal`, `compact`), defaults and validation; `src/lib/dockPrefs.ts`
+  persists it under the chrome key `nuqta.ui.dock` (never the `nuqta_` data prefix).
+  `DockStudio` (`src/components/dock/DockStudio.tsx`, `id="dock-studio"`) lives on the
+  Profile page and renders `AppDock mode="preview"` with the same preferences, so the
+  preview cannot drift from the real dock. A hidden preview is `aria-hidden` with
+  non-focusable items. The “Customize dock” context action navigates to Profile and
+  scrolls to `#dock-studio`; its `scroll-margin-top` clears the fixed topbar.
 - **The dock's pointer motion is local and rAF-driven.** `dockMotion.ts` owns the pure
   distance curve; `AppDock` writes one scale custom property to each icon per frame and
   never puts pointer coordinates in React state. The only re-render on enter/leave toggles
   `.is-tracking`. Hover tooltips are visual only (`aria-hidden`); the button's
   `aria-label` is the accessible name. Touch and coarse-pointer layouts show the label
   instead of depending on hover, and `prefers-reduced-motion` removes magnification.
-- **Dock visibility is a UI preference, not a record.** `src/lib/dockPrefs.ts` stores
-  `{ visible }` under `nuqta.ui.dock` (default true), and Profile's Preferences panel owns
-  the toggle. `App` unmounts `<AppDock>` when hidden — never leaves a transparent or
-  inert-but-focusable dock behind. It also unmounts it on Focus: the timer's Start / Reset /
-  Log controls reach the bottom of the viewport, and the rail or hamburger remains the way
-  out. Hiding it sets `--dock-clearance: 0` through `.app-shell.dock-hidden`, returning the
-  reserved strip of page to the footer.
+- **Dock visibility and placement are UI preferences, not records.** The full preference
+  object (visibility, startup reveal, auto-hide, position, alignment, orientation,
+  appearance, magnification, tooltip, labels, items) lives under `nuqta.ui.dock` (default
+  visible at the bottom). `App` unmounts `<AppDock>` when hidden — never leaves a
+  transparent or inert-but-focusable dock behind. It also unmounts it on Focus: the
+  timer's Start / Reset / Log controls reach the bottom of the viewport, and the rail or
+  hamburger remains the way out. Hiding it sets `--dock-clearance: 0` through
+  `.app-shell.dock-hidden`, returning the reserved strip of page to the footer.
+- **A displaced dock clears the app's fixed controls.** Top docks start below the topbar
+  (the mobile/tablet offset adds 60px, desktop adds the floating topbar's 84px); left and
+  right docks clear the rail through `--dock-edge-offset` plus the rail width, including
+  when a vertical dock is start-aligned. The shell reserves `padding-block-start` for a top
+  dock and inline padding for side docks, so the first card is never underneath it.
 - **The dock never covers content or feedback.** `--dock-clearance` is reserved at the foot
   of `.app-footer` so the last row can scroll above the dock, toasts step up over it below
   1020px, and the dock sits at `--z-dock` (24): under the mobile scrim (25) and rail (30), so
   an open drawer dims it instead of competing with it. Mobile keeps 56px targets and adds
-  `env(safe-area-inset-bottom)` to both its offset and the clearance.
+  `env(safe-area-inset-bottom)` to both its offset and the clearance. The footer's own rule
+  must keep `calc(22px + var(--dock-clearance))`; resetting it to 22px puts footer copy back
+  under a bottom dock.
 
 ## Time display
 

@@ -15,11 +15,12 @@ import { feedback } from './components/ui/dialogController';
 import { NuqtaIcon } from './components/NuqtaIcon';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { SidebarNavGroup, SidebarNavItem } from './components/sidebar/SidebarNavGroup';
-import { AppDock } from './components/dock/AppDock';
+import { AppDock, type DockItem } from './components/dock/AppDock';
 import { ActivityCompanion } from './components/ActivityCompanion';
 import { applyThemeClass } from './lib/themeTransition';
 import { readSidebarCollapsed, readSidebarGroups, writeSidebarCollapsed, writeSidebarGroups } from './lib/uiPrefs';
-import { useDockPrefs } from './lib/dockPrefs';
+import { updateDockPrefs, useDockPrefs } from './lib/dockPrefs';
+import { resolveDockSelection } from './lib/dockConfig';
 import { initNavigationSync, isNavTab } from './lib/navigation';
 import { useNavigation } from './lib/useNavigation';
 import { NATIVE_STUDIO_IDS } from './lib/studioRegistry';
@@ -523,18 +524,18 @@ export default function App() {
     items[nextIndex]?.focus();
   };
 
-  type NavDef = SidebarNavItem<string>;
+  type NavDef = SidebarNavItem<string> & { dockLabel?: string };
 
   // The home destination stands on its own: it is the app's landing page, so it
   // must stay reachable even when every group is collapsed.
   const homeNav: NavDef[] = [
-    { id: 'today', label: isAr ? 'نظرة عامة' : 'Overview', icon: 'grid', count: todayDueCount }
+    { id: 'today', label: isAr ? 'نظرة عامة' : 'Overview', dockLabel: isAr ? 'الرئيسية' : 'Home', icon: 'grid', count: todayDueCount }
   ];
 
   const workspaceNav: NavDef[] = [
     { id: 'tasks', label: isAr ? 'المهام' : 'Tasks', icon: 'check-square' },
     { id: 'projects', label: isAr ? 'المشاريع' : 'Projects', icon: 'blocks' },
-    { id: 'canvas', label: isAr ? 'لوحة الأفكار' : 'Canvas', icon: 'layers' },
+    { id: 'canvas', label: isAr ? 'لوحة الأفكار' : 'Canvas', dockLabel: isAr ? 'لوحة' : 'Canvas', icon: 'layers' },
     { id: 'goals', label: isAr ? 'الأهداف' : 'Goals', icon: 'target' },
     { id: 'focus', label: isAr ? 'التركيز' : 'Focus', icon: 'timer' }
   ];
@@ -543,7 +544,7 @@ export default function App() {
   // one planning branch rather than as two unrelated pages.
   const planningNav: NavDef[] = [
     { id: 'calendar', label: isAr ? 'التقويم' : 'Calendar', icon: 'calendar' },
-    { id: 'timeline', label: isAr ? 'الجدول الزمني' : 'Timeline', icon: 'history' }
+    { id: 'timeline', label: isAr ? 'الجدول الزمني' : 'Timeline', dockLabel: isAr ? 'الزمن' : 'Timeline', icon: 'history' }
   ];
 
   // Habits is the general tracker; the studios are its specialised rooms, which
@@ -560,7 +561,7 @@ export default function App() {
   const studiosNav: NavDef[] = [
     { id: 'habits', label: isAr ? 'العادات' : 'Habits', icon: 'repeat' },
     ...registeredStudios.filter((item) => !String(item.id).startsWith('studio:')),
-    { id: 'courses', label: isAr ? 'استوديو الدورات' : 'Courses Studio', shortLabel: isAr ? 'الدورات' : 'Courses', icon: 'play' },
+    { id: 'courses', label: isAr ? 'استوديو الدورات' : 'Courses Studio', dockLabel: isAr ? 'الدورات' : 'Courses', icon: 'play' },
     ...registeredStudios.filter((item) => String(item.id).startsWith('studio:'))
   ];
 
@@ -569,8 +570,8 @@ export default function App() {
     { id: 'finance', label: isAr ? 'المال' : 'Money', icon: 'wallet' },
     { id: 'journal', label: isAr ? 'اليوميات' : 'Journal', icon: 'notebook' },
     { id: 'insights', label: isAr ? 'الرؤى' : 'Insights', icon: 'chart' },
-    { id: 'rewards', label: isAr ? 'المكافآت والاستمرارية' : 'Gamification', shortLabel: isAr ? 'المكافآت' : 'Rewards', icon: 'trophy' },
-    { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', shortLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' }
+    { id: 'rewards', label: isAr ? 'المكافآت والاستمرارية' : 'Gamification', dockLabel: isAr ? 'المكافآت' : 'Rewards', icon: 'trophy' },
+    { id: 'archive', label: isAr ? 'الذاكرة والأرشيف' : 'Archive & History', dockLabel: isAr ? 'الأرشيف' : 'Archive', icon: 'archive' }
   ];
 
   /** The tree the rail renders: one disclosure level, no invented containers. */
@@ -589,11 +590,34 @@ export default function App() {
     ...lifeNav
   ];
 
-  // The dock is a shortcut layer over the rail, so its three destinations are
-  // picked from the same definitions instead of being described a second time.
-  const dockItems: NavDef[] = allNavItems.filter((item) =>
-    (['today', 'tasks', 'goals'] as NavDef['id'][]).includes(item.id)
-  );
+  // Dock candidates are the same destinations the rail and command palette use.
+  // The persistent preference stores only ids; the registry stays the source of truth.
+  const dockCandidates: DockItem[] = [
+    ...homeNav.map((item) => ({ ...item, group: 'home', groupLabel: isAr ? 'الرئيسية' : 'Home' })),
+    ...navGroups.flatMap((group) =>
+      group.items.map((item) => ({ ...item, group: group.id, groupLabel: group.label }))
+    )
+  ];
+  const resolvedDockIds = resolveDockSelection(
+    dockCandidates.map((item) => item.id),
+    dockPrefs
+  ).visible;
+  const dockById = new Map(dockCandidates.map((item) => [item.id, item]));
+  const dockItems: DockItem[] = resolvedDockIds
+    .map((id) => dockById.get(id))
+    .filter((item): item is DockItem => Boolean(item));
+
+  const hideDockItem = (id: string) => {
+    if (dockPrefs.visibleItems.length <= 1) return;
+    updateDockPrefs({ visibleItems: dockPrefs.visibleItems.filter((item) => item !== id) });
+  };
+
+  const openDockStudio = () => {
+    navigate('profile');
+    window.setTimeout(() => {
+      document.getElementById('dock-studio')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 80);
+  };
 
   /**
    * The real creation flows. Each item only exists because a view actually
@@ -726,6 +750,7 @@ export default function App() {
     <div
       dir={isAr ? 'rtl' : 'ltr'}
       className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${sidebarOpen ? 'drawer-open' : ''} ${showDock ? '' : 'dock-hidden'}`}
+      data-dock-position={showDock ? dockPrefs.position : 'none'}
     >
       <AmbientBackdrop />
       <StorageIssueBanner isAr={isAr} />
@@ -1083,7 +1108,7 @@ export default function App() {
           {activeNavTab === 'rewards' && <GamificationView />}
           {activeNavTab === 'timeline' && <TimelineWorkspace />}
           {activeNavTab === 'archive' && <ArchiveHistoryView />}
-          {activeNavTab === 'profile' && <ProfileView />}
+          {activeNavTab === 'profile' && <ProfileView dockItems={dockCandidates} />}
           {activeNavTab === 'simulator' && <WhatIfSimulator />}
 
           {/* A living companion across sections, not a Focus-only widget. It lives
@@ -1111,7 +1136,15 @@ export default function App() {
           Unmounting, rather than hiding with CSS, keeps a disabled dock out of
           the tab order, the accessibility tree, and pointer hit-testing. */}
       {showDock && (
-        <AppDock items={dockItems} activeId={activeSidebarId} onNavigate={handleNavSelect} isAr={isAr} />
+        <AppDock
+          items={dockItems}
+          activeId={activeSidebarId}
+          onNavigate={handleNavSelect}
+          isAr={isAr}
+          prefs={dockPrefs}
+          onHideItem={hideDockItem}
+          onCustomize={openDockStudio}
+        />
       )}
     </div>
   );
