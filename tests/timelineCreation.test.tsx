@@ -165,3 +165,76 @@ describe('Timeline — inspector edits the owning record', () => {
     expect(document.querySelector('.tl-dep-line')).toBeTruthy();
   });
 });
+
+describe('Timeline 2.0 — creation directly on the track', () => {
+  const taskTrack = () => document.querySelector('.tl-lane-track[data-domain="tasks"]') as HTMLElement;
+
+  it('opens a draft from a click on an empty lane and commits with Enter', async () => {
+    await renderTimeline();
+    fireEvent.click(taskTrack(), { clientX: 260, clientY: 20 });
+
+    const input = screen.getByLabelText('New item title');
+    fireEvent.change(input, { target: { value: 'Created on the track' } });
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
+
+    expect(S().tasks.some((task) => task.title === 'Created on the track')).toBe(true);
+    expect(document.querySelector('.tl-draft')).toBeNull();
+  });
+
+  it('closes the draft on Escape without writing a record', async () => {
+    await renderTimeline();
+    fireEvent.click(taskTrack(), { clientX: 260, clientY: 20 });
+    const input = screen.getByLabelText('New item title');
+    fireEvent.change(input, { target: { value: 'Never mind' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(S().tasks.some((task) => task.title === 'Never mind')).toBe(false);
+    expect(document.querySelector('.tl-draft')).toBeNull();
+  });
+
+  it('offers lane actions from a context menu instead of hiding them behind the old modal', async () => {
+    await renderTimeline();
+    fireEvent.contextMenu(taskTrack(), { clientX: 300, clientY: 180 });
+
+    expect(screen.getByRole('menu')).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /Add task here/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Add task here/ }));
+    expect(screen.getByLabelText('New item title')).toBeTruthy();
+  });
+});
+
+describe('Timeline 2.0 — direct manipulation of planned records', () => {
+  it('moves a task one day from its context menu', async () => {
+    await act(async () => {
+      S().createTask({ title: 'Nudge me', scheduledDate: dayKey(0) });
+    });
+    await renderTimeline();
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: /Nudge me — planned/i }), {
+      clientX: 320,
+      clientY: 220
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Move one day later' }));
+    });
+
+    expect(S().tasks.find((task) => task.title === 'Nudge me')!.scheduledDate).toBe(dayKey(1));
+  });
+
+  it('moves a focused task with the arrow keys', async () => {
+    await act(async () => {
+      S().createTask({ title: 'Keyboard task', scheduledDate: dayKey(0) });
+    });
+    await renderTimeline();
+
+    const item = screen.getByRole('button', { name: /Keyboard task — planned/i });
+    await act(async () => {
+      item.focus();
+      fireEvent.keyDown(item, { key: 'ArrowRight' });
+    });
+
+    expect(S().tasks.find((task) => task.title === 'Keyboard task')!.scheduledDate).toBe(dayKey(1));
+  });
+});

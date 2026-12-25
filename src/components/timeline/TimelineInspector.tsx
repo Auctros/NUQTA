@@ -159,7 +159,7 @@ export const TimelineInspector: React.FC<TimelineInspectorProps> = ({
             <span />
           </span>
           <p>{isAr ? 'اختر عنصرًا من المحور لعرض تفاصيله.' : 'Select an item on the canvas to see its details.'}</p>
-          <span className="tl-inspector-kbd">{isAr ? 'نصيحة: انقر نقرًا مزدوجًا على مسار فارغ للإنشاء' : 'Tip: double-click an empty lane to create'}</span>
+          <span className="tl-inspector-kbd">{isAr ? 'نصيحة: انقر على مسار فارغ للإنشاء' : 'Tip: click an empty lane to create'}</span>
         </div>
       </aside>
     );

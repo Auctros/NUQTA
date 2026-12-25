@@ -25,7 +25,7 @@ URL = os.environ.get("OFFLINE_URL", "http://localhost:4173/")
 
 # English aria-labels of the 17 destinations reachable from the sidebar.
 VIEWS = [
-    "Overview", "Tasks", "Habits", "Goals", "Focus", "Calendar", "Canvas",
+    "Overview", "Tasks", "Habits", "Goals", "Focus", "Timeline", "Calendar", "Canvas",
     "Quran Studio", "Reading Vault", "Home Workout", "Creative Art Studio",
     "Walking Studio",
     "Archive & History", "Money", "Health", "Journal", "Insights",

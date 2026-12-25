@@ -31,7 +31,14 @@ import { isDateKey, localDateKey, localDayFrom, parseDateKey } from '../dateKey'
 import { isHabitDueOn } from '../habitSchedule';
 import { occurrencesInRange } from '../recurrence';
 import { isTaskPending } from '../taskStatus';
-import type { TimelineDataset, TimelineDomain, TimelineItem, TimelineLane, UnscheduledItem } from './types';
+import type {
+  TimelineDataset,
+  TimelineDomain,
+  TimelineFamily,
+  TimelineItem,
+  TimelineLane,
+  UnscheduledItem
+} from './types';
 
 export interface TimelineSources {
   tasks: Task[];
@@ -93,6 +100,22 @@ function dayEnd(key: string): Date | null {
   return new Date(base.getFullYear(), base.getMonth(), base.getDate(), 23, 59, 59, 999);
 }
 
+type TimelineItemDraft = Omit<TimelineItem, 'family' | 'typeLabel'>;
+
+/** The semantic family of a projected record, inferred once at the boundary. */
+function familyFor(item: TimelineItemDraft): TimelineFamily {
+  if (item.kind === 'milestone') return 'milestone';
+  if (item.domain === 'projects') return item.subEntityId ? 'phase' : 'project';
+  if (item.domain === 'goals') return 'goal';
+  if (item.domain === 'tasks') return item.reality === 'planned' ? 'task' : 'event';
+  if (item.domain === 'habits') return 'habit';
+  if (item.domain === 'drawing' && item.kind === 'range') return 'project';
+  if (item.domain === 'focus' || item.domain === 'quran' || item.domain === 'reading' || item.domain === 'workout' || item.domain === 'walking') {
+    return 'session';
+  }
+  return 'event';
+}
+
 export function buildTimelineDataset(sources: TimelineSources, options: TimelineBuildOptions): TimelineDataset {
   const { isAr } = options;
   const statusValue = (status: string) => {
@@ -109,7 +132,7 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
     };
     return labels[status] ?? status;
   };
-  const items: TimelineItem[] = [];
+  const items: TimelineItemDraft[] = [];
   const unscheduled: UnscheduledItem[] = [];
   const maxPerHabit = options.maxOccurrencesPerHabit ?? 60;
   const taskById = new Map(sources.tasks.map((task) => [task.id, task]));
@@ -139,7 +162,7 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
     unknownChannel: isAr ? 'غير معروف' : 'Unknown'
   };
 
-  const push = (item: TimelineItem) => items.push(item);
+  const push = (item: TimelineItemDraft) => items.push(item);
   const backlog = (item: UnscheduledItem) => unscheduled.push(item);
 
   // ── Tasks ────────────────────────────────────────────────────────────────
@@ -174,9 +197,11 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
           allDay: !t.scheduledTime,
           entityId: t.id,
           source: 'tasks',
+          scheduledTime: t.scheduledTime,
           status: pending ? L.due : L.completed,
           blockedBy: t.blockedBy?.length ? [...t.blockedBy] : undefined,
           durationMinutes: estimated,
+          durationKind: estimated ? 'estimated' : undefined,
           facts: [
             ...(t.priority ? [{ label: isAr ? 'الأولوية' : 'Priority', value: String(t.priority) }] : []),
             ...(t.tags?.length ? [{ label: isAr ? 'الوسوم' : 'Tags', value: t.tags.join(', ') }] : []),
@@ -278,6 +303,8 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
         start: when,
         allDay: true,
         entityId: g.id,
+        parentEntityId: g.id,
+        parentTitle: g.title,
         source: 'goals',
         status: m.isCompleted ? L.completed : undefined
       });
@@ -343,6 +370,8 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
         end,
         allDay: true,
         entityId: project.id,
+        parentEntityId: project.id,
+        parentTitle: project.title,
         subEntityId: phase.id,
         source: 'projects',
         status: phase.completedAt ? L.completed : undefined
@@ -424,6 +453,7 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
       entityId: f.id,
       source: 'focus',
       durationMinutes: minutes,
+      durationKind: minutes ? 'actual' : undefined,
       facts: [
         { label: isAr ? 'المدة' : 'Duration', value: `${f.durationMinutes} ${L.minutes}` },
         { label: isAr ? 'الإنتاجية' : 'Productivity', value: `${f.productivityScore}/5` }
@@ -448,6 +478,7 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
         entityId: s.id,
         source: 'quran',
         durationMinutes: s.durationMinutes,
+        durationKind: 'actual',
         facts: [
           { label: isAr ? 'الآيات' : 'Ayahs', value: `${s.ayahCount} ${L.ayahs}` },
           { label: isAr ? 'المدة' : 'Duration', value: `${s.durationMinutes} ${L.minutes}` }
@@ -470,6 +501,7 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
         entityId: s.id,
         source: 'reading',
         durationMinutes: s.durationMinutes,
+        durationKind: 'actual',
         facts: [
           { label: isAr ? 'الصفحات' : 'Pages', value: `${s.pagesRead} ${L.pages}` },
           { label: isAr ? 'المدة' : 'Duration', value: `${s.durationMinutes} ${L.minutes}` }
@@ -492,6 +524,7 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
         entityId: s.id,
         source: 'workout',
         durationMinutes: s.durationMinutes,
+        durationKind: 'actual',
         facts: [
           { label: isAr ? 'المدة' : 'Duration', value: `${s.durationMinutes} ${L.minutes}` },
           { label: isAr ? 'الشدة' : 'Intensity', value: `${s.intensityRating}/5` }
@@ -518,6 +551,7 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
         entityId: s.id,
         source: 'walking',
         durationMinutes: Math.round(s.durationSeconds / 60),
+        durationKind: 'actual',
         facts: [
           { label: isAr ? 'المدة' : 'Duration', value: `${Math.round(s.durationSeconds / 60)} ${L.minutes}` },
           ...(s.distanceKm ? [{ label: isAr ? 'المسافة' : 'Distance', value: `${s.distanceKm} km` }] : [])
@@ -562,7 +596,8 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
         allDay: true,
         entityId: piece.id,
         source: 'drawing',
-        durationMinutes: piece.durationMinutes
+        durationMinutes: piece.durationMinutes,
+        durationKind: piece.durationMinutes ? 'actual' : undefined,
       });
     }
   }
@@ -610,13 +645,73 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
     });
   }
 
-  items.sort((a, b) => a.start.getTime() - b.start.getTime());
+  const goalTitles = new Map(sources.goals.map((goal) => [goal.id, goal.title]));
+  const projectTitles = new Map((sources.projects ?? []).map((project) => [project.id, project.title]));
+
+  const enriched: TimelineItem[] = items
+    .map((item) => {
+      const family = familyFor(item);
+      const typeLabel =
+        family === 'task'
+          ? L.task
+          : family === 'goal'
+            ? L.goal
+            : family === 'milestone'
+              ? L.milestone
+              : family === 'habit'
+                ? L.habit
+                : family === 'project'
+                  ? item.domain === 'drawing'
+                    ? L.project
+                    : L.proj
+                  : family === 'phase'
+                    ? L.phase
+                    : family === 'session'
+                      ? item.domain === 'focus'
+                        ? L.focus
+                        : item.domain === 'quran'
+                          ? L.quran
+                          : item.domain === 'reading'
+                            ? L.reading
+                            : item.domain === 'workout'
+                              ? L.workout
+                              : L.walk
+                      : item.domain === 'tasks'
+                        ? isAr
+                          ? 'إنجاز مهمة'
+                          : 'Task completion'
+                        : item.domain === 'journal'
+                          ? L.journal
+                          : item.domain === 'health'
+                            ? isAr
+                              ? 'سجل صحي'
+                              : 'Health log'
+                            : L.art;
+      return {
+        ...item,
+        family,
+        typeLabel,
+        parentEntityId:
+          item.parentEntityId ??
+          (family === 'milestone' ? item.entityId : item.subEntityId ? item.entityId : undefined),
+        parentTitle:
+          item.parentTitle ??
+          (family === 'milestone'
+            ? goalTitles.get(item.entityId)
+            : item.subEntityId
+              ? projectTitles.get(item.entityId)
+              : undefined),
+        durationKind:
+          item.durationKind ?? (item.durationMinutes && item.reality === 'actual' ? 'actual' : undefined)
+      };
+    })
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
 
   return {
-    items,
-    lanes: buildLanes(items, isAr),
+    items: enriched,
+    lanes: buildLanes(enriched, isAr),
     unscheduled,
-    bounds: computeBounds(items)
+    bounds: computeBounds(enriched)
   };
 }
 

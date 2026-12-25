@@ -109,8 +109,9 @@ describe('Timeline Workspace — the inspector', () => {
     });
 
     expect(screen.getByText(/Recorded history/i)).toBeTruthy();
-    // The planned twin is still editable, so no read-only note is shown for it.
-    expect(screen.getByText('Historic task')).toBeTruthy();
+    // Recorded and planned twins both carry a readable label; neither is hidden
+    // behind the other, so the surface can be scanned without hovering.
+    expect(screen.getAllByText('Historic task').length).toBeGreaterThan(0);
   });
 
   it('shows the planned dates of a goal range', async () => {

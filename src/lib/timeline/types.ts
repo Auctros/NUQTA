@@ -22,6 +22,21 @@ export type TimelineItemKind =
 /** Planned (intended) vs actual (recorded). Never both. */
 export type TimelineReality = 'planned' | 'actual';
 
+/**
+ * What the record *is*, independent of where it happens to be drawn. The canvas
+ * uses this for geometry and the inspector uses it for vocabulary, so a milestone
+ * can never be styled like a task even when both sit in the same lane.
+ */
+export type TimelineFamily =
+  | 'task'
+  | 'goal'
+  | 'habit'
+  | 'project'
+  | 'phase'
+  | 'milestone'
+  | 'session'
+  | 'event';
+
 export type TimelineDomain =
   | 'tasks'
   | 'habits'
@@ -44,6 +59,15 @@ export interface TimelineItem {
   kind: TimelineItemKind;
   title: string;
   subtitle?: string;
+  /** Semantic record type; drives geometry, colour and inspector wording. */
+  family?: TimelineFamily;
+  /** Localised type label, e.g. "Task", "Goal", "Milestone". */
+  typeLabel?: string;
+  /** A phase/milestone's owning goal or project, for context in labels. */
+  parentEntityId?: string;
+  parentTitle?: string;
+  /** The task's chosen clock time, when it has one. */
+  scheduledTime?: string;
 
   /** Instant, or local midnight for day-granular records. */
   start: Date;
@@ -74,8 +98,16 @@ export interface TimelineItem {
   status?: string;
   /** Task ids this planned task is waiting on (`Task.blockedBy`), when present. */
   blockedBy?: string[];
-  /** Genuine recorded duration in minutes, when the record states one. */
+  /**
+   * A duration in minutes. `durationKind` says whether it is the plan's estimate
+   * or a genuine recorded duration; the two must never be shown as the same fact.
+   */
   durationMinutes?: number;
+  durationKind?: 'estimated' | 'actual';
+  /** Number of records rolled into this coarse-zoom summarising band. */
+  aggregateCount?: number;
+  /** Human-readable count qualifier for an aggregate band. */
+  aggregateLabel?: string;
   /** 0..1 progress, only when the record itself tracks progress. */
   progress?: number;
   /** Extra facts for the inspector, in display order. */

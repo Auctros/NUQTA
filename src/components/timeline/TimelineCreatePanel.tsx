@@ -5,8 +5,9 @@ import { feedback } from '../ui/dialogController';
 import { WEEK_DAY_ORDER, weekDayLabel } from '../../lib/week';
 import type { GoalPriority, PriorityLevel, ProjectCategory, RecurrenceRule } from '../../types';
 import type { TimelineDomain } from '../../lib/timeline/types';
+import type { TimelineCreateKind } from '../../lib/timeline/creation';
 
-export type TimelineCreateKind = 'task' | 'goal' | 'habit' | 'project' | 'milestone';
+export type { TimelineCreateKind } from '../../lib/timeline/creation';
 
 export interface TimelineCreated {
   domain: TimelineDomain;
@@ -18,6 +19,8 @@ export interface TimelineCreated {
 export interface TimelineCreatePanelProps {
   isAr: boolean;
   defaultDate: string;
+  /** The lane's contextual type, so "more fields" starts in the right tab. */
+  initialKind?: TimelineCreateKind;
   onClose: () => void;
   onCreated: (created: TimelineCreated) => void;
 }
@@ -80,6 +83,7 @@ function recurrenceFor(frequency: 'daily' | 'weekdays' | 'custom', days: number[
 export const TimelineCreatePanel: React.FC<TimelineCreatePanelProps> = ({
   isAr,
   defaultDate,
+  initialKind = 'task',
   onClose,
   onCreated
 }) => {
@@ -92,7 +96,7 @@ export const TimelineCreatePanel: React.FC<TimelineCreatePanelProps> = ({
   const projects = useNuqtaStore((s) => s.projects);
   const tasks = useNuqtaStore((s) => s.tasks);
 
-  const [kind, setKind] = useState<TimelineCreateKind>('task');
+  const [kind, setKind] = useState<TimelineCreateKind>(initialKind);
   const [error, setError] = useState('');
 
   const [taskTitle, setTaskTitle] = useState('');
