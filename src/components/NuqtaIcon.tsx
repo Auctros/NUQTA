@@ -110,7 +110,9 @@ export type IconName =
   | 'distribute-v'
   | 'group'
   | 'ungroup'
-  | 'duplicate';
+  | 'duplicate'
+  | 'maximize'
+  | 'minimize';
 
 const iconPaths: Record<IconName, React.ReactNode> = {
   grid: (
@@ -676,7 +678,9 @@ const iconPaths: Record<IconName, React.ReactNode> = {
       <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
       <path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2M14 11.5v5M11.5 14h5" />
     </>
-  )
+  ),
+  maximize: <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />,
+  minimize: <path d="M8 3v5H3M16 3v5h5M8 21v-5H3M16 21v-5h5" />
 };
 
 interface IconProps {

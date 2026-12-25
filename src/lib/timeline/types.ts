@@ -72,6 +72,8 @@ export interface TimelineItem {
 
   /** Short factual qualifier, e.g. "Completed", "Due", "3 of 5 ayahs". */
   status?: string;
+  /** Task ids this planned task is waiting on (`Task.blockedBy`), when present. */
+  blockedBy?: string[];
   /** Genuine recorded duration in minutes, when the record states one. */
   durationMinutes?: number;
   /** 0..1 progress, only when the record itself tracks progress. */

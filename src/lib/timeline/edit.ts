@@ -149,6 +149,11 @@ export function applyTimelineEdit(
           updates.deadline = localDateKey(shifted);
         }
       }
+      // A goal whose end precedes its start is not a plan. Reject the edit so the
+      // bar snaps back instead of persisting an impossible range.
+      const nextStart = updates.startDate ?? goal.startDate;
+      const nextEnd = updates.deadline ?? goal.deadline;
+      if (nextStart && nextEnd && nextEnd < nextStart) return false;
       ctx.updateGoal(goal.id, updates);
       return true;
     }

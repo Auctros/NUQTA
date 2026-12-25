@@ -18,6 +18,7 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { startPwaUpdates } from './lib/pwaUpdate.ts';
 import './index.css';
+import './timeline.css';
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>

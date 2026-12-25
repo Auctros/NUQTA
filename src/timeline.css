@@ -1,0 +1,955 @@
+/* ============================================================================
+   Timeline workspace — spatial planning surface
+   ----------------------------------------------------------------------------
+   The structural rules in index.css keep the LTR time axis, sticky lane rails
+   and pointer-driven bars. This layer gives the surface its own visual language:
+   warm paper, domain accents, calm density and a clear planned/actual split.
+   ========================================================================== */
+
+.tl-root {
+  --tl-rail-w: 228px;
+  --tl-domain-goals: var(--tone-warning);
+  --tl-domain-projects: var(--tone-info);
+  --tl-domain-tasks: var(--tone-success);
+  --tl-domain-habits: var(--tone-purple);
+  --tl-domain-focus: var(--tone-info);
+  --tl-domain-quran: var(--tone-success);
+  --tl-domain-reading: var(--tone-warning);
+  --tl-domain-workout: var(--tone-danger);
+  --tl-domain-walking: var(--tone-info);
+  --tl-domain-drawing: var(--tone-purple);
+  --tl-domain-journal: var(--tone-warning);
+  --tl-domain-health: var(--tone-danger);
+  gap: var(--sp-4);
+  min-height: calc(100vh - 160px);
+  color: var(--text-primary);
+}
+
+.tl-root.is-focus-mode {
+  position: fixed;
+  inset: 12px;
+  z-index: var(--z-modal);
+  min-height: 0;
+  padding: var(--sp-3);
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xl);
+  background: var(--surface-page);
+  box-shadow: var(--elev-3);
+}
+
+.tl-toolbar {
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-color: var(--border-default);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--brand-soft) 45%, transparent), transparent 58%),
+    color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.tl-toolbar-lead {
+  gap: 3px;
+  flex: 1 1 280px;
+  margin-inline-end: auto;
+}
+
+.tl-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.tl-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-heavy);
+  line-height: var(--lh-tight);
+  letter-spacing: -0.035em;
+  color: var(--text-primary);
+}
+
+.tl-range {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-summary {
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+}
+
+.tl-toolbar-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.tl-zoom {
+  border-color: var(--border-default);
+  background: var(--surface-inset);
+}
+
+.tl-zoom-label {
+  min-width: 70px;
+  color: var(--text-primary);
+}
+
+.tl-search {
+  min-width: 196px;
+  border-color: var(--border-default);
+  background: var(--surface-raised);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.tl-search:focus-within {
+  border-color: var(--brand-strong);
+  box-shadow: 0 0 0 2px var(--ring-color);
+}
+
+.tl-presets {
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--surface-raised) 76%, transparent);
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.tl-preset {
+  padding: 6px 13px;
+  border-radius: var(--r-full);
+  color: var(--text-tertiary);
+}
+
+.tl-preset:hover {
+  background: var(--surface-chip);
+}
+
+.tl-preset.is-active {
+  background: var(--surface-raised);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+  box-shadow: var(--elev-1);
+}
+
+.tl-preset-hint {
+  padding-inline: var(--sp-2);
+}
+
+.tl-lanes-panel,
+.tl-display-panel {
+  border-style: solid;
+  border-color: var(--border-soft);
+  background: color-mix(in srgb, var(--surface-raised) 80%, transparent);
+}
+
+.tl-lane-chip {
+  padding: 6px 11px;
+  color: var(--text-secondary);
+}
+
+.tl-lane-chip.is-on {
+  background: var(--surface-raised);
+  box-shadow: var(--elev-1);
+}
+
+.tl-canvas-wrap {
+  position: relative;
+  border-color: var(--border-default);
+  background:
+    radial-gradient(circle at 18% 0%, color-mix(in srgb, var(--brand-soft) 55%, transparent), transparent 42%),
+    var(--surface-sunken);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.tl-canvas {
+  max-height: min(70vh, 760px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.tl-ruler-row {
+  background: color-mix(in srgb, var(--surface-raised) 96%, transparent);
+  border-bottom-color: var(--border-default);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--surface-page) 30%, transparent);
+}
+
+.tl-ruler-rail {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 var(--sp-3) 10px;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-heavy);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.tl-ruler {
+  height: 46px;
+}
+
+.tl-tick {
+  padding-bottom: 10px;
+  border-inline-start-color: color-mix(in srgb, var(--border-soft) 55%, transparent);
+}
+
+.tl-tick.is-major {
+  border-inline-start-color: var(--border-default);
+}
+
+.tl-tick-label {
+  color: var(--text-tertiary);
+  letter-spacing: 0.015em;
+}
+
+.tl-lane {
+  border-bottom-color: color-mix(in srgb, var(--border-soft) 70%, transparent);
+}
+
+.tl-lane:nth-child(even) {
+  background: color-mix(in srgb, var(--surface-raised) 28%, transparent);
+}
+
+.tl-lane-rail {
+  appearance: none;
+  border: 0;
+  border-inline-end: 1px solid var(--border-soft);
+  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  color: var(--text-secondary);
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+
+.tl-lane-rail:hover {
+  background: var(--surface-chip);
+}
+
+.tl-lane-rail:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: -2px;
+}
+
+.tl-lane-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+
+.tl-lane-label {
+  font-weight: var(--fw-semibold);
+}
+
+.tl-lane-count {
+  padding: 1px 6px;
+  border-radius: var(--r-full);
+  background: var(--surface-inset);
+  font-size: 10px;
+}
+
+.tl-lane-chevron {
+  margin-inline-start: 2px;
+  color: var(--text-tertiary);
+}
+
+.tl-lane-track {
+  padding-block: 10px;
+  cursor: crosshair;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text-primary) 8%, transparent) 0.7px, transparent 0.8px);
+  background-size: 18px 18px;
+}
+
+.tl-gridline {
+  background: color-mix(in srgb, var(--border-soft) 38%, transparent);
+}
+
+.tl-gridline.is-major {
+  background: color-mix(in srgb, var(--border-default) 62%, transparent);
+}
+
+.tl-item {
+  height: 26px;
+  border-radius: 7px;
+  border-color: color-mix(in srgb, var(--tl-accent) 45%, var(--border-default));
+  background: color-mix(in srgb, var(--tl-accent) 13%, var(--surface-raised));
+  color: var(--text-primary);
+  padding-inline: 8px;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--surface-page) 26%, transparent);
+}
+
+.tl-item--planned {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--tl-accent) 48%, var(--border-default));
+  background: color-mix(in srgb, var(--tl-accent) 7%, var(--surface-raised));
+  color: var(--text-secondary);
+}
+
+.tl-item--actual {
+  border-style: solid;
+  background: color-mix(in srgb, var(--tl-accent) 22%, var(--surface-raised));
+  color: var(--text-primary);
+}
+
+.tl-item--range {
+  height: 28px;
+  border-radius: 8px;
+}
+
+.tl-item--milestone {
+  height: 26px;
+  width: 20px !important;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--tl-accent) 18%, var(--surface-raised));
+}
+
+.tl-item--milestone .tl-item-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--tl-accent);
+}
+
+.tl-item--point .tl-item-mark {
+  width: 7px;
+  height: 7px;
+  background: var(--tl-accent);
+}
+
+.tl-item:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--elev-2);
+}
+
+.tl-item.is-selected {
+  border-color: var(--tl-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tl-accent) 34%, transparent), var(--elev-2);
+}
+
+.tl-item.is-blocked {
+  border-color: color-mix(in srgb, var(--tone-warning) 62%, var(--border-default));
+}
+
+.tl-item.is-blocked::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--r-full);
+  background: var(--tone-warning);
+}
+
+.tl-item.is-dragging {
+  opacity: 0.86;
+  cursor: grabbing;
+  box-shadow: var(--elev-3);
+}
+
+.tl-item-handle {
+  width: 8px;
+  border-radius: 2px;
+}
+
+.tl-item-handle:hover {
+  background: color-mix(in srgb, var(--tl-accent) 38%, transparent);
+}
+
+.tl-deps {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.tl-dep-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--tone-warning) 62%, transparent);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+}
+
+.tl-dep-arrow {
+  fill: color-mix(in srgb, var(--tone-warning) 75%, transparent);
+}
+
+.tl-now {
+  z-index: 3;
+}
+
+.tl-now-dot {
+  top: 40px;
+}
+
+.tl-inspector {
+  border-color: var(--border-default);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--brand-soft) 30%, transparent), transparent 38%),
+    color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  box-shadow: var(--elev-1);
+}
+
+.tl-inspector-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tl-inspector-title {
+  font-size: var(--fs-lg);
+  letter-spacing: -0.025em;
+}
+
+.tl-inspector-sub {
+  color: var(--text-secondary);
+}
+
+.tl-inspector-progress {
+  display: grid;
+  gap: 6px;
+}
+
+.tl-inspector-progress-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+}
+
+.tl-inspector-progress-label strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-inspector-section {
+  display: grid;
+  gap: 6px;
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--border-soft);
+}
+
+.tl-inspector-section h3 {
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-heavy);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.tl-inspector-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tl-inspector-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 5px 7px;
+  border-radius: var(--r-xs);
+  background: var(--surface-inset);
+  font-size: var(--fs-micro);
+  color: var(--text-secondary);
+}
+
+.tl-inspector-list li time {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-inspector-list .is-done {
+  text-decoration: line-through;
+  color: var(--text-tertiary);
+}
+
+.tl-inspector-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.tl-muted-copy {
+  margin: 0;
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+  line-height: var(--lh-normal);
+}
+
+.tl-inspector-empty {
+  min-height: 240px;
+  justify-content: center;
+}
+
+.tl-inspector-orbit {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--r-full);
+  border: 1px dashed var(--border-default);
+}
+
+.tl-inspector-orbit span {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--r-full);
+  background: var(--tone-accent);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--tone-accent) 12%, transparent);
+}
+
+.tl-inspector-kbd {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  opacity: 0.8;
+}
+
+.tl-inspector-edit {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.tl-inspector-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+/* ---------- creation panel ---------- */
+.tl-create {
+  position: relative;
+  padding: var(--sp-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xl);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--brand-soft) 52%, transparent), transparent 55%),
+    var(--surface-raised);
+  box-shadow: var(--elev-2);
+}
+
+.tl-create-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.tl-create-eyebrow {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-heavy);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tone-accent);
+}
+
+.tl-create-head h2 {
+  margin: 2px 0 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.025em;
+}
+
+.tl-create-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: var(--sp-3);
+  padding: 3px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-full);
+  background: var(--surface-inset);
+  align-self: flex-start;
+}
+
+.tl-create-kind {
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.tl-create-kind:hover {
+  color: var(--text-primary);
+  background: var(--surface-chip);
+}
+
+.tl-create-kind.is-active {
+  border-color: var(--border-default);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--elev-1);
+}
+
+.tl-create-form {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+
+.tl-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.tl-span-2 {
+  grid-column: span 2;
+}
+
+.tl-form-caption {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--text-secondary);
+}
+
+.tl-weekday-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tl-weekday {
+  min-width: 38px;
+  padding: 5px 7px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-full);
+  background: var(--surface-inset);
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+}
+
+.tl-weekday.is-on {
+  border-color: var(--brand-soft-border);
+  background: var(--brand-soft);
+  color: var(--tone-accent);
+}
+
+.tl-form-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--tone-danger-wash);
+  color: var(--tone-danger);
+  font-size: var(--fs-xs);
+}
+
+.tl-create-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--border-soft);
+}
+
+.tl-form-hint {
+  margin-inline-end: auto;
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+}
+
+/* ---------- unscheduled strip ---------- */
+.tl-backlog-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--border-soft);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  overflow: hidden;
+}
+
+.tl-backlog-strip h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  flex-shrink: 0;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-heavy);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.tl-backlog-strip h3 span {
+  padding: 1px 5px;
+  border-radius: var(--r-full);
+  background: var(--surface-inset);
+}
+
+.tl-backlog-items {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tl-backlog-items::-webkit-scrollbar {
+  display: none;
+}
+
+.tl-backlog-items button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-full);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--fs-micro);
+}
+
+.tl-backlog-items button:hover {
+  color: var(--text-primary);
+  border-color: var(--border-default);
+}
+
+.tl-backlog-items button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-focus-hint {
+  position: fixed;
+  inset-block-end: 18px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: calc(var(--z-modal) + 1);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 6px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-full);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-2);
+  font-size: var(--fs-micro);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1100px) {
+  .tl-body.has-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tl-inspector {
+    max-height: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .tl-root {
+    gap: var(--sp-3);
+  }
+  .tl-root.is-focus-mode {
+    inset: 0;
+    border-radius: 0;
+    padding: var(--sp-2);
+  }
+  .tl-toolbar {
+    padding: var(--sp-2);
+  }
+  .tl-toolbar-lead {
+    flex-basis: 100%;
+    margin-inline-end: 0;
+  }
+  .tl-title {
+    font-size: var(--fs-lg);
+  }
+  .tl-range {
+    white-space: normal;
+  }
+  .tl-toolbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .tl-search {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .tl-presets {
+    border-radius: var(--r-lg);
+  }
+  .tl-preset-hint {
+    display: none;
+  }
+  .tl-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tl-span-2 {
+    grid-column: span 1;
+  }
+  .tl-create {
+    padding: var(--sp-3);
+  }
+  .tl-create-actions {
+    flex-wrap: wrap;
+  }
+  .tl-form-hint {
+    flex-basis: 100%;
+  }
+  .tl-backlog-strip {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .tl-root {
+    --tl-rail-w: 164px;
+  }
+  .tl-lane-count {
+    display: none;
+  }
+  .tl-lane-rail {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .tl-lane-icon {
+    display: none;
+  }
+  .tl-lane-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* The toolbar is two deliberate rows: identity and the primary action, then the
+   working controls. One long wrapping row made the page title compete with zoom. */
+.tl-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+}
+
+.tl-toolbar-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  width: 100%;
+}
+
+.tl-toolbar-primary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-shrink: 0;
+}
+
+.tl-toolbar-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  width: 100%;
+  padding-top: var(--sp-2);
+  border-top: 1px solid color-mix(in srgb, var(--border-soft) 65%, transparent);
+}
+
+.tl-toolbar-controls .tl-search {
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+
+.tl-toolbar-controls .tl-toolbar-actions {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 720px) {
+  .tl-toolbar-top {
+    flex-wrap: wrap;
+  }
+  .tl-toolbar-primary {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .tl-toolbar-controls {
+    align-items: stretch;
+  }
+  .tl-toolbar-controls .tl-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .tl-toolbar-controls .tl-toolbar-actions {
+    margin-inline-start: 0;
+    width: 100%;
+  }
+}
+
+.tl-body {
+  align-items: start;
+}
+
+.tl-canvas-wrap {
+  width: 100%;
+}
+
+
+/* Bars need enough body to read as objects at quarter zoom, where a one-day
+   item is only a few pixels wide. The dashed edge still carries "planned". */
+.tl-item {
+  background: color-mix(in srgb, var(--tl-accent) 18%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--tl-accent) 56%, var(--border-default));
+}
+
+.tl-item--planned {
+  background: color-mix(in srgb, var(--tl-accent) 12%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--tl-accent) 62%, var(--border-default));
+}
+
+.tl-item--actual {
+  background: color-mix(in srgb, var(--tl-accent) 28%, var(--surface-raised));
+}
+
+.tl-tick:first-child .tl-tick-label {
+  transform: translateX(14px);
+}
+
+/* Focus mode is a viewport overlay, but it lives inside `.main-area`, whose
+   stacking context is below the sidebar. Raise the owning context only while
+   focus mode is active, otherwise the overlay paints underneath the rail and
+   its left edge is clipped. */
+.main-area:has(.tl-root.is-focus-mode) {
+  z-index: 60;
+}
+
+/* The shell topbar is a sibling stacking context; focus mode owns the whole
+   viewport, so the chrome must step aside rather than sit over the canvas. */
+.app-shell:has(.tl-root.is-focus-mode) .topbar {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (max-width: 1100px) {
+  /* The inspector stacks under the canvas here. An empty one is just a large
+     placeholder, so it stays out of the way until something is selected. */
+  .tl-inspector.is-empty {
+    display: none;
+  }
+}

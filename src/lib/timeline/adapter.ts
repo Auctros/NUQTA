@@ -95,9 +95,24 @@ function dayEnd(key: string): Date | null {
 
 export function buildTimelineDataset(sources: TimelineSources, options: TimelineBuildOptions): TimelineDataset {
   const { isAr } = options;
+  const statusValue = (status: string) => {
+    if (!isAr) return status;
+    const labels: Record<string, string> = {
+      active: 'نشط',
+      paused: 'متوقف',
+      completed: 'مكتمل',
+      archived: 'مؤرشف',
+      todo: 'قيد الانتظار',
+      in_progress: 'قيد التنفيذ',
+      blocked: 'متوقف',
+      done: 'منجز'
+    };
+    return labels[status] ?? status;
+  };
   const items: TimelineItem[] = [];
   const unscheduled: UnscheduledItem[] = [];
   const maxPerHabit = options.maxOccurrencesPerHabit ?? 60;
+  const taskById = new Map(sources.tasks.map((task) => [task.id, task]));
 
   const L = {
     task: isAr ? 'مهمة' : 'Task',
@@ -142,6 +157,9 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
         // An estimate is a plan for how long it will take, so it may shape the
         // planned bar. It is never used to describe what actually happened.
         const end = estimated ? addMinutes(start, estimated) : undefined;
+        const blockers = (t.blockedBy ?? [])
+          .map((id) => taskById.get(id))
+          .filter((blocker): blocker is Task => Boolean(blocker));
         push({
           id: `tasks:${t.id}:planned`,
           domain: 'tasks',
@@ -157,10 +175,19 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
           entityId: t.id,
           source: 'tasks',
           status: pending ? L.due : L.completed,
+          blockedBy: t.blockedBy?.length ? [...t.blockedBy] : undefined,
           durationMinutes: estimated,
           facts: [
             ...(t.priority ? [{ label: isAr ? 'الأولوية' : 'Priority', value: String(t.priority) }] : []),
-            ...(t.tags?.length ? [{ label: isAr ? 'الوسوم' : 'Tags', value: t.tags.join(', ') }] : [])
+            ...(t.tags?.length ? [{ label: isAr ? 'الوسوم' : 'Tags', value: t.tags.join(', ') }] : []),
+            ...(blockers.length
+              ? [
+                  {
+                    label: isAr ? 'بانتظار' : 'Waiting on',
+                    value: blockers.map((blocker) => blocker.title).join(isAr ? '، ' : ', ')
+                  }
+                ]
+              : [])
           ]
         });
       }
@@ -225,7 +252,7 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
           status: g.status,
           progress,
           facts: [
-            { label: isAr ? 'الحالة' : 'Status', value: g.status },
+            { label: isAr ? 'الحالة' : 'Status', value: statusValue(g.status) },
             ...(g.keyResults.length
               ? [{ label: isAr ? 'النتائج' : 'Key results', value: `${done}/${g.keyResults.length}` }]
               : [])
@@ -286,7 +313,7 @@ export function buildTimelineDataset(sources: TimelineSources, options: Timeline
           status: project.status,
           progress: total ? done / total : undefined,
           facts: [
-            { label: isAr ? 'الحالة' : 'Status', value: project.status },
+            { label: isAr ? 'الحالة' : 'Status', value: statusValue(project.status) },
             ...(total ? [{ label: isAr ? 'الخطوات' : 'Steps', value: `${done}/${total}` }] : []),
             ...(project.phases.length
               ? [{ label: isAr ? 'المراحل' : 'Phases', value: String(project.phases.length) }]

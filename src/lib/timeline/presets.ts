@@ -112,23 +112,22 @@ export interface TimelinePrefs {
   /** Domains the user explicitly hid. Empty means "no hidden lanes". */
   hiddenDomains: TimelineDomain[];
   showUnscheduled: boolean;
+  /** Lanes folded by the reader; their rail stays visible so they can be reopened. */
+  collapsedDomains: TimelineDomain[];
+  /** Include domains with no records in the current window. */
+  showEmptyLanes: boolean;
+  /** Draw task dependency connectors. */
+  showDependencies: boolean;
 }
 
-const DEFAULT_PREFS: TimelinePrefs = { preset: 'overview', hiddenDomains: [], showUnscheduled: true };
-
-const DOMAINS: TimelineDomain[] = [
-  'goals',
-  'tasks',
-  'habits',
-  'focus',
-  'quran',
-  'reading',
-  'workout',
-  'walking',
-  'drawing',
-  'journal',
-  'health'
-];
+const DEFAULT_PREFS: TimelinePrefs = {
+  preset: 'overview',
+  hiddenDomains: [],
+  showUnscheduled: true,
+  collapsedDomains: [],
+  showEmptyLanes: false,
+  showDependencies: true
+};
 
 const PRESET_IDS = TIMELINE_PRESETS.map((p) => p.id);
 
@@ -139,13 +138,21 @@ function isPrefs(value: unknown): value is TimelinePrefs {
     typeof v.preset === 'string' &&
     PRESET_IDS.includes(v.preset as TimelinePresetId) &&
     Array.isArray(v.hiddenDomains) &&
-    v.hiddenDomains.every((d) => DOMAINS.includes(d as TimelineDomain)) &&
-    typeof v.showUnscheduled === 'boolean'
+    v.hiddenDomains.every((d) => ALL_TIMELINE_DOMAINS.includes(d as TimelineDomain)) &&
+    typeof v.showUnscheduled === 'boolean' &&
+    (v.collapsedDomains === undefined ||
+      (Array.isArray(v.collapsedDomains) &&
+        v.collapsedDomains.every((d) => ALL_TIMELINE_DOMAINS.includes(d as TimelineDomain)))) &&
+    (v.showEmptyLanes === undefined || typeof v.showEmptyLanes === 'boolean') &&
+    (v.showDependencies === undefined || typeof v.showDependencies === 'boolean')
   );
 }
 
 export function readTimelinePrefs(): TimelinePrefs {
-  return readWorkflowValue(SCOPE, 'prefs', DEFAULT_PREFS, isPrefs);
+  const stored = readWorkflowValue(SCOPE, 'prefs', DEFAULT_PREFS, isPrefs);
+  // A preference object written before collapsed lanes existed is still valid;
+  // merge it over the defaults so the new fields cannot arrive undefined.
+  return { ...DEFAULT_PREFS, ...stored };
 }
 
 export function writeTimelinePrefs(prefs: TimelinePrefs): void {
