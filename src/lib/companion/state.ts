@@ -14,6 +14,9 @@ import type { NavTab } from '../navigation';
    this module only interprets it.
    ============================================================ */
 
+/** A tiny gesture the companion can perform on demand. */
+export type CompanionReaction = 'hop' | 'look' | 'stretch' | 'cheer' | 'yawn' | 'sip';
+
 export type CompanionActivity =
   | 'idle'
   | 'preparing'
@@ -170,13 +173,74 @@ export function companionMessage(activity: CompanionActivity, isAr: boolean, ind
   return pool[safe];
 }
 
-const REACTIONS: { en: string[]; ar: string[] } = {
-  en: ['Hi!', 'Tiny high five.', "I'm here.", 'Good to see you.'],
-  ar: ['أهلاً!', 'كفّ صغير.', 'أنا هنا.', 'نورت.']
+/** A click should answer the activity, not always perform the same hop. */
+const REACTIONS: Record<CompanionActivity, { en: string[]; ar: string[] }> = {
+  idle: {
+    en: ['Hi!', 'Tiny high five.', "I'm here.", 'Good to see you.'],
+    ar: ['أهلاً!', 'كفّ صغير.', 'أنا هنا.', 'نورت.']
+  },
+  preparing: {
+    en: ['Ready?', 'One breath first.'],
+    ar: ['جاهز؟', 'نفس واحد الأول.']
+  },
+  studying: {
+    en: ['Taking a tiny note.', 'Back to the page.'],
+    ar: ['بكتب ملاحظة صغيرة.', 'راجع للصفحة.']
+  },
+  working: {
+    en: ['Tiny thinking break.', 'Back to the keyboard.'],
+    ar: ['وقفة تفكير صغيرة.', 'راجع للكيبورد.']
+  },
+  reading: {
+    en: ['Peeking over the page.', 'A lovely line.'],
+    ar: ['ببص فوق الصفحة.', 'سطر حلو.']
+  },
+  creating: {
+    en: ['A little idea.', 'Back to the sketch.'],
+    ar: ['فكرة صغيرة.', 'راجع للرسمة.']
+  },
+  exercising: {
+    en: ['One more!', 'That felt good.'],
+    ar: ['كمان واحدة!', 'حسيت حلو.']
+  },
+  resting: {
+    en: ['Little yawn.', 'Resting my eyes.'],
+    ar: ['تثاؤب صغير.', 'برتاح شوية.']
+  },
+  paused: {
+    en: ['Sip of tea?', 'No rush.'],
+    ar: ['رشفة شاي؟', 'مفيش استعجال.']
+  },
+  completed: {
+    en: ['We did it!', 'Tiny celebration.'],
+    ar: ['خلصنا!', 'احتفال صغير.']
+  }
 };
 
-export function companionReactionMessage(isAr: boolean, index: number): string {
-  const pool = REACTIONS[isAr ? 'ar' : 'en'];
+const REACTION_GESTURE: Record<CompanionActivity, CompanionReaction> = {
+  idle: 'hop',
+  preparing: 'stretch',
+  studying: 'look',
+  working: 'look',
+  reading: 'look',
+  creating: 'look',
+  exercising: 'cheer',
+  resting: 'yawn',
+  paused: 'sip',
+  completed: 'cheer'
+};
+
+/** The gesture that belongs to the current activity. */
+export function companionReactionFor(activity: CompanionActivity): CompanionReaction {
+  return REACTION_GESTURE[activity];
+}
+
+export function companionReactionMessage(
+  activity: CompanionActivity,
+  isAr: boolean,
+  index: number
+): string {
+  const pool = REACTIONS[activity][isAr ? 'ar' : 'en'];
   const safe = ((index % pool.length) + pool.length) % pool.length;
   return pool[safe];
 }
@@ -427,6 +491,12 @@ export function deriveCompanionActivity({
     now - signal.completedAt < COMPANION_COMPLETION_MS
   ) {
     return 'completed';
+  }
+
+  // Once the celebration has finished, a completed session is over. Do not
+  // fall through to `paused`: a finished session is not waiting for anything.
+  if (signal.active && signal.completedAt !== null && now - signal.completedAt >= COMPANION_COMPLETION_MS) {
+    return 'idle';
   }
 
   if (signal.active) {

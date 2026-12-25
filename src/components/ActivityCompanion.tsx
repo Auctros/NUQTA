@@ -13,6 +13,7 @@ import {
   companionIcon,
   companionLabel,
   companionMessage,
+  companionReactionFor,
   companionReactionMessage,
   formatCompanionClock,
   type CompanionActivity
@@ -53,9 +54,18 @@ export const ActivityCompanion: React.FC = () => {
     return () => document.removeEventListener('visibilitychange', onChange);
   }, []);
 
+  const [reaction, setReaction] = useState<MascotReaction>(null);
+  const [reactionIndex, setReactionIndex] = useState(0);
+  const reactionTimer = useRef<number | null>(null);
+
   const [messageIndex, setMessageIndex] = useState(0);
   useEffect(() => {
     setMessageIndex(0);
+    setReaction(null);
+    if (reactionTimer.current !== null) {
+      window.clearTimeout(reactionTimer.current);
+      reactionTimer.current = null;
+    }
   }, [activity]);
 
   useEffect(() => {
@@ -64,9 +74,6 @@ export const ActivityCompanion: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [activity, prefs.visible, compact, pageHidden]);
 
-  const [reaction, setReaction] = useState<MascotReaction>(null);
-  const [reactionIndex, setReactionIndex] = useState(0);
-  const reactionTimer = useRef<number | null>(null);
   useEffect(
     () => () => {
       if (reactionTimer.current !== null) window.clearTimeout(reactionTimer.current);
@@ -75,11 +82,11 @@ export const ActivityCompanion: React.FC = () => {
   );
 
   const react = useCallback(() => {
-    setReaction('hop');
+    setReaction(companionReactionFor(activity));
     setReactionIndex((value) => value + 1);
     if (reactionTimer.current !== null) window.clearTimeout(reactionTimer.current);
     reactionTimer.current = window.setTimeout(() => setReaction(null), COMPANION_REACTION_MS);
-  }, []);
+  }, [activity]);
 
   const expand = useCallback(() => {
     updateCompanionPrefs({ compact: false });
@@ -100,9 +107,13 @@ export const ActivityCompanion: React.FC = () => {
   const label = companionLabel(activity, isAr);
   const icon = companionIcon(activity);
   const message = reaction
-    ? companionReactionMessage(isAr, reactionIndex)
+    ? companionReactionMessage(activity, isAr, reactionIndex)
     : companionMessage(activity, isAr, messageIndex);
-  const showClock = signal.active && signal.total > 0 && activity !== 'completed';
+  const showClock =
+    signal.active &&
+    signal.total > 0 &&
+    activity !== 'completed' &&
+    !(signal.completedAt !== null && signal.remaining === 0);
   const showManual =
     signal.active && signal.mode === 'focus' && !signal.task && activity !== 'completed';
 
@@ -142,6 +153,9 @@ export const ActivityCompanion: React.FC = () => {
         >
           <span className="companion-peek-art">
             <Mascot activity={activity} compact reaction={reaction} />
+          </span>
+          <span className="companion-peek-icon" aria-hidden="true">
+            <NuqtaIcon name={icon} />
           </span>
           <span className="companion-peek-status" aria-hidden="true" />
         </button>

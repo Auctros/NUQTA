@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
-import type { CompanionActivity } from '../../lib/companion/state';
+import type { CompanionActivity, CompanionReaction } from '../../lib/companion/state';
 
-export type MascotReaction = 'hop' | null;
+export type MascotReaction = CompanionReaction | null;
 
 interface MascotProps {
   activity: CompanionActivity;
@@ -55,21 +55,27 @@ function Z({ x, y, delay = 0 }: { x: number; y: number; delay?: number }) {
  */
 export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, reaction = null }) => {
   const svgRef = useRef<SVGSVGElement>(null);
-  const expression = EXPRESSION[activity];
+  const reactionExpression =
+    reaction === 'cheer' ? 'happy' : reaction === 'yawn' ? 'sleepy' : reaction === 'look' ? 'surprised' : null;
+  const expression = reactionExpression ?? EXPRESSION[activity];
   const focused = expression === 'focused' || expression === 'surprised';
   const eyes = expression === 'sleepy' ? 'closed' : expression === 'happy' ? 'happy' : 'open';
   const mouth =
-    activity === 'completed'
+    reaction === 'cheer'
       ? 'cheer'
-      : activity === 'exercising'
-        ? 'happy'
-        : activity === 'preparing'
-          ? 'surprised'
-          : expression === 'sleepy'
-            ? 'sleepy'
-            : expression === 'focused'
-              ? 'focused'
-              : 'content';
+      : reaction === 'yawn'
+        ? 'sleepy'
+        : activity === 'completed'
+          ? 'cheer'
+          : activity === 'exercising'
+            ? 'happy'
+            : activity === 'preparing'
+              ? 'surprised'
+              : expression === 'sleepy'
+                ? 'sleepy'
+                : expression === 'focused'
+                  ? 'focused'
+                  : 'content';
 
   const held =
     activity === 'studying' || activity === 'creating'
@@ -130,6 +136,10 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
             <path className="mascot-ear-vein" d="M86 30 C89 20 88 12 85 8" />
 
             <path
+              className="mascot-tail"
+              d="M105 104 C112 101 114 95 111 90 C107 94 104 99 103 103 Z"
+            />
+            <path
               className="mascot-body"
               d="M66 24 C94 24 112 43 112 72 C112 102 94 120 66 120 C38 120 20 102 20 72 C20 43 38 24 66 24 Z"
             />
@@ -143,10 +153,10 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
             <ellipse className="mascot-foot" cx="50" cy="120" rx="11" ry="5.5" />
             <ellipse className="mascot-foot" cx="82" cy="120" rx="11" ry="5.5" />
 
-            <g className="mascot-dot">
-              <circle className="mascot-dot-ring" cx="66" cy="94" r="8" />
-              <circle className="mascot-dot-core" cx="66" cy="94" r="4.4" />
-              <circle className="mascot-dot-glint" cx="64.6" cy="92.6" r="1.2" />
+            <g className="mascot-dot" data-mouth={mouth}>
+              <circle className="mascot-dot-ring" cx="66" cy="101" r="7.4" />
+              <circle className="mascot-dot-core" cx="66" cy="101" r="4" />
+              <circle className="mascot-dot-glint" cx="64.8" cy="99.7" r="1.1" />
             </g>
 
             <g className="mascot-face">
@@ -194,8 +204,8 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
                     </>
                   ) : (
                     <>
-                      <path d="M44 52 Q51 55 58 57" />
-                      <path d="M88 52 Q81 55 74 57" />
+                      <path d="M44 54 Q51 51 58 53" />
+                      <path d="M88 54 Q81 51 74 53" />
                     </>
                   )}
                 </g>
@@ -229,7 +239,7 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
                     <rect className="mascot-lamp-base" x="6" y="100" width="20" height="4" rx="2" />
                     <path className="mascot-lamp-shade" d="M6 75 L26 75 L21 64 L11 64 Z" />
                   </g>
-                  <g className="mascot-prop" data-on="true" transform="rotate(-4 66 98)">
+                  <g className="mascot-prop" data-on="true" transform="translate(66 98) scale(1.16) translate(-66 -98) rotate(-4 66 98)">
                     <rect className="mascot-paper" x="47" y="92" width="38" height="12" rx="2" />
                     <path className="mascot-paper-line" d="M51 96 H62 M70 96 H81 M51 100 H60 M70 100 H81" />
                     <path className="mascot-paper-spine" d="M66 92 V104" />
@@ -238,18 +248,24 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
               )}
 
               {activity === 'working' && (
-                <g className="mascot-prop" data-on="true">
+                <g className="mascot-prop" data-on="true" transform="translate(66 100) scale(1.18) translate(-66 -100)">
+                  <ellipse className="mascot-laptop-glow" cx="66" cy="98" rx="25" ry="12" />
+                  <rect className="mascot-laptop-rim" x="45" y="87" width="42" height="3" rx="1.5" />
                   <rect className="mascot-laptop-screen-frame" x="47" y="89" width="38" height="15" rx="2.5" />
                   <rect className="mascot-laptop-screen" x="50" y="91.5" width="32" height="10" rx="1.5" />
+                  <path className="mascot-laptop-glint" d="M52 92.5 Q56 91.5 60 92.5" />
                   <path className="mascot-laptop-code" d="M54 94.5 H64 M54 97 H70 M54 99.5 H61" />
                   <rect className="mascot-laptop-base" x="41" y="103" width="50" height="6" rx="2" />
+                  <rect className="mascot-laptop-deck" x="45" y="108" width="42" height="2" rx="1" />
                   <rect className="mascot-laptop-notch" x="61" y="104" width="10" height="1.6" rx="0.8" />
                   <path className="mascot-laptop-keys" d="M48 107 H84 M52 109 H80" />
                 </g>
               )}
 
               {activity === 'reading' && (
-                <g className="mascot-prop" data-on="true">
+                <g className="mascot-prop" data-on="true" transform="translate(66 103) scale(1.22) translate(-66 -103)">
+                  <path className="mascot-book-cover" d="M41 95 Q54 90 66 95 L66 114 Q54 109 41 112 Z" />
+                  <path className="mascot-book-cover" d="M91 95 Q78 90 66 95 L66 114 Q78 109 91 112 Z" />
                   <path className="mascot-book-page" d="M44 96 Q55 92 66 96 L66 112 Q55 108 44 111 Z" />
                   <path className="mascot-book-page mascot-book-page-right" d="M66 96 Q77 92 88 96 L88 111 Q77 108 66 112 Z" />
                   <path className="mascot-book-line" d="M48 99 Q56 97 62 99 M48 103 Q56 101 62 103 M70 99 Q76 97 84 99 M70 103 Q76 101 84 103" />
@@ -259,7 +275,7 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
               )}
 
               {activity === 'creating' && (
-                <g className="mascot-prop" data-on="true" transform="rotate(-6 66 100)">
+                <g className="mascot-prop" data-on="true" transform="translate(66 100) scale(1.18) translate(-66 -100) rotate(-6 66 100)">
                   <rect className="mascot-paper" x="43" y="94" width="46" height="13" rx="2" />
                   <path className="mascot-paper-line" d="M48 99 H58 M48 103 H62" />
                   <circle className="mascot-paint-dot mascot-paint-dot-1" cx="70" cy="99" r="2.2" />
@@ -340,8 +356,9 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
             <g className="mascot-props mascot-props-front" key={`props-front-${activity}`}>
               {activity === 'resting' && (
                 <g className="mascot-prop" data-on="true">
-                  <path className="mascot-blanket" d="M30 98 Q66 90 102 98 L100 116 Q66 126 32 116 Z" />
-                  <path className="mascot-blanket-fold" d="M40 101 Q60 107 80 101 M44 108 Q62 113 84 107" />
+                  <path className="mascot-blanket" d="M24 102 C39 97 51 101 66 99 C81 97 93 101 108 102 L105 121 C82 127 50 127 27 121 Z" />
+                  <path className="mascot-blanket-cuff" d="M27 103 C40 98 52 102 66 100 C80 98 92 102 105 103 L104 108 C90 104 80 108 66 106 C52 104 40 108 28 108 Z" />
+                  <path className="mascot-blanket-fold" d="M44 108 Q46 114 44 121 M66 106 Q67 115 65 124 M90 108 Q90 114 91 121" />
                 </g>
               )}
 

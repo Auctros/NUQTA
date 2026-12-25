@@ -116,8 +116,8 @@ describe('Activity companion', () => {
     fireEvent.click(within(companion()).getByRole('button', { name: 'Interact with the companion' }));
     await settle();
 
-    expect(companion().querySelector('.mascot')?.getAttribute('data-reaction')).toBe('hop');
-    expect(within(companion()).getByText(/Hi!|Tiny high five|I'm here|Good to see you/)).toBeTruthy();
+    expect(companion().querySelector('.mascot')?.getAttribute('data-reaction')).toBe('look');
+    expect(within(companion()).getByText(/Peeking over the page|A lovely line/)).toBeTruthy();
   });
 
   it('shows the session clock, the linked task and the running activity', async () => {
@@ -172,7 +172,7 @@ describe('Activity companion', () => {
     expect(statusText()).toBe('Done');
 
     act(() => vi.advanceTimersByTime(9100));
-    expect(statusText()).toBe('Getting ready');
+    expect(statusText()).toBe('Here with you');
   });
 
   it('honours the animation switch and the system reduced-motion preference', async () => {
@@ -195,6 +195,15 @@ describe('Activity companion', () => {
 
     expect(within(companion()).getByRole('button', { name: /Open companion/ })).toBeTruthy();
     expect(within(companion()).queryByRole('button', { name: 'Collapse companion' })).toBeNull();
+  });
+
+  it('keeps the activity visible when folded', async () => {
+    updateCompanionPrefs({ compact: true });
+    render(<ActivityCompanion />);
+    await settle();
+
+    expect(companion().querySelector('.companion-peek-icon svg')).not.toBeNull();
+    expect(companion().querySelector('.companion-peek-status')).not.toBeNull();
   });
 
   it('starts folded on a phone and opens on request', async () => {

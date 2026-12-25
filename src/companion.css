@@ -299,6 +299,26 @@
   display: block;
 }
 
+.companion-peek-icon {
+  position: absolute;
+  inset-inline-start: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--glass-border-strong);
+  background: var(--surface-raised);
+  color: var(--companion-accent);
+  box-shadow: 0 2px 7px -4px rgba(0, 0, 0, 0.5);
+}
+
+.companion-peek-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
 .companion-peek-status {
   position: absolute;
   inset-inline-end: 5px;
@@ -439,12 +459,17 @@
 .mascot-paper { fill: var(--mascot-paper); stroke: var(--mascot-outline); stroke-width: 0.8; }
 .mascot-paper-line { fill: none; stroke: var(--mascot-ink); stroke-width: 0.7; stroke-linecap: round; opacity: 0.34; }
 .mascot-paper-spine { fill: none; stroke: var(--mascot-ink); stroke-width: 0.8; opacity: 0.28; }
-.mascot-laptop-screen-frame { fill: var(--mascot-ink); opacity: 0.92; }
+.mascot-laptop-glow { fill: var(--mascot-accent); opacity: 0.16; }
+.mascot-laptop-rim { fill: var(--mascot-body-deep); opacity: 0.9; }
+.mascot-laptop-deck { fill: var(--mascot-body-deep); opacity: 0.55; }
+.mascot-laptop-screen-frame { fill: var(--mascot-ink); stroke: var(--mascot-body-deep); stroke-opacity: 0.45; stroke-width: 0.8; opacity: 0.94; }
+.mascot-laptop-glint { fill: none; stroke: var(--mascot-eye); stroke-opacity: 0.3; stroke-width: 0.8; stroke-linecap: round; }
 .mascot-laptop-screen { fill: var(--mascot-screen); }
 .mascot-laptop-code { fill: none; stroke: var(--mascot-screen-ink); stroke-width: 1; stroke-linecap: round; animation: companion-code 3.4s steps(3, end) infinite; }
-.mascot-laptop-base { fill: var(--mascot-ink); opacity: 0.86; }
+.mascot-laptop-base { fill: var(--mascot-ink); stroke: var(--mascot-body-deep); stroke-opacity: 0.3; stroke-width: 0.7; opacity: 0.9; }
 .mascot-laptop-notch { fill: var(--mascot-desk); opacity: 0.6; }
 .mascot-laptop-keys { fill: none; stroke: var(--mascot-screen-ink); stroke-width: 0.8; stroke-linecap: round; opacity: 0.45; }
+.mascot-book-cover { fill: color-mix(in srgb, var(--mascot-accent) 38%, var(--mascot-paper)); stroke: var(--mascot-outline); stroke-width: 0.9; }
 .mascot-book-page { fill: var(--mascot-paper); stroke: var(--mascot-outline); stroke-width: 0.8; }
 .mascot-book-line { fill: none; stroke: var(--mascot-ink); stroke-width: 0.7; stroke-linecap: round; opacity: 0.3; }
 .mascot-book-spine { fill: none; stroke: var(--mascot-ink); stroke-width: 1; opacity: 0.4; }
@@ -452,11 +477,13 @@
 .mascot-paint-dot-1 { fill: var(--tone-success); transform-box: fill-box; transform-origin: center; animation: companion-dot-pop 3.2s ease-in-out infinite; }
 .mascot-paint-dot-2 { fill: var(--tone-warning); transform-box: fill-box; transform-origin: center; animation: companion-dot-pop 3.2s ease-in-out 220ms infinite; }
 .mascot-paint-dot-3 { fill: var(--tone-purple); transform-box: fill-box; transform-origin: center; animation: companion-dot-pop 3.2s ease-in-out 440ms infinite; }
-.mascot-headband { fill: none; stroke: var(--mascot-accent); stroke-width: 5; stroke-linecap: round; }
+.mascot-headband { fill: none; stroke: color-mix(in srgb, var(--mascot-ink) 58%, var(--mascot-accent)); stroke-width: 5.5; stroke-linecap: round; }
 .mascot-headband-knot { fill: var(--mascot-accent); }
 .mascot-sweat { fill: var(--tone-info); opacity: 0.8; animation: companion-sweat 3.2s ease-in infinite; }
-.mascot-blanket { fill: color-mix(in srgb, var(--mascot-accent) 26%, var(--mascot-body)); stroke: var(--mascot-outline); stroke-width: 1; }
-.mascot-blanket-fold { fill: none; stroke: var(--mascot-ink); stroke-width: 0.8; opacity: 0.2; }
+.mascot-blanket { fill: color-mix(in srgb, var(--mascot-accent) 22%, var(--mascot-body)); stroke: var(--mascot-outline); stroke-width: 1; }
+.mascot-blanket-cuff { fill: color-mix(in srgb, var(--mascot-accent) 34%, var(--mascot-belly)); stroke: var(--mascot-outline); stroke-width: 0.8; }
+.mascot-blanket-fold { fill: none; stroke: var(--mascot-ink); stroke-width: 0.7; stroke-linecap: round; opacity: 0.22; }
+.mascot-dot[data-mouth='cheer'] { opacity: 0.12; }
 .mascot-cushion-body { fill: color-mix(in srgb, var(--mascot-accent) 22%, var(--mascot-body-deep)); }
 .mascot-cushion-top { fill: color-mix(in srgb, var(--mascot-accent) 16%, var(--mascot-belly)); }
 .mascot-cushion-tuft { fill: none; stroke: var(--mascot-ink); stroke-width: 1.4; stroke-linecap: round; opacity: 0.24; }
@@ -871,4 +898,87 @@
 @keyframes companion-status-pulse {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.18); }
+}
+
+/* ============================================================
+   Signature tail and small reactions
+   ------------------------------------------------------------
+   The tail is part of the silhouette, not a prop: it stays put
+   between activities and gives the ink-drop a recognisable edge.
+   ============================================================ */
+.mascot-tail {
+  fill: var(--mascot-body-deep);
+  stroke: var(--mascot-outline);
+  stroke-width: 1;
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  animation: companion-tail 9s ease-in-out infinite;
+}
+
+.companion-stage:hover .mascot .mascot-ear-right,
+.companion-peek:hover .mascot .mascot-ear-right {
+  animation: companion-ear-perk 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mascot[data-activity='idle'] .mascot-bob {
+  animation: companion-idle-sway 17s ease-in-out infinite;
+}
+
+.mascot[data-reaction='look'] .mascot-pose {
+  animation: companion-react-look 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mascot[data-reaction='stretch'] .mascot-arm-left .mascot-arm-move,
+.mascot[data-reaction='stretch'] .mascot-arm-right .mascot-arm-move {
+  animation: companion-react-stretch 1000ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mascot[data-reaction='cheer'] .mascot-bob {
+  animation: companion-react-cheer 900ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+.mascot[data-reaction='yawn'] .mascot-pose {
+  animation: companion-react-yawn 1200ms ease-in-out 1;
+}
+.mascot[data-reaction='sip'] .mascot-arm-right .mascot-arm-move {
+  animation: companion-react-sip 1000ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@keyframes companion-tail {
+  0%, 82%, 100% { transform: rotate(0deg); }
+  88% { transform: rotate(7deg); }
+  94% { transform: rotate(-3deg); }
+}
+@keyframes companion-ear-perk {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(-8deg); }
+  70% { transform: rotate(3deg); }
+}
+@keyframes companion-idle-sway {
+  0%, 68%, 100% { transform: rotate(0deg) translateY(0); }
+  74% { transform: rotate(-1.4deg) translateY(-1px); }
+  81% { transform: rotate(0.8deg) translateY(0); }
+  88% { transform: rotate(0deg) translateY(0); }
+}
+@keyframes companion-react-look {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  38% { transform: rotate(-3.4deg) translateY(-2px); }
+  68% { transform: rotate(1.6deg) translateY(-1px); }
+}
+@keyframes companion-react-stretch {
+  0%, 100% { transform: rotate(0deg); }
+  42% { transform: rotate(-24deg); }
+  62% { transform: rotate(-18deg); }
+}
+@keyframes companion-react-cheer {
+  0%, 100% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-7px) scale(1.02); }
+  68% { transform: translateY(-2px) scale(1); }
+}
+@keyframes companion-react-yawn {
+  0%, 100% { transform: translateY(5px) scale(1.04, 0.93); }
+  35% { transform: translateY(1px) scale(1.06, 0.96); }
+  65% { transform: translateY(4px) scale(1.03, 0.94); }
+}
+@keyframes companion-react-sip {
+  0%, 100% { transform: rotate(0deg); }
+  42% { transform: rotate(-18deg); }
+  62% { transform: rotate(-12deg); }
 }

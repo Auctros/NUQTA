@@ -11,6 +11,7 @@ import {
   classifyTaskActivity,
   companionLabel,
   companionMessage,
+  companionReactionFor,
   companionReactionMessage,
   deriveCompanionActivity,
   formatCompanionClock,
@@ -135,7 +136,7 @@ describe('companion state machine', () => {
     const signal = runningFocus({ running: false, completedAt: 1_000_000 });
     expect(derive(signal, { now: 1_000_000 })).toBe('completed');
     expect(derive(signal, { now: 1_000_000 + COMPANION_COMPLETION_MS - 1 })).toBe('completed');
-    expect(derive(signal, { now: 1_000_000 + COMPANION_COMPLETION_MS })).toBe('preparing');
+    expect(derive(signal, { now: 1_000_000 + COMPANION_COMPLETION_MS })).toBe('idle');
   });
 
   it('lets a newly started session win over a recent celebration', () => {
@@ -167,9 +168,45 @@ describe('localised companion copy', () => {
     expect(companionMessage('working', true, 0)).not.toBe(first);
   });
 
+  it('answers a tap with a gesture that belongs to the activity', () => {
+    expect(companionReactionFor('idle')).toBe('hop');
+    expect(companionReactionFor('studying')).toBe('look');
+    expect(companionReactionFor('exercising')).toBe('cheer');
+    expect(companionReactionFor('resting')).toBe('yawn');
+    expect(companionReactionFor('paused')).toBe('sip');
+  });
+
   it('has a short, playful click reaction in both languages', () => {
-    expect(companionReactionMessage(false, 0)).toBe('Hi!');
-    expect(companionReactionMessage(true, 0)).toBe('أهلاً!');
+    expect(companionReactionMessage('idle', false, 0)).toBe('Hi!');
+    expect(companionReactionMessage('idle', true, 0)).toBe('أهلاً!');
+    expect(companionReactionMessage('studying', false, 0)).not.toBe('Hi!');
+  });
+});
+
+describe('complete activity vocabulary', () => {
+  const activities = [
+    'idle',
+    'preparing',
+    'studying',
+    'working',
+    'reading',
+    'creating',
+    'exercising',
+    'resting',
+    'paused',
+    'completed'
+  ] as const;
+
+  it('gives every activity a label, messages and a gesture in both languages', () => {
+    for (const activity of activities) {
+      expect(companionLabel(activity, false).length).toBeGreaterThan(0);
+      expect(companionLabel(activity, true).length).toBeGreaterThan(0);
+      expect(companionMessage(activity, false, 0).length).toBeGreaterThan(0);
+      expect(companionMessage(activity, true, 0).length).toBeGreaterThan(0);
+      expect(companionReactionFor(activity)).toBeTruthy();
+      expect(companionReactionMessage(activity, false, 0).length).toBeGreaterThan(0);
+      expect(companionReactionMessage(activity, true, 0).length).toBeGreaterThan(0);
+    }
   });
 });
 
