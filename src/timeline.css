@@ -1481,3 +1481,31 @@
 .tl-item.is-selected .tl-item-handle { opacity: 1; }
 .tl-item-handle:hover { background: color-mix(in srgb, var(--tl-accent) 48%, transparent); }
 .tl-root.is-focus-mode .tl-inspector.is-empty { display: none; }
+
+/* Final viewport and hierarchy polish: keep every lane reachable, even on short screens. */
+.tl-canvas {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Today is a point of orientation, not an error state. Use the NUQTA accent. */
+.tl-now {
+  width: 1px;
+  background: color-mix(in srgb, var(--tone-accent) 76%, transparent);
+}
+
+.tl-now-dot {
+  background: var(--tone-accent);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.tl-today-flag {
+  background: var(--tone-accent);
+  color: var(--on-accent-ink);
+}
+
+.tl-range,
+.tl-summary,
+.tl-empty-hint span:not(.tl-empty-mark) {
+  color: var(--text-secondary);
+}

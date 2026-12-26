@@ -37,7 +37,6 @@ import {
   defaultRangeEnd,
   laneCreateCopy,
   timeAtTrackPosition,
-  supportsDirectCreation,
   type TimelineCreateKind
 } from '../../lib/timeline/creation';
 import { familyOf, isAggregate, itemMeta, laneDescription } from '../../lib/timeline/presentation';
@@ -902,8 +901,9 @@ export const TimelineWorkspace: React.FC = () => {
             </div>
             <span className="tl-summary">
               {isAr
-                ? `${visibleCount} عنصر · ${lanes.length} مسار · انقر مساراً لإضافة عنصر`
-                : `${visibleCount} marks · ${lanes.length} lanes · click a lane to add`}
+                ? `${visibleCount} عنصر \u00B7 ${lanes.length} مسارات`
+                : `${visibleCount} items \u00B7 ${lanes.length} lanes`
+              }
             </span>
           </div>
           <div className="tl-toolbar-primary">
@@ -1185,17 +1185,9 @@ export const TimelineWorkspace: React.FC = () => {
                         </span>
                         <span className="tl-lane-copy">
                           <span className="tl-lane-label">{lane.label}</span>
-                          <span className="tl-lane-kind">
-                            {lane.items.length === 0
-                              ? isAr
-                                ? supportsDirectCreation(lane.domain)
-                                  ? 'انقر على المسار لإضافة عنصر'
-                                  : 'انقر على المسار للخيارات'
-                                : supportsDirectCreation(lane.domain)
-                                  ? 'Click the lane to add one'
-                                  : 'Click the lane for options'
-                              : laneDescription(lane.domain, isAr)}
-                          </span>
+                          {lane.items.length > 0 && (
+                            <span className="tl-lane-kind">{laneDescription(lane.domain, isAr)}</span>
+                          )}
                         </span>
                         <span className="tl-lane-count">{lane.items.length}</span>
                         <NuqtaIcon

@@ -52,9 +52,11 @@ const seedTask = async (draft: Parameters<ReturnType<typeof S>['createTask']>[0]
 };
 
 describe('Timeline Workspace — the canvas', () => {
-  it('shows an empty state rather than an empty axis when there is no data', async () => {
+  it('shows one clear creation hint without repeating it in every empty lane', async () => {
     await renderTimeline();
     expect(screen.getByText(/Nothing on the axis yet/i)).toBeTruthy();
+    expect(screen.getByText(/0 items .* 4 lanes/i)).toBeTruthy();
+    expect(screen.queryByText(/Click the lane to add one/i)).toBeNull();
   });
 
   it('draws a scheduled task as a planned item', async () => {
