@@ -383,6 +383,24 @@ declarative state flag, CSS transitions that flag, and nothing else.
 - Persisted workflow state is validated on read (`oneOf`, `isString`); a stored value that
   no longer names a real filter falls back to the default instead of rendering an empty
   view. Writes are debounced and flushed on unmount.
+- **Workspace tabs are a view of the same routes, not a second router.**
+  `src/lib/workspaceTabs.ts` owns tab identity (`tabIdForRoute` / `routeForTabId`), the
+  add / activate / reorder / close operations, and the `nuqta.ui.workspaceTabs` preference.
+  A native destination is one tab regardless of its view segment (`workout/programs` is the
+  Workout tab); a studio tab keeps its studio id (`studio:quran`). Selecting a tab calls
+  `navigate()`, so Back/Forward still walk real screens and the active tab always mirrors
+  the URL. Do not add a second way to switch pages.
+- **The tab strip is a real ARIA tablist.** `WorkspaceTabs` renders `role="tab"` buttons with
+  roving `tabIndex`, Arrow/Home/End handling (direction-aware for RTL), `aria-selected`,
+  `aria-controls` and the corresponding `role="tabpanel"` wrapper in `App`. The strip is
+  keyboard-scrollable on narrow screens and auto-reveals the whole active tab, including its
+  close button, in both directions. Middle-click and the context menu share the same close
+  path.
+- **Tabs preserve page state, but keep-alive is bounded.** `App` mounts up to five visited
+  pages and hides the inactive ones with `hidden`; per-tab scroll memory is restored on
+  activation. A page that registers unsaved work through `useWorkspaceTabGuard` is never
+  evicted, and closing that tab asks first. Do not turn the tab bar into a second source of
+  truth for drafts, filters or timers.
 - **The sidebar is a two-level tree over the same destinations, not a new model.**
   `App` owns `navGroups` (Workspace: Tasks/Projects/Goals/Focus; Planning: Calendar/Timeline;
   Habit Studios: Habits + the six studios; Life & Self: Health/Money/Journal/Insights/Archive)

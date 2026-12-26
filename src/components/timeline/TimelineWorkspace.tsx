@@ -43,6 +43,7 @@ import { familyOf, isAggregate, itemMeta, laneDescription } from '../../lib/time
 import type { TimelineDomain, TimelineItem, TimelineLane } from '../../lib/timeline/types';
 import { useNavigation } from '../../lib/useNavigation';
 import { useEscapeKey } from '../../lib/useEscapeKey';
+import { useWorkspaceTabGuard } from '../../lib/workspaceTabGuards';
 import { TimelineCreatePanel, type TimelineCreated } from './TimelineCreatePanel';
 import { TimelineInspector } from './TimelineInspector';
 import { TimelineContextMenu, type TimelineMenuAction } from './TimelineContextMenu';
@@ -147,6 +148,7 @@ export const TimelineWorkspace: React.FC = () => {
   const [createDate, setCreateDate] = useState(() => localDateKey(new Date()));
   const [createKind, setCreateKind] = useState<TimelineCreateKind>('task');
   const [draft, setDraft] = useState<DraftState | null>(null);
+  useWorkspaceTabGuard('timeline', Boolean(draft));
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [drag, setDrag] = useState<DragState | null>(null);

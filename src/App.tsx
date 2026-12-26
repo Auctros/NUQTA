@@ -21,36 +21,28 @@ import { applyThemeClass } from './lib/themeTransition';
 import { readSidebarCollapsed, readSidebarGroups, writeSidebarCollapsed, writeSidebarGroups } from './lib/uiPrefs';
 import { updateDockPrefs, useDockPrefs } from './lib/dockPrefs';
 import { resolveDockSelection } from './lib/dockConfig';
-import { initNavigationSync, isNavTab } from './lib/navigation';
+import { initNavigationSync, isNavTab, readViewTab } from './lib/navigation';
 import { useNavigation } from './lib/useNavigation';
 import { NATIVE_STUDIO_IDS } from './lib/studioRegistry';
 import { refreshStudioRegistry, useStudioRegistry } from './lib/studioRegistryStore';
-import { StudioHost } from './components/studios/StudioHost';
-import { getNativeStudioRendererForStudioId } from './components/studios/nativeStudioRenderers';
+import { WorkspaceTabs } from './components/workspace/WorkspaceTabs';
+import { WorkspacePageView } from './components/workspace/WorkspacePageView';
+import {
+  addWorkspaceTab,
+  pruneWorkspaceTabs,
+  setActiveWorkspaceTab,
+  tabIdForRoute,
+  useWorkspaceTabs,
+  workspacePanelId,
+  workspaceTabButtonId,
+  type WorkspacePage
+} from './lib/workspaceTabs';
+import { workspaceTabHasUnsavedWork } from './lib/workspaceTabGuards';
 
 // Modals
 import { RescueModal } from './components/RescueModal';
 import { SundayRitualModal } from './components/SundayRitualModal';
 
-// Views
-import { DashboardView } from './components/DashboardView';
-import { TasksView } from './components/TasksView';
-import { HabitsView } from './components/HabitsView';
-import { GoalsView } from './components/GoalsView';
-import { ProjectsView } from './components/ProjectsView';
-import { FocusView } from './components/FocusView';
-import { CalendarView } from './components/CalendarView';
-import { HealthView } from './components/HealthView';
-import { FinanceView } from './components/FinanceView';
-import { JournalView } from './components/JournalView';
-import { InsightsView } from './components/InsightsView';
-import { ProfileView } from './components/ProfileView';
-import { WhatIfSimulator } from './components/WhatIfSimulator';
-import { CoursesView } from './components/CoursesView';
-import { ArchiveHistoryView } from './components/ArchiveHistoryView';
-import { TimelineWorkspace } from './components/timeline/TimelineWorkspace';
-import { CanvasView } from './components/CanvasView';
-import { GamificationView } from './components/GamificationView';
 import { useNuqtaReminders } from './lib/useNuqtaReminders';
 import { CommandPalette, CommandItem } from './components/CommandPalette';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -92,14 +84,16 @@ export default function App() {
     ? route.view ?? ''
     : NATIVE_STUDIO_IDS.includes(activeNavTab) ? activeNavTab : '';
   const activeStudioContribution = activeStudioId ? studioRegistry.get(activeStudioId) : undefined;
-  const LegacyDrawingRenderer = activeNavTab === 'drawing' && !activeStudioContribution
-    ? getNativeStudioRendererForStudioId('drawing')
-    : null;
   const activeSidebarId = activeNavTab === 'studio' && route.view
     ? `studio:${route.view}`
     : activeNavTab;
+  const workspaceTabs = useWorkspaceTabs();
+  const activeWorkspaceId = tabIdForRoute({ tab: activeNavTab, view: route.view });
 
   const [isStoreReady, setIsStoreReady] = useState(false);
+  const [mountedWorkspacePages, setMountedWorkspacePages] = useState<string[]>([activeWorkspaceId]);
+  const workspaceScrollMemory = React.useRef<Map<string, number>>(new Map());
+  const previousWorkspaceId = React.useRef(activeWorkspaceId);
   const sharedPlaylistHandledRef = React.useRef(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarTokenRef = React.useRef<object | null>(null);
@@ -590,6 +584,98 @@ export default function App() {
     ...lifeNav
   ];
 
+  // The tab registry is derived from the same destination defs the rail uses, so a
+  // renamed or newly installed page appears in the + menu without a second list.
+  const workspacePages: WorkspacePage[] = [
+    ...homeNav.map((item) => ({
+      id: item.id,
+      tab: item.id as WorkspacePage['tab'],
+      view: null,
+      label: item.label,
+      icon: item.icon,
+      group: isAr ? 'الرئيسية' : 'Home'
+    })),
+    ...navGroups.flatMap((group) =>
+      group.items.map((item) => {
+        const studio = item.id.startsWith('studio:');
+        return {
+          id: item.id,
+          tab: (studio ? 'studio' : item.id) as WorkspacePage['tab'],
+          view: studio ? item.id.slice('studio:'.length) : null,
+          label: item.label,
+          icon: item.icon,
+          group: group.label
+        };
+      })
+    ),
+    {
+      id: 'profile',
+      tab: 'profile' as WorkspacePage['tab'],
+      view: null,
+      label: isAr ? 'الملف الشخصي والإعدادات' : 'Profile & Settings',
+      icon: 'user',
+      group: isAr ? 'المزيد' : 'More'
+    },
+    {
+      id: 'simulator',
+      tab: 'simulator' as WorkspacePage['tab'],
+      view: null,
+      label: isAr ? 'محاكي التراكم' : 'What-If Simulator',
+      icon: 'brain',
+      group: isAr ? 'المزيد' : 'More'
+    }
+  ];
+  const workspacePageById = new Map(workspacePages.map((page) => [page.id, page]));
+
+  useEffect(() => {
+    if (!isStoreReady) return;
+    pruneWorkspaceTabs(new Set(workspacePages.map((page) => page.id)));
+    // `workspacePages` is derived from the live studio registry; the id set is the
+    // only thing the storage layer needs, and pruning is a no-op when it is valid.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStoreReady, studioRegistry]);
+
+  useEffect(() => {
+    if (!isStoreReady || !workspaceTabs.enabled) return;
+    addWorkspaceTab(activeWorkspaceId);
+    setActiveWorkspaceTab(activeWorkspaceId);
+  }, [isStoreReady, workspaceTabs.enabled, activeWorkspaceId]);
+
+  useEffect(() => {
+    if (!isStoreReady) return;
+    if (!workspaceTabs.enabled) {
+      setMountedWorkspacePages([activeWorkspaceId]);
+      return;
+    }
+    setMountedWorkspacePages((previous) => {
+      const valid = workspaceTabs.tabs.length ? workspaceTabs.tabs : [activeWorkspaceId];
+      const kept = previous.filter((id) => valid.includes(id));
+      const ordered = [activeWorkspaceId, ...kept.filter((id) => id !== activeWorkspaceId)];
+      // Bound the keep-alive set, but never evict a page that reports unsaved work:
+      // switching tabs must not silently discard a draft the close guard protects.
+      const next = ordered.filter((id, index) => index < 5 || workspaceTabHasUnsavedWork(id));
+      return next.length === previous.length && next.every((id, index) => id === previous[index])
+        ? previous
+        : next;
+    });
+  }, [isStoreReady, workspaceTabs.enabled, workspaceTabs.tabs, activeWorkspaceId]);
+
+  useEffect(() => {
+    const remember = () => workspaceScrollMemory.current.set(activeWorkspaceId, window.scrollY);
+    remember();
+    window.addEventListener('scroll', remember, { passive: true });
+    return () => {
+      remember();
+      window.removeEventListener('scroll', remember);
+    };
+  }, [activeWorkspaceId]);
+
+  useLayoutEffect(() => {
+    if (previousWorkspaceId.current === activeWorkspaceId) return;
+    previousWorkspaceId.current = activeWorkspaceId;
+    window.scrollTo(0, workspaceScrollMemory.current.get(activeWorkspaceId) ?? 0);
+  }, [activeWorkspaceId]);
+
   // Dock candidates are the same destinations the rail and command palette use.
   // The persistent preference stores only ids; the registry stays the source of truth.
   const dockCandidates: DockItem[] = [
@@ -716,6 +802,19 @@ export default function App() {
     }
   ];
 
+  const handleWorkspaceTabNavigate = React.useCallback(
+    (pageId: string) => {
+      const page = workspacePageById.get(pageId);
+      if (!page) {
+        navigate('today');
+        return;
+      }
+      const view = page.tab === 'studio' ? page.view : readViewTab(page.tab);
+      navigate(page.tab, view);
+    },
+    [navigate, workspacePageById]
+  );
+
   const getPageTitle = () => {
     if (activeStudioContribution) {
       return isAr ? activeStudioContribution.name.ar : activeStudioContribution.name.en;
@@ -745,6 +844,12 @@ export default function App() {
       default: return isAr ? 'نظرة عامة' : 'Overview';
     }
   };
+
+  const renderedWorkspacePages = workspaceTabs.enabled
+    ? (mountedWorkspacePages.includes(activeWorkspaceId)
+        ? mountedWorkspacePages
+        : [activeWorkspaceId, ...mountedWorkspacePages])
+    : [activeWorkspaceId];
 
   return (
     <div
@@ -1087,29 +1192,48 @@ export default function App() {
           </div>
         </header>
 
+        {isStoreReady && workspaceTabs.enabled && (
+          <WorkspaceTabs
+            pages={workspacePages}
+            activeId={activeWorkspaceId}
+            isAr={isAr}
+            onNavigate={handleWorkspaceTabNavigate}
+          />
+        )}
+
         {/* Page Content */}
         <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-home-page' : ''}`}>
-          {activeNavTab === 'today' && <DashboardView />}
-          {activeNavTab === 'tasks' && <TasksView />}
-          {activeNavTab === 'habits' && <HabitsView />}
-          {activeStudioContribution && <StudioHost key={activeStudioContribution.id} contribution={activeStudioContribution} isAr={isAr} />}
-          {LegacyDrawingRenderer && <LegacyDrawingRenderer isAr={isAr} />}
-          {activeNavTab === 'studio' && !activeStudioContribution && <StudioHost contribution={undefined} isAr={isAr} />}
-          {activeNavTab === 'courses' && <CoursesView isAr={isAr} />}
-          {activeNavTab === 'goals' && <GoalsView />}
-          {activeNavTab === 'projects' && <ProjectsView />}
-          {activeNavTab === 'canvas' && <CanvasView isAr={isAr} />}
-          {activeNavTab === 'focus' && <FocusView />}
-          {activeNavTab === 'calendar' && <CalendarView />}
-          {activeNavTab === 'finance' && <FinanceView />}
-          {activeNavTab === 'health' && <HealthView />}
-          {activeNavTab === 'journal' && <JournalView />}
-          {activeNavTab === 'insights' && <InsightsView />}
-          {activeNavTab === 'rewards' && <GamificationView />}
-          {activeNavTab === 'timeline' && <TimelineWorkspace />}
-          {activeNavTab === 'archive' && <ArchiveHistoryView />}
-          {activeNavTab === 'profile' && <ProfileView dockItems={dockCandidates} />}
-          {activeNavTab === 'simulator' && <WhatIfSimulator />}
+          <div className="workspace-pages">
+            {renderedWorkspacePages.map((pageId) => {
+              const page = workspacePageById.get(pageId) ?? {
+                id: activeWorkspaceId,
+                tab: activeNavTab,
+                view: route.view,
+                label: '',
+                icon: 'square' as const,
+                group: ''
+              };
+              const active = pageId === activeWorkspaceId;
+              return (
+                <div
+                  key={page.id}
+                  id={workspacePanelId(page.id)}
+                  className="workspace-page"
+                  role="tabpanel"
+                  aria-labelledby={active ? workspaceTabButtonId(page.id) : undefined}
+                  hidden={!active}
+                >
+                  <WorkspacePageView
+                    tab={page.tab}
+                    view={page.view}
+                    isAr={isAr}
+                    studioRegistry={studioRegistry}
+                    dockItems={dockCandidates}
+                  />
+                </div>
+              );
+            })}
+          </div>
 
           {/* A living companion across sections, not a Focus-only widget. It lives
               inside `.page-content` because the `page-in` animation gives that

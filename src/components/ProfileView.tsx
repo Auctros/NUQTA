@@ -16,6 +16,7 @@ import { renderNotificationText } from '../lib/notificationMessages';
 import { ExtensionsStudiosSettings } from './ExtensionsStudiosSettings';
 import { ProductivityConnectionsSettings } from './ProductivityConnectionsSettings';
 import { CompanionSettings } from './companion/CompanionSettings';
+import { WorkspaceTabsSettings } from './workspace/WorkspaceTabsSettings';
 import type { NotificationCategory } from '../types';
 
 /** The categories a user can switch. `reminder` is a system alias, not a choice. */
@@ -463,6 +464,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ dockItems = [] }) => {
             </div>
           </div>
 
+          <WorkspaceTabsSettings isAr={isAr} />
           <DockStudio items={dockItems} isAr={isAr} />
           <CompanionSettings isAr={isAr} />
 

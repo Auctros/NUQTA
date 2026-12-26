@@ -7,6 +7,7 @@ import confetti from 'canvas-confetti';
 import { NuqtaNotificationEngine } from '../lib/notifications';
 import { NuqtaSelect } from './ui';
 import { publishFocusSignal } from '../lib/companion/session';
+import { useWorkspaceTabGuard } from '../lib/workspaceTabGuards';
 
 export const FocusView: React.FC = () => {
   const { tasks, focusSessions, logFocusSession, updateFocusSession, profile, setActiveNavTab } = useNuqtaStore();
@@ -26,6 +27,7 @@ export const FocusView: React.FC = () => {
   const [distractionSources, setDistractionSources] = useState<string[]>([]);
   const [pendingFocusSession, setPendingFocusSession] = useState<null | { id: string; durationMinutes: number }>(null);
   const [completedAt, setCompletedAt] = useState<number | null>(null);
+  useWorkspaceTabGuard('focus', running || pendingFocusSession !== null);
 
   const todayStr = localDateKey();
   const focusTask = tasks.find((task) => task.id === taskId);
