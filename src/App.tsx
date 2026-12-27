@@ -1090,110 +1090,9 @@ export default function App() {
 
       {/* ==================== MAIN CONTENT AREA ==================== */}
       <div className="main-area">
-        {/* Topbar */}
-        <header className="topbar">
-          <div className="topbar-start">
-            <button
-              ref={topbarToggleRef}
-              type="button"
-              onClick={() => {
-                hideCollapsedTooltip();
-                if (window.innerWidth <= 900) {
-                  setSidebarOpen(!sidebarOpen);
-                } else {
-                  setSidebarCollapsed(!sidebarCollapsed);
-                }
-              }}
-              className={`icon-btn ${sidebarCollapsed ? 'border-accent/40 bg-accent/10 text-accent' : ''}`}
-              aria-label="Toggle sidebar"
-              aria-expanded={typeof window !== 'undefined' && window.innerWidth <= 900 ? sidebarOpen : !sidebarCollapsed}
-              title={isAr ? (sidebarCollapsed ? 'توسيع الشريط الجانبي' : 'طي الشريط الجانبي') : (sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar')}
-            >
-              <NuqtaIcon name="menu" className="w-5 h-5" />
-            </button>
-
-            {/* Breadcrumbs */}
-            <div className="breadcrumbs">
-              <span>{isAr ? 'مساحتك' : 'Workspace'}</span>
-              <span className="breadcrumb-slash">/</span>
-              <strong>{getPageTitle()}</strong>
-            </div>
-          </div>
-
-          <div className="topbar-actions">
-            {/* Local Only Pill */}
-            <div className="offline-pill">
-              <span className="status-dot"></span>
-              <span>{isAr ? 'محلي وآمن' : 'Local & private'}</span>
-            </div>
-
-            {/* Sync status: compact pill beside the other header actions */}
-            <SyncStatusBadge status={syncStatus} isAr={isAr} />
-
-            {/* Global Search */}
-            <button
-              onClick={() => setIsSearchOpen(true)}
-              className="icon-btn"
-              title={isAr ? 'البحث الشامل (Ctrl+Shift+F)' : 'Global Search (Ctrl+Shift+F)'}
-              aria-label={isAr ? 'البحث الشامل' : 'Global search'}
-            >
-              <NuqtaIcon name="search" className="w-4 h-4" />
-            </button>
-
-            {/* Language Toggle */}
-            <button
-              onClick={() => setLanguage(isAr ? 'en' : 'ar')}
-              className="icon-btn"
-              title={isAr ? 'التبديل إلى الإنجليزية' : 'Switch to Arabic'}
-            >
-              <span className="lang-glyph">{isAr ? 'EN' : 'ع'}</span>
-            </button>
-
-            {/* Theme Toggle (Dark / Light) */}
-            <button
-              onClick={() => setTheme(profile.theme === 'dark' ? 'light' : 'dark')}
-              className="icon-btn"
-              title={profile.theme === 'dark' ? (isAr ? 'المظهر الفاتح' : 'Light Mode') : (isAr ? 'المظهر الداكن' : 'Dark Mode')}
-            >
-              <NuqtaIcon name={profile.theme === 'dark' ? 'sun' : 'moon'} className="w-4 h-4" />
-            </button>
-
-            {/* Notification Bell */}
-            <div className="relative">
-              <button
-                onClick={() => setShowNotificationModal(!showNotificationModal)}
-                className="icon-btn"
-                title={isAr ? 'مركز الإشعارات والتنبيهات' : 'Notification Center'}
-                aria-expanded={showNotificationModal}
-                aria-haspopup="dialog"
-              >
-                <NuqtaIcon name="bell" className="w-4 h-4" />
-                {unreadNotifications > 0 && (
-                  <span
-                    className="absolute -top-0.5 -end-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--brand-strong)] px-1 text-[9px] font-bold text-[var(--text-on-accent)]"
-                    aria-hidden="true"
-                  >
-                    {unreadNotifications > 99 ? '99+' : unreadNotifications}
-                  </span>
-                )}
-                <span className="sr-only">
-                  {isAr
-                    ? `مركز الإشعارات، ${unreadNotifications} غير مقروء`
-                    : `Notification Center, ${unreadNotifications} unread`}
-                </span>
-              </button>
-
-              <NotificationCenter
-                open={showNotificationModal}
-                onClose={() => setShowNotificationModal(false)}
-                isAr={isAr}
-              />
-            </div>
-          </div>
-        </header>
-
-        {/* The tab strip is part of the panel, not a separate header row: tabs sit
-            on the panel's top edge and the active one opens into the page surface. */}
+        {/* The tab strip belongs to the main panel's upper frame. The panel
+            contains the internal topbar and page viewport; the active tab
+            opens into its surface. */}
         <div className="workspace-panel-frame" data-tabs={isStoreReady && workspaceTabs.enabled ? 'on' : 'off'}>
           {isStoreReady && workspaceTabs.enabled && (
             <WorkspaceTabs
@@ -1204,46 +1103,150 @@ export default function App() {
             />
           )}
 
-          {/* Page Content */}
-          <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-home-page' : ''}`}>
-          <div className="workspace-pages">
-            {renderedWorkspacePages.map((pageId) => {
-              const page = workspacePageById.get(pageId) ?? {
-                id: activeWorkspaceId,
-                tab: activeNavTab,
-                view: route.view,
-                label: '',
-                icon: 'square' as const,
-                group: ''
-              };
-              const active = pageId === activeWorkspaceId;
-              return (
-                <div
-                  key={page.id}
-                  id={workspacePanelId(page.id)}
-                  className="workspace-page"
-                  role="tabpanel"
-                  aria-labelledby={active ? workspaceTabButtonId(page.id) : undefined}
-                  hidden={!active}
+          <section className="workspace-panel">
+            {/* Internal header: part of the main panel, not a global bar above it. */}
+            <header className="topbar">
+              <div className="topbar-start">
+                <button
+                  ref={topbarToggleRef}
+                  type="button"
+                  onClick={() => {
+                    hideCollapsedTooltip();
+                    if (window.innerWidth <= 900) {
+                      setSidebarOpen(!sidebarOpen);
+                    } else {
+                      setSidebarCollapsed(!sidebarCollapsed);
+                    }
+                  }}
+                  className={`icon-btn ${sidebarCollapsed ? 'border-accent/40 bg-accent/10 text-accent' : ''}`}
+                  aria-label="Toggle sidebar"
+                  aria-expanded={typeof window !== 'undefined' && window.innerWidth <= 900 ? sidebarOpen : !sidebarCollapsed}
+                  title={isAr ? (sidebarCollapsed ? 'توسيع الشريط الجانبي' : 'طي الشريط الجانبي') : (sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar')}
                 >
-                  <WorkspacePageView
-                    tab={page.tab}
-                    view={page.view}
+                  <NuqtaIcon name="menu" className="w-5 h-5" />
+                </button>
+
+                {/* Breadcrumbs */}
+                <div className="breadcrumbs">
+                  <span>{isAr ? 'مساحتك' : 'Workspace'}</span>
+                  <span className="breadcrumb-slash">/</span>
+                  <strong>{getPageTitle()}</strong>
+                </div>
+              </div>
+
+              <div className="topbar-actions">
+                {/* Local Only Pill */}
+                <div className="offline-pill">
+                  <span className="status-dot"></span>
+                  <span>{isAr ? 'محلي وآمن' : 'Local & private'}</span>
+                </div>
+
+                {/* Sync status: compact pill beside the other header actions */}
+                <SyncStatusBadge status={syncStatus} isAr={isAr} />
+
+                {/* Global Search */}
+                <button
+                  onClick={() => setIsSearchOpen(true)}
+                  className="icon-btn"
+                  title={isAr ? 'البحث الشامل (Ctrl+Shift+F)' : 'Global Search (Ctrl+Shift+F)'}
+                  aria-label={isAr ? 'البحث الشامل' : 'Global search'}
+                >
+                  <NuqtaIcon name="search" className="w-4 h-4" />
+                </button>
+
+                {/* Language Toggle */}
+                <button
+                  onClick={() => setLanguage(isAr ? 'en' : 'ar')}
+                  className="icon-btn"
+                  title={isAr ? 'التبديل إلى الإنجليزية' : 'Switch to Arabic'}
+                >
+                  <span className="lang-glyph">{isAr ? 'EN' : 'ع'}</span>
+                </button>
+
+                {/* Theme Toggle (Dark / Light) */}
+                <button
+                  onClick={() => setTheme(profile.theme === 'dark' ? 'light' : 'dark')}
+                  className="icon-btn"
+                  title={profile.theme === 'dark' ? (isAr ? 'المظهر الفاتح' : 'Light Mode') : (isAr ? 'المظهر الداكن' : 'Dark Mode')}
+                >
+                  <NuqtaIcon name={profile.theme === 'dark' ? 'sun' : 'moon'} className="w-4 h-4" />
+                </button>
+
+                {/* Notification Bell */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowNotificationModal(!showNotificationModal)}
+                    className="icon-btn"
+                    title={isAr ? 'مركز الإشعارات والتنبيهات' : 'Notification Center'}
+                    aria-expanded={showNotificationModal}
+                    aria-haspopup="dialog"
+                  >
+                    <NuqtaIcon name="bell" className="w-4 h-4" />
+                    {unreadNotifications > 0 && (
+                      <span
+                        className="absolute -top-0.5 -end-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--brand-strong)] px-1 text-[9px] font-bold text-[var(--text-on-accent)]"
+                        aria-hidden="true"
+                      >
+                        {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                      </span>
+                    )}
+                    <span className="sr-only">
+                      {isAr
+                        ? `مركز الإشعارات، ${unreadNotifications} غير مقروء`
+                        : `Notification Center, ${unreadNotifications} unread`}
+                    </span>
+                  </button>
+
+                  <NotificationCenter
+                    open={showNotificationModal}
+                    onClose={() => setShowNotificationModal(false)}
                     isAr={isAr}
-                    studioRegistry={studioRegistry}
-                    dockItems={dockCandidates}
                   />
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            </header>
 
-          {/* A living companion across sections, not a Focus-only widget. It lives
-              inside `.page-content` because the `page-in` animation gives that
-              element a stacking context; a dialog rendered here at z 80 then
-              paints over the fixed card (z 23) instead of being trapped below it. */}
-            <ActivityCompanion />
-          </main>
+            {/* Page Content */}
+            <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-home-page' : ''}`}>
+              <div className="workspace-pages">
+                {renderedWorkspacePages.map((pageId) => {
+                  const page = workspacePageById.get(pageId) ?? {
+                    id: activeWorkspaceId,
+                    tab: activeNavTab,
+                    view: route.view,
+                    label: '',
+                    icon: 'square' as const,
+                    group: ''
+                  };
+                  const active = pageId === activeWorkspaceId;
+                  return (
+                    <div
+                      key={page.id}
+                      id={workspacePanelId(page.id)}
+                      className="workspace-page"
+                      role="tabpanel"
+                      aria-labelledby={active ? workspaceTabButtonId(page.id) : undefined}
+                      hidden={!active}
+                    >
+                      <WorkspacePageView
+                        tab={page.tab}
+                        view={page.view}
+                        isAr={isAr}
+                        studioRegistry={studioRegistry}
+                        dockItems={dockCandidates}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* A living companion across sections, not a Focus-only widget. It lives
+                  inside `.page-content` because the `page-in` animation gives that
+                  element a stacking context; a dialog rendered here at z 80 then
+                  paints over the fixed card (z 23) instead of being trapped below it. */}
+              <ActivityCompanion />
+            </main>
+          </section>
         </div>
 
         {/* App Footer */}

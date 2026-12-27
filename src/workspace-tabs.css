@@ -1,14 +1,15 @@
 /* ============================================================
    NUQTA — workspace tabs
    ------------------------------------------------------------
-   The tab strip is the top edge of the page panel, not a second
-   navigation bar. Tabs sit on that edge, the active tab shares the
-   panel surface and covers the edge beneath itself, and the + control
-   lives beside the tabs. The page stays the visual subject.
+   The tab strip is the top edge of the main panel, not a second
+   navigation bar. The panel owns the shell header and page viewport;
+   tabs sit on its upper edge, the active tab shares the panel surface
+   and covers the edge beneath itself, and the + control lives beside
+   the tabs. The page stays the visual subject.
    ============================================================ */
 
 .main-area {
-  --workspace-topbar-height: 72px;
+  --workspace-topbar-height: 60px;
 }
 
 .workspace-panel-frame {
@@ -17,6 +18,8 @@
   --tab-active-h: 39px;
   --tab-idle-h: 32px;
   --tab-row-h: 42px;
+  --tab-inset-x: 18px;
+  --panel-radius: 17px;
   /* The active tab and the panel are painted from the same value, so the
      active tab can open into the page without a seam. */
   --panel-surface: color-mix(in srgb, var(--surface-raised) 58%, var(--surface-page));
@@ -30,23 +33,53 @@
   flex-direction: column;
 }
 
+.workspace-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin-block-start: -1px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--panel-radius);
+  background: var(--panel-surface);
+  box-shadow: 0 24px 60px -52px color-mix(in srgb, var(--text-primary) 38%, transparent);
+}
+
+/* The shell header is inside the panel, directly under the tab row. It is not
+   a floating global card, so it loses the glass chrome and sticky offset. */
+.workspace-panel > .topbar {
+  position: relative;
+  top: auto;
+  z-index: 1;
+  flex: 0 0 auto;
+  height: var(--workspace-topbar-height);
+  margin: 0;
+  padding-inline: clamp(14px, 2vw, 20px);
+  border: 0 !important;
+  border-block-end: 1px solid var(--border-subtle) !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 .workspace-panel-frame .page-content {
   width: 100%;
   max-width: none;
   margin: 0;
   padding: 22px var(--panel-inset-x) 26px;
   flex: 1;
-  border: 1px solid var(--border-default);
-  border-top: 0;
-  border-radius: 0 0 17px 17px;
-  background: var(--panel-surface);
-  box-shadow: 0 24px 60px -52px color-mix(in srgb, var(--text-primary) 38%, transparent);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.workspace-panel-frame[data-tabs='off'] .page-content {
-  padding-top: 28px;
-  border-top: 1px solid var(--border-default);
-  border-radius: 17px;
+.workspace-panel-frame[data-tabs='off'] .workspace-panel {
+  margin-block-start: 0;
+  border-radius: var(--panel-radius);
 }
 
 .workspace-panel-frame .page-content.dashboard-wide {
@@ -70,9 +103,9 @@
   width: 100%;
   height: var(--tab-row-h);
   min-width: 0;
-  padding-inline: 10px;
-  border-block-end: 1px solid var(--border-default);
-  /* No fill and no blur: only the tabs and the panel edge are visible. */
+  padding-inline: var(--tab-inset-x);
+  /* No fill, no blur and no independent rule: the panel's top border is the
+     edge, and the active tab covers the segment beneath itself. */
   background: transparent;
 }
 
@@ -101,7 +134,7 @@
   min-width: 0;
   max-width: min(190px, 38vw);
   height: var(--tab-idle-h);
-  margin-block-end: 1px;
+  margin-block-end: 0;
   flex: 0 0 auto;
   border: 1px solid color-mix(in srgb, var(--border-default) 58%, transparent);
   border-block-end: 0;
@@ -436,13 +469,14 @@
     --tab-active-h: 37px;
     --tab-idle-h: 31px;
     --tab-row-h: 40px;
+    --tab-inset-x: 14px;
+    --panel-radius: 14px;
     padding-top: 9px;
     padding-bottom: 14px;
   }
 
   .workspace-tabs {
     gap: 3px;
-    padding-inline: 7px;
   }
 
   .workspace-tabs-strip {

@@ -119,6 +119,16 @@ describe('Workspace tabs', () => {
     expect(window.location.hash).toBe('#/goals');
   });
 
+  it('keeps the shell header inside the main panel beneath the tab edge', async () => {
+    render(<App />);
+    await waitFor(() => expect(tablist()).toBeTruthy());
+
+    expect(document.querySelector('.workspace-panel-frame > .workspace-tabs')).toBeTruthy();
+    expect(document.querySelector('.workspace-panel > .topbar')).toBeTruthy();
+    expect(document.querySelector('.workspace-panel > .page-content')).toBeTruthy();
+    expect(document.querySelector('.main-area > .topbar')).toBeNull();
+  });
+
   it('returns focus to a tab after closing an inactive tab', async () => {
     render(<App />);
     await waitFor(() => expect(tablist()).toBeTruthy());
