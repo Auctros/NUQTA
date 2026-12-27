@@ -74,6 +74,9 @@ export const TimelineInlineDraft: React.FC<TimelineInlineDraftProps> = ({
       }}
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        // A modal opened from the tab chrome must not blur the editor into a
+        // silent commit or cancel; the guard is asking whether to close.
+        if (document.querySelector('[aria-modal="true"]')) return;
         finish(true);
       }}
       aria-label={laneCreateCopy(laneKind, isAr)}

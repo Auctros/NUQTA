@@ -194,6 +194,25 @@ describe('Timeline 2.0 — creation directly on the track', () => {
     expect(document.querySelector('.tl-draft')).toBeNull();
   });
 
+  it('keeps a typed draft while a modal is asking whether the tab can close', async () => {
+    await renderTimeline();
+    fireEvent.click(taskTrack(), { clientX: 260, clientY: 20 });
+    const input = screen.getByLabelText('New item title');
+    fireEvent.change(input, { target: { value: 'Keep this draft' } });
+
+    const modal = document.createElement('div');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+    fireEvent.blur(input);
+
+    expect(screen.getByLabelText('New item title')).toBeTruthy();
+    expect(S().tasks.some((task) => task.title === 'Keep this draft')).toBe(false);
+
+    modal.remove();
+    fireEvent.blur(input);
+    expect(S().tasks.some((task) => task.title === 'Keep this draft')).toBe(true);
+  });
+
   it('offers lane actions from a context menu instead of hiding them behind the old modal', async () => {
     await renderTimeline();
     fireEvent.contextMenu(taskTrack(), { clientX: 300, clientY: 180 });

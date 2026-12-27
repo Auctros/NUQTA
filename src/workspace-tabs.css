@@ -1,36 +1,89 @@
 /* ============================================================
    NUQTA — workspace tabs
    ------------------------------------------------------------
-   A thin chrome row between the topbar and the page. The page stays
-   the visual subject: tabs get a quiet height, one active surface and
-   a close affordance that only announces itself when useful.
+   The tab strip is the top edge of the page panel, not a second
+   navigation bar. Tabs sit on that edge, the active tab shares the
+   panel surface and covers the edge beneath itself, and the + control
+   lives beside the tabs. The page stays the visual subject.
    ============================================================ */
 
 .main-area {
   --workspace-topbar-height: 72px;
 }
 
-.workspace-tabs {
-  position: sticky;
-  top: var(--workspace-topbar-height);
-  z-index: 19;
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.workspace-panel-frame {
+  --panel-gutter-x: clamp(16px, 2vw, 28px);
+  --panel-inset-x: clamp(8px, 1.3vw, 18px);
+  --tab-active-h: 39px;
+  --tab-idle-h: 32px;
+  --tab-row-h: 42px;
+  /* The active tab and the panel are painted from the same value, so the
+     active tab can open into the page without a seam. */
+  --panel-surface: color-mix(in srgb, var(--surface-raised) 58%, var(--surface-page));
+  width: 100%;
+  max-width: 1510px;
   min-width: 0;
-  padding: 4px clamp(10px, 2.1vw, 30px);
-  border-block-end: 1px solid var(--border-soft);
-  background: color-mix(in srgb, var(--surface-deep) 82%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(125%);
-  backdrop-filter: blur(14px) saturate(125%);
+  margin: 0 auto;
+  padding: 14px var(--panel-gutter-x) 18px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.workspace-panel-frame .page-content {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 22px var(--panel-inset-x) 26px;
+  flex: 1;
+  border: 1px solid var(--border-default);
+  border-top: 0;
+  border-radius: 0 0 17px 17px;
+  background: var(--panel-surface);
+  box-shadow: 0 24px 60px -52px color-mix(in srgb, var(--text-primary) 38%, transparent);
+}
+
+.workspace-panel-frame[data-tabs='off'] .page-content {
+  padding-top: 28px;
+  border-top: 1px solid var(--border-default);
+  border-radius: 17px;
+}
+
+.workspace-panel-frame .page-content.dashboard-wide {
+  padding: 14px var(--panel-inset-x) 24px;
+}
+
+.workspace-panel-frame .page-content.dashboard-home-page {
+  max-width: none;
+  margin-inline: 0;
+  padding-top: clamp(24px, 4vh, 48px);
+}
+
+/* ---------- tab row: the panel's top edge ---------- */
+
+.workspace-tabs {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: 100%;
+  height: var(--tab-row-h);
+  min-width: 0;
+  padding-inline: 10px;
+  border-block-end: 1px solid var(--border-default);
+  /* No fill and no blur: only the tabs and the panel edge are visible. */
+  background: transparent;
 }
 
 .workspace-tabs-strip {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-end;
+  gap: 3px;
   min-width: 0;
-  flex: 1;
+  flex: 0 1 auto;
+  max-width: calc(100% - 34px);
+  height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -47,25 +100,60 @@
   align-items: center;
   min-width: 0;
   max-width: min(190px, 38vw);
+  height: var(--tab-idle-h);
+  margin-block-end: 1px;
   flex: 0 0 auto;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--border-default) 58%, transparent);
+  border-block-end: 0;
+  border-radius: 9px 9px 0 0;
+  background: color-mix(in srgb, var(--surface-inset) 48%, transparent);
   color: var(--text-tertiary);
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: height 160ms ease, margin-block-end 160ms ease, background-color 140ms ease,
+    border-color 140ms ease, color 140ms ease;
 }
 
 .workspace-tab:not(.is-active):hover {
-  background: color-mix(in srgb, var(--surface-inset) 72%, transparent);
+  border-color: var(--border-default);
+  background: color-mix(in srgb, var(--surface-inset) 78%, transparent);
   color: var(--text-secondary);
 }
 
 .workspace-tab.is-active {
-  background: var(--surface-raised);
+  z-index: 1;
+  height: var(--tab-active-h);
+  margin-block-end: -1px;
   border-color: var(--border-default);
+  border-block-end-color: transparent;
+  background: var(--panel-surface);
   color: var(--text-primary);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
 
+/* The edge stops at the active tab because the tab overlaps it. A pair of
+   quiet outer shoulders turns that T-junction into a browser-tab curve. */
+.workspace-tab.is-active::before,
+.workspace-tab.is-active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle 8px at 100% 100%,
+    var(--panel-surface) 0 7px,
+    var(--border-default) 7px 8px,
+    transparent 8px
+  );
+}
+
+.workspace-tab.is-active::before {
+  inset-inline-end: 100%;
+}
+
+.workspace-tab.is-active::after {
+  inset-inline-start: 100%;
+  transform: scaleX(-1);
+}
 
 .workspace-tab.is-dragging {
   opacity: 0.55;
@@ -84,10 +172,10 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 30px;
-  padding: 0 3px 0 9px;
+  height: 100%;
+  padding: 0 3px 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px 8px 0 0;
   background: transparent;
   color: inherit;
   text-align: start;
@@ -102,7 +190,7 @@
   width: 13px;
   height: 13px;
   flex: 0 0 auto;
-  opacity: 0.8;
+  opacity: 0.72;
 }
 
 .workspace-tab.is-active .workspace-tab-icon {
@@ -157,6 +245,7 @@
   place-items: center;
   width: 29px;
   height: 29px;
+  margin-block-end: 3px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -318,13 +407,17 @@
   min-width: 0;
 }
 
+/* ---------- responsive geometry ---------- */
+
 @media (max-width: 900px) {
   .main-area {
     --workspace-topbar-height: 64px;
   }
 
-  .workspace-tabs {
-    padding-inline: 12px;
+  .workspace-panel-frame {
+    --panel-gutter-x: 12px;
+    --panel-inset-x: 8px;
+    padding-top: 12px;
   }
 
   .workspace-tab {
@@ -337,9 +430,23 @@
     --workspace-topbar-height: 59px;
   }
 
+  .workspace-panel-frame {
+    --panel-gutter-x: 8px;
+    --panel-inset-x: 6px;
+    --tab-active-h: 37px;
+    --tab-idle-h: 31px;
+    --tab-row-h: 40px;
+    padding-top: 9px;
+    padding-bottom: 14px;
+  }
+
   .workspace-tabs {
-    padding: 3px 8px;
     gap: 3px;
+    padding-inline: 7px;
+  }
+
+  .workspace-tabs-strip {
+    gap: 2px;
   }
 
   .workspace-tab {
@@ -347,7 +454,6 @@
   }
 
   .workspace-tab-button {
-    height: 28px;
     padding-inline-start: 8px;
   }
 
@@ -355,6 +461,16 @@
     opacity: 1;
   }
 
+  .workspace-tabs-add {
+    width: 27px;
+    height: 27px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-tab {
+    transition: none;
+  }
 }
 
 @media (hover: none) {

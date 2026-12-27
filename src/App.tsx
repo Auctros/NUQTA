@@ -1192,17 +1192,20 @@ export default function App() {
           </div>
         </header>
 
-        {isStoreReady && workspaceTabs.enabled && (
-          <WorkspaceTabs
-            pages={workspacePages}
-            activeId={activeWorkspaceId}
-            isAr={isAr}
-            onNavigate={handleWorkspaceTabNavigate}
-          />
-        )}
+        {/* The tab strip is part of the panel, not a separate header row: tabs sit
+            on the panel's top edge and the active one opens into the page surface. */}
+        <div className="workspace-panel-frame" data-tabs={isStoreReady && workspaceTabs.enabled ? 'on' : 'off'}>
+          {isStoreReady && workspaceTabs.enabled && (
+            <WorkspaceTabs
+              pages={workspacePages}
+              activeId={activeWorkspaceId}
+              isAr={isAr}
+              onNavigate={handleWorkspaceTabNavigate}
+            />
+          )}
 
-        {/* Page Content */}
-        <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-home-page' : ''}`}>
+          {/* Page Content */}
+          <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-home-page' : ''}`}>
           <div className="workspace-pages">
             {renderedWorkspacePages.map((pageId) => {
               const page = workspacePageById.get(pageId) ?? {
@@ -1239,8 +1242,9 @@ export default function App() {
               inside `.page-content` because the `page-in` animation gives that
               element a stacking context; a dialog rendered here at z 80 then
               paints over the fixed card (z 23) instead of being trapped below it. */}
-          <ActivityCompanion />
-        </main>
+            <ActivityCompanion />
+          </main>
+        </div>
 
         {/* App Footer */}
         <footer className="app-footer">

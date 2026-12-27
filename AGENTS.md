@@ -390,17 +390,29 @@ declarative state flag, CSS transitions that flag, and nothing else.
   Workout tab); a studio tab keeps its studio id (`studio:quran`). Selecting a tab calls
   `navigate()`, so Back/Forward still walk real screens and the active tab always mirrors
   the URL. Do not add a second way to switch pages.
+- **The tab strip is the panel's top edge, not a second header.** `App` wraps the strip and
+  `<main class="page-content">` in `.workspace-panel-frame`; the row is transparent and its
+  bottom border is the panel's top edge. The active tab is taller, shares
+  `--panel-surface` with the page, and overlaps that edge so the line stops at its sides.
+  Keep the `+` control beside the measured tab strip (not at the far edge of an empty row).
+  When the preference is off, `data-tabs="off"` restores the panel's full top border and
+  rounded corners. Do not turn this back into a sticky full-width navigation bar.
 - **The tab strip is a real ARIA tablist.** `WorkspaceTabs` renders `role="tab"` buttons with
   roving `tabIndex`, Arrow/Home/End handling (direction-aware for RTL), `aria-selected`,
   `aria-controls` and the corresponding `role="tabpanel"` wrapper in `App`. The strip is
   keyboard-scrollable on narrow screens and auto-reveals the whole active tab, including its
   close button, in both directions. Middle-click and the context menu share the same close
-  path.
+  path. Close controls prevent pointerdown blur so a page's guard sees the draft before an
+  editor auto-commits or cancels.
 - **Tabs preserve page state, but keep-alive is bounded.** `App` mounts up to five visited
   pages and hides the inactive ones with `hidden`; per-tab scroll memory is restored on
   activation. A page that registers unsaved work through `useWorkspaceTabGuard` is never
   evicted, and closing that tab asks first. Do not turn the tab bar into a second source of
   truth for drafts, filters or timers.
+- **The topbar has one elastic item.** `.topbar-start` and `.breadcrumbs` carry
+  `min-width: 0`; the breadcrumb title ellipsizes while the sidebar toggle and action
+  cluster stay fixed. Do not give a long RTL page title an intrinsic width or it will paint
+  over the hamburger.
 - **The sidebar is a two-level tree over the same destinations, not a new model.**
   `App` owns `navGroups` (Workspace: Tasks/Projects/Goals/Focus; Planning: Calendar/Timeline;
   Habit Studios: Habits + the six studios; Life & Self: Health/Money/Journal/Insights/Archive)

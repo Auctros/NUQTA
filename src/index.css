@@ -8605,3 +8605,50 @@ body[data-user-accent] .calendar-cell.today {
   .ll-head-actions{width:100%;align-items:stretch}
   .ll-profile-pick{min-width:0;flex:1}
 }
+
+/* ============================================================
+   TOPBAR — long-title containment
+   ------------------------------------------------------------
+   The breadcrumb is the only elastic item in the header. It yields,
+   then ellipsizes, before the fixed action cluster or the sidebar
+   toggle can be reached. Without an explicit `min-width: 0` chain a
+   long Arabic page title forces the flex line wider and paints over
+   the hamburger in RTL.
+   ============================================================ */
+.topbar {
+  gap: clamp(8px, 1.6vw, 20px);
+}
+
+.topbar-start {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 8px;
+}
+
+.topbar-start > .icon-btn {
+  flex: 0 0 auto;
+}
+
+.topbar-actions {
+  flex: 0 0 auto;
+}
+
+.breadcrumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.breadcrumbs > span:first-child,
+.breadcrumb-slash {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.breadcrumbs strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

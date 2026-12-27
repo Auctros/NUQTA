@@ -119,6 +119,19 @@ describe('Workspace tabs', () => {
     expect(window.location.hash).toBe('#/goals');
   });
 
+  it('returns focus to a tab after closing an inactive tab', async () => {
+    render(<App />);
+    await waitFor(() => expect(tablist()).toBeTruthy());
+    clickRail('Tasks');
+    await settle();
+    clickRail('Goals');
+    await settle();
+
+    fireEvent.click(closeTab('Tasks'));
+    await settle();
+    expect(document.activeElement).toBe(tabByName('Goals'));
+  });
+
   it('closes the active tab into a neighbour and closes the last tab to the home page', async () => {
     render(<App />);
     await waitFor(() => expect(tablist()).toBeTruthy());

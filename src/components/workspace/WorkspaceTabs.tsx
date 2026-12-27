@@ -173,8 +173,8 @@ const WorkspaceTabsComponent: React.FC<WorkspaceTabsProps> = ({ pages, activeId,
       closeWorkspaceTab(id);
       if (id === activeId) {
         onNavigate(next.activeId ?? 'today');
-        if (next.activeId) focusTab(next.activeId);
       }
+      if (next.activeId) focusTab(next.activeId);
     },
     [activeId, confirmClose, focusTab, onNavigate]
   );
@@ -185,8 +185,9 @@ const WorkspaceTabsComponent: React.FC<WorkspaceTabsProps> = ({ pages, activeId,
       if (!(await confirmClose(others))) return;
       closeOtherWorkspaceTabs(id);
       if (activeId !== id) onNavigate(id);
+      focusTab(id);
     },
-    [activeId, confirmClose, onNavigate]
+    [activeId, confirmClose, focusTab, onNavigate]
   );
 
   const closeRight = useCallback(
@@ -380,6 +381,11 @@ const WorkspaceTabsComponent: React.FC<WorkspaceTabsProps> = ({ pages, activeId,
                 className="workspace-tab-close"
                 aria-label={isAr ? `إغلاق ${labelFor(id)}` : `Close ${labelFor(id)}`}
                 title={isAr ? 'إغلاق التبويب' : 'Close tab'}
+                onPointerDown={(event) => {
+                  // Keep a draft's focus until the guard has decided whether the
+                  // tab can close; blurring first would auto-commit or cancel it.
+                  event.preventDefault();
+                }}
                 onClick={(event) => {
                   event.stopPropagation();
                   void closeOne(id);
