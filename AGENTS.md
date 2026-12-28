@@ -390,16 +390,17 @@ declarative state flag, CSS transitions that flag, and nothing else.
   Workout tab); a studio tab keeps its studio id (`studio:quran`). Selecting a tab calls
   `navigate()`, so Back/Forward still walk real screens and the active tab always mirrors
   the URL. Do not add a second way to switch pages.
-- **The tab strip is the panel's top edge, not a second header.** `App` renders
-  `.workspace-panel-frame` > `WorkspaceTabs` + `.workspace-panel`. The shell header
-  (`.topbar`) lives *inside* `.workspace-panel`, beneath the tab row, together with
-  `<main class="page-content">`; never lift it above the panel to make room for tabs. The
-  tab row is transparent and has no rule of its own: the panel's rounded top border is the
-  edge, and the active tab is taller, shares `--panel-surface` with the panel, and overlaps
-  that border so the line stops at its sides. Keep the `+` control beside the measured tab
-  strip (not at the far edge of an empty row). When the preference is off, `data-tabs="off"`
-  removes the row and restores the panel's full top border. Do not turn this back into a
-  sticky full-width navigation bar.
+- **The tab strip is the header panel's top edge, not a second header.** `App` renders
+  `.workspace-panel-frame` > `WorkspaceTabs` + `.workspace-panel`; the shell header
+  (`.topbar`) lives *inside* `.workspace-panel`, while `<main class="page-content">` stays
+  a sibling below the frame so the panel remains a content-height header surface. Never
+  lift the header above the panel to make room for tabs. The tab row is transparent and
+  has no rule of its own: `.topbar` keeps the original glass chrome and rounded border,
+  and the active tab is taller, shares the glass surface (`--ws-panel-surface`), and
+  overlaps that border so the line stops at its sides. Keep the `+` control beside the
+  measured tab strip (not at the far edge of an empty row). When the preference is off,
+  `data-tabs="off"` removes the row and restores the header's original top offset. Do not
+  turn this back into a sticky full-width navigation bar.
 - **The tab strip is a real ARIA tablist.** `WorkspaceTabs` renders `role="tab"` buttons with
   roving `tabIndex`, Arrow/Home/End handling (direction-aware for RTL), `aria-selected`,
   `aria-controls` and the corresponding `role="tabpanel"` wrapper in `App`. The strip is

@@ -1090,9 +1090,9 @@ export default function App() {
 
       {/* ==================== MAIN CONTENT AREA ==================== */}
       <div className="main-area">
-        {/* The tab strip belongs to the main panel's upper frame. The panel
-            contains the internal topbar and page viewport; the active tab
-            opens into its surface. */}
+        {/* The tab strip sits on the header panel's top edge. The panel is a
+            compact header surface containing only the topbar; page content
+            stays an independent sibling below it, like the original shell. */}
         <div className="workspace-panel-frame" data-tabs={isStoreReady && workspaceTabs.enabled ? 'on' : 'off'}>
           {isStoreReady && workspaceTabs.enabled && (
             <WorkspaceTabs
@@ -1205,49 +1205,49 @@ export default function App() {
                 </div>
               </div>
             </header>
-
-            {/* Page Content */}
-            <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-home-page' : ''}`}>
-              <div className="workspace-pages">
-                {renderedWorkspacePages.map((pageId) => {
-                  const page = workspacePageById.get(pageId) ?? {
-                    id: activeWorkspaceId,
-                    tab: activeNavTab,
-                    view: route.view,
-                    label: '',
-                    icon: 'square' as const,
-                    group: ''
-                  };
-                  const active = pageId === activeWorkspaceId;
-                  return (
-                    <div
-                      key={page.id}
-                      id={workspacePanelId(page.id)}
-                      className="workspace-page"
-                      role="tabpanel"
-                      aria-labelledby={active ? workspaceTabButtonId(page.id) : undefined}
-                      hidden={!active}
-                    >
-                      <WorkspacePageView
-                        tab={page.tab}
-                        view={page.view}
-                        isAr={isAr}
-                        studioRegistry={studioRegistry}
-                        dockItems={dockCandidates}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* A living companion across sections, not a Focus-only widget. It lives
-                  inside `.page-content` because the `page-in` animation gives that
-                  element a stacking context; a dialog rendered here at z 80 then
-                  paints over the fixed card (z 23) instead of being trapped below it. */}
-              <ActivityCompanion />
-            </main>
           </section>
         </div>
+
+        {/* Page Content */}
+        <main className={`page-content ${activeNavTab === 'today' || activeNavTab === 'timeline' ? 'dashboard-wide' : ''} ${activeNavTab === 'today' ? 'dashboard-home-page' : ''}`}>
+          <div className="workspace-pages">
+            {renderedWorkspacePages.map((pageId) => {
+              const page = workspacePageById.get(pageId) ?? {
+                id: activeWorkspaceId,
+                tab: activeNavTab,
+                view: route.view,
+                label: '',
+                icon: 'square' as const,
+                group: ''
+              };
+              const active = pageId === activeWorkspaceId;
+              return (
+                <div
+                  key={page.id}
+                  id={workspacePanelId(page.id)}
+                  className="workspace-page"
+                  role="tabpanel"
+                  aria-labelledby={active ? workspaceTabButtonId(page.id) : undefined}
+                  hidden={!active}
+                >
+                  <WorkspacePageView
+                    tab={page.tab}
+                    view={page.view}
+                    isAr={isAr}
+                    studioRegistry={studioRegistry}
+                    dockItems={dockCandidates}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          {/* A living companion across sections, not a Focus-only widget. It lives
+              inside `.page-content` because the `page-in` animation gives that
+              element a stacking context; a dialog rendered here at z 80 then
+              paints over the fixed card (z 23) instead of being trapped below it. */}
+          <ActivityCompanion />
+        </main>
 
         {/* App Footer */}
         <footer className="app-footer">

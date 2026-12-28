@@ -1,126 +1,129 @@
 /* ============================================================
-   NUQTA — workspace tabs
+   NUQTA — workspace tabs & shell header panel
    ------------------------------------------------------------
-   The tab strip is the top edge of the main panel, not a second
-   navigation bar. The panel owns the shell header and page viewport;
-   tabs sit on its upper edge, the active tab shares the panel surface
-   and covers the edge beneath itself, and the + control lives beside
-   the tabs. The page stays the visual subject.
+   The shell header is the original glass `.topbar`. The tab strip
+   sits on its top edge as part of the same rounded panel: the active
+   tab is taller, shares the glass surface and overlaps the top border;
+   inactive tabs stay quieter. Page content is a sibling below the
+   panel (see App.tsx) and keeps the theme's original spacing.
+
+   Geometry source of truth: index.css / nuqta-theme.css topbar and
+   page-content rules. Only placement, tabs and popovers live here.
    ============================================================ */
 
 .main-area {
-  --workspace-topbar-height: 60px;
+  --ws-gutter-x: clamp(16px, 2vw, 28px);
+  --ws-panel-radius: 18px;
+  --ws-panel-surface: var(--glass-bg);
+  --ws-tab-border: var(--glass-border);
+  --ws-tab-row-h: 40px;
+  --ws-tab-active-h: 37px;
+  --ws-tab-idle-h: 32px;
+  --ws-add-size: 30px;
+  --ws-tab-inset: clamp(18px, 2.2vw, 30px);
+  --ws-tab-gap: 6px;
+  --ws-strip-gap: 10px;
+  --ws-shoulder: 8px;
 }
+
+.light-mode .main-area {
+  --ws-tab-border: var(--glass-border-strong);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .main-area {
+    --ws-panel-surface: var(--surface-raised);
+  }
+}
+
+/* ---------- frame: a height-of-content header panel ---------- */
 
 .workspace-panel-frame {
-  --panel-gutter-x: clamp(16px, 2vw, 28px);
-  --panel-inset-x: clamp(8px, 1.3vw, 18px);
-  --tab-active-h: 39px;
-  --tab-idle-h: 32px;
-  --tab-row-h: 42px;
-  --tab-inset-x: 18px;
-  --panel-radius: 17px;
-  /* The active tab and the panel are painted from the same value, so the
-     active tab can open into the page without a seam. */
-  --panel-surface: color-mix(in srgb, var(--surface-raised) 58%, var(--surface-page));
-  width: 100%;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  width: calc(100% - (2 * var(--ws-gutter-x)));
   max-width: 1510px;
   min-width: 0;
-  margin: 0 auto;
-  padding: 14px var(--panel-gutter-x) 18px;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-
-.workspace-panel {
-  position: relative;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  margin-block-start: -1px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--panel-radius);
-  background: var(--panel-surface);
-  box-shadow: 0 24px 60px -52px color-mix(in srgb, var(--text-primary) 38%, transparent);
-}
-
-/* The shell header is inside the panel, directly under the tab row. It is not
-   a floating global card, so it loses the glass chrome and sticky offset. */
-.workspace-panel > .topbar {
-  position: relative;
-  top: auto;
-  z-index: 1;
-  flex: 0 0 auto;
-  height: var(--workspace-topbar-height);
-  margin: 0;
-  padding-inline: clamp(14px, 2vw, 20px);
-  border: 0 !important;
-  border-block-end: 1px solid var(--border-subtle) !important;
-  border-radius: 0;
-  background: transparent !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-.workspace-panel-frame .page-content {
-  width: 100%;
-  max-width: none;
-  margin: 0;
-  padding: 22px var(--panel-inset-x) 26px;
-  flex: 1;
+  margin-block: calc(var(--ws-tab-row-h) + 1px) 0;
+  margin-inline: auto;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 
-.workspace-panel-frame[data-tabs='off'] .workspace-panel {
-  margin-block-start: 0;
-  border-radius: var(--panel-radius);
+/* Tabs off: the header returns to its original top offset. */
+.workspace-panel-frame[data-tabs='off'] {
+  margin-block-start: 14px;
 }
 
-.workspace-panel-frame .page-content.dashboard-wide {
-  padding: 14px var(--panel-inset-x) 24px;
+.workspace-panel-frame[data-tabs='off'] .workspace-tabs {
+  display: none;
 }
 
-.workspace-panel-frame .page-content.dashboard-home-page {
-  max-width: none;
-  margin-inline: 0;
-  padding-top: clamp(24px, 4vh, 48px);
+.workspace-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ws-panel-radius);
+  background: transparent;
+  box-shadow: none;
 }
 
-/* ---------- tab row: the panel's top edge ---------- */
+/* The topbar keeps its original glass chrome (background, border, blur,
+   shadow, responsive height and padding from index.css / nuqta-theme.css).
+   Only its placement inside the frame changes: static card, no sticky. */
+.workspace-panel > .topbar {
+  position: relative;
+  inset-block-start: auto;
+  z-index: 1;
+  flex: 0 0 auto;
+  min-height: 0;
+  margin: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--ws-panel-radius);
+}
+
+/* ---------- tab row: seated on the panel's top edge ---------- */
 
 .workspace-tabs {
-  position: relative;
+  position: absolute;
   z-index: 2;
+  inset-block-start: calc(-1 * var(--ws-tab-row-h));
+  inset-inline: 0;
   display: flex;
   align-items: flex-end;
-  gap: 4px;
-  width: 100%;
-  height: var(--tab-row-h);
-  min-width: 0;
-  padding-inline: var(--tab-inset-x);
-  /* No fill, no blur and no independent rule: the panel's top border is the
-     edge, and the active tab covers the segment beneath itself. */
+  gap: var(--ws-strip-gap);
+  height: var(--ws-tab-row-h);
+  padding-inline: var(--ws-tab-inset);
   background: transparent;
 }
 
 .workspace-tabs-strip {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
-  min-width: 0;
+  gap: var(--ws-tab-gap);
   flex: 0 1 auto;
-  max-width: calc(100% - 34px);
+  min-width: 0;
   height: 100%;
+  /* Room for the active tab's inline shoulders while keeping the first
+     tab aligned to the panel inset; the negative margin keeps layout tight. */
+  padding-inline: var(--ws-shoulder);
+  margin-inline: calc(-1 * var(--ws-shoulder));
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: none;
   overscroll-behavior-inline: contain;
+  scroll-padding-inline: var(--ws-shoulder);
+  scrollbar-width: none;
 }
 
 .workspace-tabs-strip::-webkit-scrollbar {
@@ -131,51 +134,62 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  min-width: 0;
-  max-width: min(190px, 38vw);
-  height: var(--tab-idle-h);
-  margin-block-end: 0;
   flex: 0 0 auto;
-  border: 1px solid color-mix(in srgb, var(--border-default) 58%, transparent);
+  min-width: 104px;
+  max-width: min(190px, 38vw);
+  height: var(--ws-tab-idle-h);
+  margin-block-end: 0;
+  border: 1px solid color-mix(in srgb, var(--ws-tab-border) 72%, transparent);
   border-block-end: 0;
   border-radius: 9px 9px 0 0;
-  background: color-mix(in srgb, var(--surface-inset) 48%, transparent);
-  color: var(--text-tertiary);
-  transition: height 160ms ease, margin-block-end 160ms ease, background-color 140ms ease,
-    border-color 140ms ease, color 140ms ease;
+  background: color-mix(in srgb, var(--surface-raised) 52%, transparent);
+  color: var(--text-secondary);
+  transition:
+    height 160ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 
 .workspace-tab:not(.is-active):hover {
-  border-color: var(--border-default);
-  background: color-mix(in srgb, var(--surface-inset) 78%, transparent);
-  color: var(--text-secondary);
+  border-color: var(--ws-tab-border);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+  color: var(--text-primary);
 }
 
 .workspace-tab.is-active {
   z-index: 1;
-  height: var(--tab-active-h);
+  min-width: 120px;
+  height: var(--ws-tab-active-h);
   margin-block-end: -1px;
-  border-color: var(--border-default);
+  border-color: var(--ws-tab-border);
   border-block-end-color: transparent;
-  background: var(--panel-surface);
+  border-radius: 10px 10px 0 0;
+  background: var(--ws-panel-surface);
   color: var(--text-primary);
+  -webkit-backdrop-filter: blur(var(--blur-chrome)) saturate(140%);
+  backdrop-filter: blur(var(--blur-chrome)) saturate(140%);
 }
 
-/* The edge stops at the active tab because the tab overlaps it. A pair of
-   quiet outer shoulders turns that T-junction into a browser-tab curve. */
+/* The panel edge stops under the active tab because the tab overlaps it by
+   one pixel. A pair of quiet concave shoulders joins the tab's side borders
+   to that edge. The gradient is anchored at the junction corner, so each
+   direction gets its own anchoring. */
 .workspace-tab.is-active::before,
 .workspace-tab.is-active::after {
   content: '';
   position: absolute;
-  bottom: -1px;
-  width: 8px;
-  height: 8px;
+  bottom: 1px;
+  width: var(--ws-shoulder);
+  height: var(--ws-shoulder);
   pointer-events: none;
-  background: radial-gradient(
-    circle 8px at 100% 100%,
-    var(--panel-surface) 0 7px,
-    var(--border-default) 7px 8px,
-    transparent 8px
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-image: radial-gradient(
+    circle at 100% 100%,
+    var(--ws-panel-surface) 0 calc(var(--ws-shoulder) - 1px),
+    var(--ws-tab-border) calc(var(--ws-shoulder) - 1px) var(--ws-shoulder),
+    transparent var(--ws-shoulder)
   );
 }
 
@@ -185,7 +199,30 @@
 
 .workspace-tab.is-active::after {
   inset-inline-start: 100%;
-  transform: scaleX(-1);
+  background-image: radial-gradient(
+    circle at 0 100%,
+    var(--ws-panel-surface) 0 calc(var(--ws-shoulder) - 1px),
+    var(--ws-tab-border) calc(var(--ws-shoulder) - 1px) var(--ws-shoulder),
+    transparent var(--ws-shoulder)
+  );
+}
+
+[dir='rtl'] .workspace-tab.is-active::before {
+  background-image: radial-gradient(
+    circle at 0 100%,
+    var(--ws-panel-surface) 0 calc(var(--ws-shoulder) - 1px),
+    var(--ws-tab-border) calc(var(--ws-shoulder) - 1px) var(--ws-shoulder),
+    transparent var(--ws-shoulder)
+  );
+}
+
+[dir='rtl'] .workspace-tab.is-active::after {
+  background-image: radial-gradient(
+    circle at 100% 100%,
+    var(--ws-panel-surface) 0 calc(var(--ws-shoulder) - 1px),
+    var(--ws-tab-border) calc(var(--ws-shoulder) - 1px) var(--ws-shoulder),
+    transparent var(--ws-shoulder)
+  );
 }
 
 .workspace-tab.is-dragging {
@@ -200,15 +237,18 @@
   box-shadow: inset -2px 0 0 var(--brand-strong);
 }
 
+/* ---------- tab controls ---------- */
+
 .workspace-tab-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   height: 100%;
-  padding: 0 3px 0 10px;
+  padding-block: 0;
+  padding-inline: 10px 3px;
   border: 0;
-  border-radius: 8px 8px 0 0;
+  border-radius: 9px 9px 0 0;
   background: transparent;
   color: inherit;
   text-align: start;
@@ -223,7 +263,7 @@
   width: 13px;
   height: 13px;
   flex: 0 0 auto;
-  opacity: 0.72;
+  opacity: 0.68;
 }
 
 .workspace-tab.is-active .workspace-tab-icon {
@@ -236,28 +276,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-xs, 11px);
-  font-weight: 560;
-  letter-spacing: -0.05px;
+  font-size: 12.5px;
+  font-weight: 570;
+  line-height: 1.2;
+  letter-spacing: 0;
 }
 
 .workspace-tab-close {
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  margin-inline-end: 4px;
   padding: 0;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--text-tertiary);
   opacity: 0;
-  flex: 0 0 auto;
   transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 
-.workspace-tab:hover .workspace-tab-close,
 .workspace-tab.is-active .workspace-tab-close,
+.workspace-tab:hover .workspace-tab-close,
 .workspace-tab:focus-within .workspace-tab-close {
   opacity: 1;
 }
@@ -276,22 +318,25 @@
 .workspace-tabs-add {
   display: inline-grid;
   place-items: center;
-  width: 29px;
-  height: 29px;
-  margin-block-end: 3px;
+  flex: 0 0 auto;
+  width: var(--ws-add-size);
+  height: var(--ws-add-size);
+  margin-block-end: calc((var(--ws-tab-idle-h) - var(--ws-add-size)) / 2);
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: var(--text-tertiary);
-  flex: 0 0 auto;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 
 .workspace-tabs-add:hover,
 .workspace-tabs-add[aria-expanded='true'] {
-  background: var(--surface-inset);
-  border-color: var(--border-subtle);
+  border-color: color-mix(in srgb, var(--ws-tab-border) 72%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 60%, transparent);
   color: var(--text-primary);
 }
 
@@ -310,7 +355,7 @@
   overflow: auto;
   padding: 5px;
   border: 1px solid var(--border-default);
-  border-radius: 11px;
+  border-radius: 12px;
   background: var(--surface-raised);
   box-shadow: var(--elev-3);
   color: var(--text-primary);
@@ -323,24 +368,28 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-tertiary);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+[dir='rtl'] .workspace-tabs-popover-caption {
+  letter-spacing: 0;
 }
 
 .workspace-tabs-menu-item {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 30px;
+  min-height: 32px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-secondary);
   text-align: start;
-  font-size: var(--fs-xs, 11px);
+  font-size: 12px;
 }
 
 .workspace-tabs-menu-item:hover:not(:disabled),
@@ -384,11 +433,11 @@
   min-height: 32px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-secondary);
   text-align: start;
-  font-size: var(--fs-xs, 11px);
+  font-size: 12px;
 }
 
 .workspace-tabs-add-item:hover,
@@ -410,18 +459,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 560;
+  font-weight: 570;
 }
 
 .workspace-tabs-add-group {
   color: var(--text-tertiary);
-  font-size: 9px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
 .workspace-tabs-add-open {
   color: var(--brand-strong);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 650;
   white-space: nowrap;
 }
@@ -444,69 +493,76 @@
 
 @media (max-width: 900px) {
   .main-area {
-    --workspace-topbar-height: 64px;
-  }
-
-  .workspace-panel-frame {
-    --panel-gutter-x: 12px;
-    --panel-inset-x: 8px;
-    padding-top: 12px;
+    --ws-panel-radius: 16px;
+    --ws-tab-row-h: 38px;
+    --ws-tab-active-h: 35px;
+    --ws-tab-idle-h: 31px;
+    --ws-add-size: 29px;
+    --ws-tab-inset: 20px;
+    --ws-tab-gap: 5px;
+    --ws-strip-gap: 9px;
   }
 
   .workspace-tab {
-    max-width: min(170px, 46vw);
+    min-width: 98px;
+    max-width: min(170px, 40vw);
+  }
+
+  .workspace-tab.is-active {
+    min-width: 112px;
   }
 }
 
 @media (max-width: 660px) {
   .main-area {
-    --workspace-topbar-height: 59px;
-  }
-
-  .workspace-panel-frame {
-    --panel-gutter-x: 8px;
-    --panel-inset-x: 6px;
-    --tab-active-h: 37px;
-    --tab-idle-h: 31px;
-    --tab-row-h: 40px;
-    --tab-inset-x: 14px;
-    --panel-radius: 14px;
-    padding-top: 9px;
-    padding-bottom: 14px;
-  }
-
-  .workspace-tabs {
-    gap: 3px;
-  }
-
-  .workspace-tabs-strip {
-    gap: 2px;
+    --ws-panel-radius: 14px;
+    --ws-tab-row-h: 36px;
+    --ws-tab-active-h: 33px;
+    --ws-tab-idle-h: 29px;
+    --ws-add-size: 28px;
+    --ws-tab-inset: 12px;
+    --ws-tab-gap: 5px;
+    --ws-strip-gap: 8px;
+    --ws-shoulder: 7px;
   }
 
   .workspace-tab {
-    max-width: min(150px, 52vw);
+    min-width: 84px;
+    max-width: min(140px, 42vw);
+    border-radius: 8px 8px 0 0;
+  }
+
+  .workspace-tab.is-active {
+    min-width: 98px;
+    border-radius: 9px 9px 0 0;
   }
 
   .workspace-tab-button {
-    padding-inline-start: 8px;
+    gap: 5px;
+    padding-inline: 8px 2px;
+  }
+
+  .workspace-tab-icon {
+    width: 12px;
+    height: 12px;
+  }
+
+  .workspace-tab-label {
+    font-size: 12px;
   }
 
   .workspace-tab-close {
-    opacity: 1;
+    width: 16px;
+    height: 16px;
+    margin-inline-end: 2px;
   }
 
   .workspace-tabs-add {
-    width: 27px;
-    height: 27px;
+    border-radius: 8px;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .workspace-tab {
-    transition: none;
-  }
-}
-
+/* Touch devices have no hover: keep every close control reachable. */
 @media (hover: none) {
   .workspace-tab-close {
     opacity: 1;
