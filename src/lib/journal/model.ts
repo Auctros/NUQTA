@@ -86,6 +86,17 @@ export function deriveJournalMeta(content: string, fallbackTitle: string): Deriv
 }
 
 /** Re-derive searchable metadata after the Markdown source changes. */
+/**
+ * A monotonically increasing ISO timestamp for a document update. Two writes can
+ * land inside the same millisecond; returning the same string would make a stale
+ * autosave look current and silently overwrite the newer text.
+ */
+export function nextDocumentTimestamp(previous?: string, nowMs = Date.now()): string {
+  const previousMs = previous ? Date.parse(previous) : Number.NaN;
+  const ms = Number.isFinite(previousMs) && previousMs >= nowMs ? previousMs + 1 : nowMs;
+  return new Date(ms).toISOString();
+}
+
 export function refreshDocumentMeta(
   doc: JournalDocument,
   content: string,

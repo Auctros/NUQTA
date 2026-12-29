@@ -85,6 +85,7 @@ import {
   findDailyNote,
   folderSubtreeIds,
   journalId,
+  nextDocumentTimestamp,
   normalizeDocName,
   refreshDocumentMeta,
   rewriteLinksForRename,
@@ -4612,7 +4613,7 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     if (options?.expectedUpdatedAt && current.updatedAt !== options.expectedUpdatedAt) {
       return { ok: false, conflict: true, updatedAt: current.updatedAt };
     }
-    const now = new Date().toISOString();
+    const now = nextDocumentTimestamp(current.updatedAt);
     const updated = refreshDocumentMeta(current, content, now);
     let docs = state.journalDocuments;
     if (updated.title !== current.title) {
