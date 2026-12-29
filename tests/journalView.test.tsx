@@ -50,7 +50,7 @@ describe('JournalView – empty state and note creation', () => {
     expect(S().journalDocuments).toHaveLength(1);
     const titleInput = screen.getByLabelText('Document title') as HTMLInputElement;
     expect(titleInput.value).toBe('Untitled');
-    expect(screen.getByLabelText('Markdown source editor')).toBeTruthy();
+    expect(await screen.findByLabelText('Journal document editor')).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Untitled/i })).toBeTruthy();
   });
 
@@ -83,7 +83,7 @@ describe('JournalView – editing, autosave, Ctrl+S and drafts', () => {
 
   it('autosaves the draft after the debounce and saves immediately on Ctrl+S', async () => {
     const doc = seedDoc({ title: 'Draft note', content: 'Start' });
-    setPrefs({ openTabIds: [doc.id], activeDocId: doc.id, mode: 'live' });
+    setPrefs({ openTabIds: [doc.id], activeDocId: doc.id, mode: 'source' });
     await act(async () => {
       render(<JournalView />);
     });

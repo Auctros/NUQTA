@@ -254,6 +254,9 @@ export const JournalView: React.FC = () => {
   // Drop ids that no longer point at live documents (pruned after store initialises).
   useEffect(() => {
     const state = useNuqtaStore.getState();
+    // JournalView can mount one commit before the store's journal slice is
+    // populated. Pruning then would forget the tab the person just left open.
+    if (state.journalDocuments.length === 0) return;
     const live = new Map(state.journalDocuments.filter((doc) => !doc.deletedAt).map((doc) => [doc.id, doc]));
     setPrefsState((prev) => {
       const openTabIds = prev.openTabIds.filter((id) => live.has(id));
@@ -1582,7 +1585,7 @@ export const JournalView: React.FC = () => {
   void assetsVersion;
 
   const modeOptions: Array<{ id: JournalMode; label: string; icon: IconName; hint: string }> = [
-    { id: 'live', label: t('Live', 'مباشر'), icon: 'split', hint: t('Source and live preview side by side', 'المصدر والمعاينة المباشرة جنباً إلى جنب') },
+    { id: 'wysiwyg', label: t('Write', 'كتابة'), icon: 'edit', hint: t('Unified rich-text editor with live formatting', 'محرر نصي موحّد بتنسيق مباشر') },
     { id: 'source', label: t('Source', 'المصدر'), icon: 'code', hint: t('Markdown source with syntax highlighting', 'مصدر Markdown مع تظليل الصياغة') },
     { id: 'reading', label: t('Reading', 'قراءة'), icon: 'eye', hint: t('Clean read-only view', 'عرض قراءة نظيف للقراءة فقط') }
   ];

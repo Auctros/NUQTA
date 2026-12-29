@@ -76,6 +76,29 @@ export async function createJournalAssetFromFile(file: File): Promise<JournalAss
   return { asset: record };
 }
 
+/** Stable Markdown reference for an attachment. */
+export function journalAssetSrc(id: string): string {
+  return `nuqta-asset://${id}`;
+}
+
+/** Extract the attachment id from a Markdown image/link target. */
+export function journalAssetIdFromSrc(src?: string | null): string | null {
+  if (typeof src !== 'string') return null;
+  const match = /^nuqta-asset:\/\/([A-Za-z0-9_-]{4,128})$/.exec(src.trim());
+  return match ? match[1] : null;
+}
+
+/**
+ * Resolve an image target for display. Only local attachments are painted:
+ * remote and inline data images stay inert, matching the Markdown preview's
+ * privacy rule. The stable source is retained in the document either way.
+ */
+export function resolveJournalImageSrc(src?: string | null): string | null {
+  const id = journalAssetIdFromSrc(src);
+  if (id) return getJournalAsset(id)?.dataUrl ?? null;
+  return null;
+}
+
 /* -------------------------------------------------- cache + IndexedDB mirror */
 
 const assetCache = new Map<string, JournalAssetRecord>();
@@ -95,6 +118,11 @@ function subscribe(listener: () => void): () => void {
 
 export function useJournalAssetsVersion(): number {
   return useSyncExternalStore(subscribe, () => version, () => version);
+}
+
+/** Subscribe to attachment cache changes (used by the editor image node view). */
+export function subscribeJournalAssets(listener: () => void): () => void {
+  return subscribe(listener);
 }
 
 export function getJournalAsset(id: string): JournalAssetRecord | undefined {

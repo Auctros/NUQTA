@@ -136,6 +136,10 @@ describe('Deleting an art project asks through the in-app dialog', () => {
 
 describe('Journal pages save locally', () => {
   it('persists edited page content on this device', async () => {
+    localStorage.setItem(
+      'nuqta.ui.journal.v1',
+      JSON.stringify({ mode: 'source' })
+    );
     useNuqtaStore.getState().setActiveNavTab('journal');
     render(<App />);
     await settle();

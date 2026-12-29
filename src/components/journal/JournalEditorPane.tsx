@@ -8,6 +8,7 @@ import { NuqtaIcon } from '../NuqtaIcon';
 import { feedback } from '../ui';
 import type { IconName } from '../NuqtaIcon';
 import { JournalPreview } from './JournalPreview';
+import { JournalWysiwyg, type JournalWysiwygHandle } from './JournalWysiwyg';
 import {
   completeWikiLink,
   countWords,
@@ -26,6 +27,7 @@ import {
 import {
   highlightMarkdownSource,
   parseFrontmatter,
+  replaceMarkdownBody,
   toggleTaskAtIndex,
   type JournalOutlineItem
 } from '../../lib/journal/markdown';
@@ -122,17 +124,6 @@ export const JournalEditorPane: React.FC<JournalEditorPaneProps> = ({
   const pendingSelection = useRef<[number, number] | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const paneRef = useRef<HTMLElement | null>(null);
-  const [narrowLive, setNarrowLive] = useState(false);
-  useEffect(() => {
-    const el = paneRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? 0;
-      setNarrowLive(width > 0 && width < 660);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
   const [titleDraft, setTitleDraft] = useState(doc.title);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
@@ -188,9 +179,17 @@ export const JournalEditorPane: React.FC<JournalEditorPaneProps> = ({
   );
 
   const headingSample = `${doc.title}\n${parseFrontmatter(content).body.slice(0, 600)}`;
+  const wysiwygRef = useRef<JournalWysiwygHandle | null>(null);
   const dir = resolveDocDirection(doc.direction, directionPref, headingSample);
+  const handleWysiwygBody = useCallback(
+    (body: string) => {
+      onContentChange(doc.id, replaceMarkdownBody(contentRef.current, body));
+    },
+    [doc.id, onContentChange]
+  );
+
+
   const words = useMemo(() => countWords(content), [content]);
-  const livePreview = mode === 'live';
 
   /* ------------------------------------------------------------ find/replace */
   const matches = useMemo(
@@ -529,7 +528,7 @@ export const JournalEditorPane: React.FC<JournalEditorPaneProps> = ({
   useEffect(() => {
     if (!jumpRequest || jumpRequest.nonce === lastJumpNonce.current) return;
     lastJumpNonce.current = jumpRequest.nonce;
-    if (mode === 'reading' || mode === 'live') {
+    if (mode === 'reading') {
       const container = scrollRef.current;
       const headings = container?.querySelectorAll('.jv-preview h1, .jv-preview h2, .jv-preview h3, .jv-preview h4, .jv-preview h5, .jv-preview h6');
       const heading = headings?.[jumpRequest.index] as HTMLElement | undefined;
@@ -538,7 +537,7 @@ export const JournalEditorPane: React.FC<JournalEditorPaneProps> = ({
         return;
       }
     }
-    if (mode === 'source' || mode === 'live') {
+    if (mode === 'source') {
       const ta = textareaRef.current;
       if (!ta) return;
       const lines = contentRef.current.split('\n');
@@ -805,7 +804,7 @@ export const JournalEditorPane: React.FC<JournalEditorPaneProps> = ({
         </div>
       </div>
 
-      {mode !== 'reading' && (
+      {mode === 'source' && (
         <div className="jv-toolbar" role="toolbar" aria-label={t('Formatting', 'التنسيق')}>
           {formatButton('h1', t('Heading 1', 'عنوان 1'), 'heading')}
           {formatButton('h2', t('Heading 2', 'عنوان 2'), 'heading')}
@@ -876,7 +875,7 @@ export const JournalEditorPane: React.FC<JournalEditorPaneProps> = ({
         </div>
       )}
 
-      {mode !== 'reading' && findOpen && (
+      {mode === 'source' && findOpen && (
         <div className="jv-findbar" role="search" aria-label={t('Find and replace', 'بحث واستبدال')}>
           <input
             type="text"
@@ -969,15 +968,24 @@ export const JournalEditorPane: React.FC<JournalEditorPaneProps> = ({
         </div>
       )}
 
-      {mode === 'live' && (
-        <div className={`jv-live-grid ${isSplit || narrowLive ? 'is-stacked' : ''}`}>
-          <div className="jv-live-source">
-            {sourceEditor}
-          </div>
-          <div className="jv-editor-scroll" ref={scrollRef} onScroll={handlePreviewScroll}>
-            {preview}
-          </div>
-        </div>
+      {mode === 'wysiwyg' && (
+        <JournalWysiwyg
+          ref={wysiwygRef}
+          doc={doc}
+          markdown={content}
+          isAr={isAr}
+          direction={dir}
+          resolver={resolver}
+          onBodyChange={handleWysiwygBody}
+          onOutlineChange={onOutlineChange}
+          onActiveHeading={onActiveHeading}
+          onWikiLinkClick={onWikiLinkClick}
+          onCreateAsset={onCreateAsset}
+          onOpenAsset={onOpenAsset}
+          onSaveNow={() => onSaveNow(doc.id)}
+          onAttachmentDropHandled={onAttachmentDropHandled}
+          jumpRequest={jumpRequest}
+        />
       )}
     </section>
   );

@@ -470,6 +470,21 @@ export interface JournalOutlineItem {
   text: string;
 }
 
+/**
+ * Replace only the Markdown body while keeping the original frontmatter block,
+ * its delimiter style and any BOM byte-for-byte. Used by the WYSIWYG editor,
+ * which edits the body and must never rewrite YAML it did not understand.
+ */
+export function replaceMarkdownBody(source: string, body: string): string {
+  const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const text = bom ? source.slice(1) : source;
+  const split = parseFrontmatter(text);
+  if (!split.present) return `${bom}${body}`;
+  const prefix = text.slice(0, text.length - split.body.length);
+  const gap = split.body.startsWith('\n') ? '\n' : '';
+  return `${bom}${prefix}${gap}${body}`;
+}
+
 export interface RenderJournalOptions {
   resolveAssetUrl?: (id: string) => string | null;
   resolveWikiLink?: (page: string) => { status: 'resolved' | 'missing' | 'ambiguous'; id: string | null; title: string };
@@ -498,6 +513,15 @@ const ALLOWED_ATTR = [
 ];
 
 const ALLOWED_URI = /^(?:(?:(?:f|ht)tps?|mailto|tel|nuqta-asset|nuqta-wikilink):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
+
+function applyAlignmentMarkers(html: string): string {
+  return html.replace(/<(p|h[1-6])([^>]*)>([\s\S]*?)<\/\1>/g, (match, tag, attrs, inner) => {
+    const marker = /<!--\s*nq-align:(left|center|right|justify)\s*-->/i.exec(inner);
+    if (!marker) return match;
+    const clean = inner.replace(/\s*<!--\s*nq-align:(?:left|center|right|justify)\s*-->\s*/gi, '').trimEnd();
+    return `<${tag}${attrs} align="${marker[1]}">${clean}</${tag}>`;
+  });
+}
 
 function sanitizeHtml(html: string): string {
   return DOMPurify.sanitize(html, {
@@ -563,7 +587,7 @@ export function renderJournalMarkdown(
   } catch {
     rawHtml = `<p>${escapeHtml(body)}</p>`;
   }
-  const clean = sanitizeHtml(rawHtml);
+  const clean = sanitizeHtml(applyAlignmentMarkers(rawHtml));
 
   if (typeof document === 'undefined') {
     return { html: clean, outline: [], taskCount: 0 };

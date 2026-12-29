@@ -87,6 +87,11 @@ describe('journal preferences', () => {
     expect(normalizeJournalPrefs({ explorerWidth: Number.NaN }).explorerWidth).toBe(264);
   });
 
+  it('migrates the retired side-by-side live mode to WYSIWYG', () => {
+    expect(normalizeJournalPrefs({ mode: 'live' }).mode).toBe('wysiwyg');
+    expect(DEFAULT_JOURNAL_PREFS.mode).toBe('wysiwyg');
+  });
+
   it('round-trips through localStorage under nuqta.ui.* and recovers from corrupt JSON', () => {
     const next = { ...DEFAULT_JOURNAL_PREFS, mode: 'source' as const, openTabIds: ['d1'], direction: 'ltr' as const };
     writeJournalPrefs(next);

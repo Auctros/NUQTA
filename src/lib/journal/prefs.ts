@@ -2,7 +2,7 @@
  * Writing studio UI preferences. Chrome only: stored under `nuqta.ui.*` so the storage
  * engine never mirrors or backs it up as user data.
  */
-export type JournalMode = 'live' | 'source' | 'reading';
+export type JournalMode = 'wysiwyg' | 'source' | 'reading';
 export type JournalRightTab = 'outline' | 'backlinks' | 'properties';
 export type JournalDirectionPref = 'auto' | 'rtl' | 'ltr';
 
@@ -36,7 +36,7 @@ export const DEFAULT_JOURNAL_PREFS: JournalPrefs = {
   explorerCollapsed: false,
   rightPanelOpen: true,
   rightPanelTab: 'outline',
-  mode: 'live',
+  mode: 'wysiwyg',
   lineWrap: true,
   explorerWidth: 264,
   rightWidth: 288,
@@ -72,7 +72,9 @@ export function normalizeJournalPrefs(raw: unknown): JournalPrefs {
     rightPanelOpen: v.rightPanelOpen !== false,
     rightPanelTab: oneOf<JournalRightTab>(v.rightPanelTab, ['outline', 'backlinks', 'properties'], base.rightPanelTab),
     rightPanelUserPicked: v.rightPanelUserPicked === true,
-    mode: oneOf<JournalMode>(v.mode, ['live', 'source', 'reading'], base.mode),
+    // `live` was the old side-by-side source/preview mode. It now means the
+    // unified editor, so an existing preference upgrades instead of breaking.
+    mode: v.mode === 'live' ? 'wysiwyg' : oneOf<JournalMode>(v.mode, ['wysiwyg', 'source', 'reading'], base.mode),
     lineWrap: v.lineWrap !== false,
     explorerWidth: clampWidth(v.explorerWidth, base.explorerWidth),
     rightWidth: clampWidth(v.rightWidth, base.rightWidth),

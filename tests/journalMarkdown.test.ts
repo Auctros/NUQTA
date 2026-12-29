@@ -283,6 +283,14 @@ describe('renderJournalMarkdown', () => {
     expect(highlightMarkdownSource('# hi')).toContain('hi');
   });
 
+  it('applies WYSIWYG alignment markers without leaking the comment', () => {
+    const out = render('Centered **text** <!-- nq-align:center -->\n\n# Right <!-- nq-align:right -->');
+    expect(out.html).toContain('<p align="center">Centered <strong>text</strong></p>');
+    expect(out.html).toContain('<h1 align="right"');
+    expect(out.html).toContain('>Right</h1>');
+    expect(out.html).not.toContain('nq-align');
+  });
+
   it('renders GFM tables and task items', () => {
     const out = render('| a | b |\n| - | - |\n| 1 | 2 |\n\n- [ ] Task\n');
     expect(out.html).toContain('<table>');
