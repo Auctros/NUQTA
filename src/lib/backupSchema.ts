@@ -8,6 +8,9 @@ import type {
   ExpenseRecord,
   SavingsGoal,
   JournalEntry,
+  JournalDocument,
+  JournalFolder,
+  JournalAssetRecord,
   UserProfile,
   SundayRitualReview,
   HistoryAuditLogEntry,
@@ -23,6 +26,7 @@ import {
 import { isLanguageLabState, migrateLanguageLabState, type LanguageLabState } from './languageLab';
 import { isCanvasState, migrateCanvasState, type CanvasState } from './canvas/model';
 import { isCanvasAssetRecord, type CanvasAssetRecord } from './canvas/assets';
+import { isJournalAssetRecord } from './journal/assets';
 
 /**
  * Current backup file format. Bump when the shape changes and keep old readers.
@@ -31,10 +35,11 @@ import { isCanvasAssetRecord, type CanvasAssetRecord } from './canvas/assets';
  * v6 separates retained studio notes from removable package records; v7 adds Language Lab;
  * v8 adds the multi-document Canvas state (`canvas`) and its local image assets
  * (`canvasAssets`), while still accepting the legacy single-board `canvasBoard`.
- * Older files omit these keys, and a restore only replaces the sections a file
- * actually carries.
+ * v9 adds the Journal document library (`journalDocuments`, `journalFolders`,
+ * `journalAssets`). Older files omit these keys, and a restore only replaces the
+ * sections a file actually carries.
  */
-export const BACKUP_VERSION = 8;
+export const BACKUP_VERSION = 9;
 export const BACKUP_APP_ID = 'nuqta';
 
 export interface BackupData {
@@ -63,6 +68,10 @@ export interface BackupData {
   studioUserData?: StudioUserData[];
   /** Local Language Lab learning state (profiles/sessions/attempts/progress). Optional for older backups. */
   languageLab?: LanguageLabState;
+  /** Markdown-first Journal documents, folders and local attachments (v9). */
+  journalDocuments?: JournalDocument[];
+  journalFolders?: JournalFolder[];
+  journalAssets?: JournalAssetRecord[];
 }
 
 export interface BackupFile {
@@ -143,6 +152,29 @@ const GOAL_CATEGORY = ['career', 'health', 'finance', 'personal', 'intellect'];
 const GOAL_PRIORITY = ['urgent', 'high', 'medium', 'low'];
 const GOAL_TIMEFRAME = ['quarterly', 'annual', 'life'];
 const GOAL_STATUS = ['active', 'completed', 'paused', 'archived'];
+const GOAL_ENTITY_TYPES = ['task', 'habit', 'course', 'project', 'projectPhase', 'book', 'artProject'];
+const GOAL_CONTRIBUTION_MODES = ['weighted', 'informational'];
+const GOAL_PROGRESS_MODES = ['auto', 'manual', 'hybrid'];
+const GOAL_PROGRESS_EVENT_TYPES = [
+  'relationship_added',
+  'relationship_removed',
+  'relationship_updated',
+  'source_completed',
+  'source_reopened',
+  'source_removed',
+  'progress_mode_changed',
+  'manual_progress_changed',
+  'manual_weight_changed',
+  'key_result_added',
+  'key_result_updated',
+  'key_result_removed',
+  'milestone_added',
+  'milestone_completed',
+  'milestone_reopened',
+  'milestone_removed',
+  'goal_completed',
+  'goal_reopened'
+];
 
 const PROJECT_STATUS = ['planned', 'active', 'on_hold', 'completed', 'archived'];
 const PROJECT_CATEGORY = [
@@ -317,6 +349,46 @@ function isTask(v: unknown): boolean {
   return true;
 }
 
+function isCourseVideo(v: unknown): boolean {
+  return (
+    isPlainObject(v) &&
+    isNonEmptyString(v.videoId) &&
+    isString(v.title) &&
+    isNumber(v.position) &&
+    optional(isNumber)(v.durationSeconds) &&
+    optional(isString)(v.thumbnailUrl) &&
+    optional(isString)(v.channelTitle) &&
+    optional(isBoolean)(v.unavailable) &&
+    optional(isString)(v.publishedAt)
+  );
+}
+
+function isYoutubeCourse(v: unknown): boolean {
+  return (
+    isPlainObject(v) &&
+    isNonEmptyString(v.id) &&
+    isNonEmptyString(v.playlistId) &&
+    isString(v.title) &&
+    optional(isString)(v.description) &&
+    optional(isString)(v.channelTitle) &&
+    optional(isString)(v.thumbnailUrl) &&
+    Array.isArray(v.videos) &&
+    v.videos.every(isCourseVideo) &&
+    isNumber(v.itemCount) &&
+    isString(v.canonicalUrl) &&
+    isNonEmptyString(v.fetchedAt) &&
+    isNonEmptyString(v.createdAt) &&
+    isNonEmptyString(v.updatedAt) &&
+    optional(isBoolean)(v.truncated) &&
+    optional(isNonEmptyString)(v.linkedGoalId) &&
+    optional(isStringArray)(v.completedVideoIds) &&
+    optional(
+      (x) => isPlainObject(x) && Object.values(x).every(isString)
+    )(v.completedAtByVideoId) &&
+    optional(isNonEmptyString)(v.progressUpdatedAt)
+  );
+}
+
 function isKeyResult(v: unknown): boolean {
   return (
     isPlainObject(v) &&
@@ -342,6 +414,48 @@ function isGoalMilestone(v: unknown): boolean {
   );
 }
 
+function isGoalRelationshipScope(v: unknown): boolean {
+  return (
+    isPlainObject(v) &&
+    optional(isString)(v.startDate) &&
+    optional(isString)(v.endDate) &&
+    optional(isString)(v.note)
+  );
+}
+
+function isGoalRelationship(v: unknown): boolean {
+  return (
+    isPlainObject(v) &&
+    isNonEmptyString(v.id) &&
+    isNonEmptyString(v.goalId) &&
+    oneOf(GOAL_ENTITY_TYPES)(v.entityType) &&
+    isNonEmptyString(v.entityId) &&
+    isNumber(v.weight) &&
+    v.weight >= 0.1 &&
+    v.weight <= 10 &&
+    oneOf(GOAL_CONTRIBUTION_MODES)(v.contributionMode) &&
+    isBoolean(v.included) &&
+    isBoolean(v.includePriorProgress) &&
+    optional(isGoalRelationshipScope)(v.scope) &&
+    isNonEmptyString(v.createdAt) &&
+    isNonEmptyString(v.updatedAt)
+  );
+}
+
+function isGoalProgressEvent(v: unknown): boolean {
+  return (
+    isPlainObject(v) &&
+    isNonEmptyString(v.id) &&
+    oneOf(GOAL_PROGRESS_EVENT_TYPES)(v.type) &&
+    isNonEmptyString(v.timestamp) &&
+    optional(oneOf(GOAL_ENTITY_TYPES))(v.entityType) &&
+    optional(isNonEmptyString)(v.entityId) &&
+    optional(isString)(v.entityTitle) &&
+    isString(v.summaryEn) &&
+    isString(v.summaryAr)
+  );
+}
+
 function isGoal(v: unknown): boolean {
   if (!isPlainObject(v)) return false;
   if (!isNonEmptyString(v.id)) return false;
@@ -363,6 +477,21 @@ function isGoal(v: unknown): boolean {
   if (!optional(isStringArray)(v.linkedHabitIds)) return false;
   if (!optional(isStringArray)(v.linkedBookIds)) return false;
   if (!optional(isStringArray)(v.linkedArtProjectIds)) return false;
+  if (
+    !optional(
+      (x) => Array.isArray(x) && x.every((r) => isGoalRelationship(r) && (r as { goalId: string }).goalId === v.id)
+    )(v.relationships)
+  ) {
+    return false;
+  }
+  if (!optional(oneOf(GOAL_PROGRESS_MODES))(v.progressMode)) return false;
+  if (
+    !optional((x) => isNumber(x) && (x as number) >= 0 && (x as number) <= 100)(v.manualProgressPercent)
+  ) {
+    return false;
+  }
+  if (!optional((x) => isNumber(x) && (x as number) >= 0 && (x as number) <= 1)(v.manualWeight)) return false;
+  if (!optional((x) => Array.isArray(x) && x.every(isGoalProgressEvent))(v.progressHistory)) return false;
   // keyResults is required by the type; accept only a well-formed array.
   if (!Array.isArray(v.keyResults) || !v.keyResults.every(isKeyResult)) return false;
   if (!optional((x) => Array.isArray(x) && x.every(isGoalMilestone))(v.milestones)) return false;
@@ -1020,6 +1149,49 @@ function isJournalEntry(v: unknown): boolean {
   );
 }
 
+const JOURNAL_DOC_TYPES = ['markdown', 'text'];
+const JOURNAL_DIRECTIONS = ['auto', 'rtl', 'ltr'];
+
+function isJournalDocument(v: unknown): boolean {
+  if (!isPlainObject(v)) return false;
+  return (
+    isNonEmptyString(v.id) &&
+    isString(v.title) &&
+    isString(v.content) &&
+    typeof v.contentType === 'string' &&
+    JOURNAL_DOC_TYPES.includes(v.contentType) &&
+    isNonEmptyString(v.sourceFormat) &&
+    (v.folderId === null || isString(v.folderId)) &&
+    isNumber(v.sortOrder) &&
+    isString(v.createdAt) &&
+    isString(v.updatedAt) &&
+    isStringArray(v.tags) &&
+    isStringArray(v.aliases) &&
+    isPlainObject(v.frontmatter) &&
+    isBoolean(v.favorite) &&
+    isBoolean(v.pinned) &&
+    (v.archivedAt === null || isString(v.archivedAt)) &&
+    (v.deletedAt === null || isString(v.deletedAt)) &&
+    optional(isString)(v.dailyDate) &&
+    optional((d) => typeof d === 'string' && JOURNAL_DIRECTIONS.includes(d))(v.direction) &&
+    optional(isPlainObject)(v.importMetadata) &&
+    optional(isPlainObject)(v.externalFileMetadata) &&
+    optional(isString)(v.legacySourceId)
+  );
+}
+
+function isJournalFolder(v: unknown): boolean {
+  return (
+    isPlainObject(v) &&
+    isNonEmptyString(v.id) &&
+    isString(v.name) &&
+    (v.parentId === null || isString(v.parentId)) &&
+    isNumber(v.sortOrder) &&
+    isString(v.createdAt) &&
+    isString(v.updatedAt)
+  );
+}
+
 function isSundayReview(v: unknown): boolean {
   return (
     isPlainObject(v) &&
@@ -1082,6 +1254,7 @@ const LIST_VALIDATORS: Record<string, (v: unknown) => boolean> = {
   habits: isHabit,
   goals: isGoal,
   projects: isProject,
+  courses: isYoutubeCourse,
   focusSessions: isFocusSession,
   expenses: isExpense,
   savingsGoals: isSavingsGoal,
@@ -1120,8 +1293,16 @@ function findDanglingReference(data: BackupData, present: ReadonlySet<string>): 
   const goalIds = new Set(goals.map((g) => g.id));
   const taskIds = new Set((data.tasks ?? []).map((t) => t.id));
   const habitIds = new Set((data.habits ?? []).map((h) => h.id));
+  const projectIds = new Set((data.projects ?? []).map((p) => p.id));
+  const phaseIds = new Set<string>();
+  for (const project of data.projects ?? []) {
+    for (const phase of project.phases ?? []) phaseIds.add(phase.id);
+  }
+  const courseIds = new Set((data.courses ?? []).map((c) => c.id));
   const hasGoals = present.has('goals');
   const hasHabits = present.has('habits');
+  const hasProjects = present.has('projects');
+  const hasCourses = present.has('courses');
 
   // Book and art-project ids are nested inside habits, so they are only knowable when
   // the file actually carries a habits section.
@@ -1139,10 +1320,27 @@ function findDanglingReference(data: BackupData, present: ReadonlySet<string>): 
     if (hasHabits && (goal.linkedArtProjectIds ?? []).some((id) => !artProjectIds.has(id))) return 'linkedArtProjectIds';
   }
 
+  // Canonical relationship rows are the authoritative links. Each one that names an
+  // entity whose section is present in this file must resolve inside the same file.
+  for (const goal of goals) {
+    for (const rel of goal.relationships ?? []) {
+      if (rel.goalId !== goal.id) return 'relationships';
+      let resolved = true;
+      if (rel.entityType === 'task') resolved = !present.has('tasks') || taskIds.has(rel.entityId);
+      else if (rel.entityType === 'habit') resolved = !present.has('habits') || habitIds.has(rel.entityId);
+      else if (rel.entityType === 'book') resolved = !hasHabits || bookIds.has(rel.entityId);
+      else if (rel.entityType === 'artProject') resolved = !hasHabits || artProjectIds.has(rel.entityId);
+      else if (rel.entityType === 'project') resolved = !hasProjects || projectIds.has(rel.entityId);
+      else if (rel.entityType === 'projectPhase') resolved = !hasProjects || phaseIds.has(rel.entityId);
+      else if (rel.entityType === 'course') resolved = !hasCourses || courseIds.has(rel.entityId);
+      else resolved = false;
+      if (!resolved) return 'relationships';
+    }
+  }
+
   // Projects own their goal links, and steps reference tasks. Both must resolve inside
   // the same file so a restore cannot leave a project pointing at a goal or task that
   // does not exist.
-  const hasProjects = present.has('projects');
   if (hasProjects) {
     for (const project of data.projects ?? []) {
       if (present.has('goals') && (project.goalIds ?? []).some((id) => !goalIds.has(id))) return 'goalIds';
@@ -1155,7 +1353,6 @@ function findDanglingReference(data: BackupData, present: ReadonlySet<string>): 
   }
   if (present.has('tasks')) {
     // A task names the project it executes for; that project must be in the file.
-    const projectIds = new Set((data.projects ?? []).map((p) => p.id));
     if (hasProjects) {
       for (const task of data.tasks ?? []) {
         if (task.projectId !== undefined && !projectIds.has(task.projectId)) return 'projectId';
@@ -1164,9 +1361,14 @@ function findDanglingReference(data: BackupData, present: ReadonlySet<string>): 
   }
 
   if (hasGoals) {
-    const linked = (e: { linkedGoalId?: string } | FocusSession) => (e as { linkedGoalId?: string }).linkedGoalId;
-    for (const entity of [...(data.tasks ?? []), ...(data.habits ?? []), ...(data.focusSessions ?? [])]) {
-      const id = linked(entity);
+    const linkedGoalCarriers: unknown[] = [
+      ...(data.tasks ?? []),
+      ...(data.habits ?? []),
+      ...(data.focusSessions ?? []),
+      ...(hasCourses ? (data.courses ?? []) : [])
+    ];
+    for (const entity of linkedGoalCarriers) {
+      const id = (entity as { linkedGoalId?: string }).linkedGoalId;
       if (id !== undefined && !isKnownGoal(id, goalIds)) return 'linkedGoalId';
     }
     for (const habit of data.habits ?? []) {
@@ -1321,6 +1523,44 @@ export function parseBackup(jsonString: string): ParseBackupResult {
     const migrated = migrateLanguageLabState(source.languageLab);
     if (!migrated || !isLanguageLabState(migrated)) return { ok: false, error: 'invalid_section', section: 'languageLab' };
     data.languageLab = migrated;
+  }
+
+  if (source.journalDocuments !== undefined) {
+    if (!Array.isArray(source.journalDocuments) || !source.journalDocuments.every(isJournalDocument)) {
+      return { ok: false, error: 'invalid_section', section: 'journalDocuments' };
+    }
+    const ids = new Set<string>();
+    for (const doc of source.journalDocuments) {
+      if (ids.has(doc.id)) return { ok: false, error: 'invalid_section', section: 'journalDocuments' };
+      ids.add(doc.id);
+    }
+    data.journalDocuments = source.journalDocuments as JournalDocument[];
+  }
+
+  if (source.journalFolders !== undefined) {
+    if (!Array.isArray(source.journalFolders) || !source.journalFolders.every(isJournalFolder)) {
+      return { ok: false, error: 'invalid_section', section: 'journalFolders' };
+    }
+    const ids = new Set<string>();
+    for (const folder of source.journalFolders) {
+      if (ids.has(folder.id) || (folder.parentId !== null && folder.parentId === folder.id)) {
+        return { ok: false, error: 'invalid_section', section: 'journalFolders' };
+      }
+      ids.add(folder.id);
+    }
+    data.journalFolders = source.journalFolders as JournalFolder[];
+  }
+
+  if (source.journalAssets !== undefined) {
+    if (!Array.isArray(source.journalAssets) || !source.journalAssets.every(isJournalAssetRecord)) {
+      return { ok: false, error: 'invalid_section', section: 'journalAssets' };
+    }
+    const ids = new Set<string>();
+    for (const asset of source.journalAssets) {
+      if (ids.has(asset.id)) return { ok: false, error: 'invalid_section', section: 'journalAssets' };
+      ids.add(asset.id);
+    }
+    data.journalAssets = source.journalAssets as JournalAssetRecord[];
   }
 
   if (data.studioInstallations !== undefined) {

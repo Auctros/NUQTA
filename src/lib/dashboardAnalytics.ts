@@ -5,8 +5,10 @@ import {
   Habit,
   HealthMetric,
   JournalEntry,
+  Project,
   SavingsGoal,
-  Task
+  Task,
+  YoutubeCourse
 } from '../types';
 import { addDaysToKey, isDateKey, localDateKey, localDayFrom, parseDateKey } from './dateKey';
 import { evaluateGoalProgress, GoalIntelligenceSummary } from './goalProgressEngine';
@@ -24,6 +26,9 @@ export interface DashboardAnalyticsInput {
   savingsGoals: SavingsGoal[];
   journalEntries: JournalEntry[];
   energyScore: number;
+  /** Optional so existing callers/tests keep working; when present, goal progress resolves course/project sources. */
+  courses?: YoutubeCourse[];
+  projects?: Project[];
 }
 
 export type TrendMetricId =
@@ -458,7 +463,8 @@ export function computeDashboardKPIs(
   const bestStreak = activeHabits.reduce((max, h) => Math.max(max, h.currentStreak || 0), 0);
 
   // 3. Goal Progress (Actual outcome vs execution via goalProgressEngine)
-  const evaluatedGoals = activeGoals.map((g) => evaluateGoalProgress(g, input.tasks, input.habits));
+  const goalContext = { courses: input.courses, projects: input.projects };
+  const evaluatedGoals = activeGoals.map((g) => evaluateGoalProgress(g, input.tasks, input.habits, goalContext));
   const avgOutcomePercent =
     evaluatedGoals.length > 0
       ? Math.round(evaluatedGoals.reduce((sum, g) => sum + g.outcomeProgressPercent, 0) / evaluatedGoals.length)
@@ -1580,7 +1586,10 @@ export function buildGoalsOverview(input: DashboardAnalyticsInput): GoalMileston
   const activeGoals = input.goals.filter((g) => g.status === 'active');
   return activeGoals
     .map((goal) => {
-      const summary = evaluateGoalProgress(goal, input.tasks, input.habits);
+      const summary = evaluateGoalProgress(goal, input.tasks, input.habits, {
+        courses: input.courses,
+        projects: input.projects
+      });
       const nextMilestone = (goal.milestones || []).find((m) => !m.isCompleted);
       return {
         goal,
@@ -1607,7 +1616,10 @@ export function buildLifeConnections(input: DashboardAnalyticsInput): LifeConnec
   let totalLinksCount = 0;
 
   for (const goal of activeGoals) {
-    const summary = evaluateGoalProgress(goal, input.tasks, input.habits);
+    const summary = evaluateGoalProgress(goal, input.tasks, input.habits, {
+      courses: input.courses,
+      projects: input.projects
+    });
     const listedTasks = new Set(goal.linkedTaskIds || []);
     const linkedTasks = activeTasks.filter((t) =>
       t.linkedGoalId !== undefined ? t.linkedGoalId === goal.id : listedTasks.has(t.id)

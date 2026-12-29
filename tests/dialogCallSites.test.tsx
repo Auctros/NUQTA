@@ -140,13 +140,16 @@ describe('Journal pages save locally', () => {
     render(<App />);
     await settle();
 
-    const editor = screen.getByLabelText(/Journal page content/i);
-    editor.innerHTML = '<p>Finished the draft</p>';
-    fireEvent.input(editor);
+    fireEvent.click(screen.getAllByRole('button', { name: /New note/i })[0]);
+    const editor = await screen.findByLabelText(/Markdown source editor/i);
+    fireEvent.change(editor, { target: { value: '# Finished the draft\n\nSaved locally.' } });
 
-    await waitFor(() => {
-      const pages = JSON.parse(localStorage.getItem('nuqta_notion_journal_v2') || '[]');
-      expect(pages[0]?.body).toContain('Finished the draft');
-    });
+    await waitFor(
+      () => {
+        const docs = JSON.parse(localStorage.getItem('nuqta_journal_documents_v1') || '[]');
+        expect(docs.some((doc: { content?: string }) => doc.content?.includes('Finished the draft'))).toBe(true);
+      },
+      { timeout: 4000 }
+    );
   });
 });

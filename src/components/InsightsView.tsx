@@ -68,6 +68,8 @@ export const InsightsView: React.FC = () => {
     expenses,
     savingsGoals,
     journalEntries,
+    courses,
+    projects,
     profile,
     setActiveNavTab,
     setSundayRitualOpen
@@ -87,8 +89,8 @@ export const InsightsView: React.FC = () => {
   const [trendMetric, setTrendMetric] = useState<TrendMetric>('activeMinutes');
 
   const input: InsightsInput = useMemo(
-    () => ({ tasks, habits, goals, focusSessions, healthMetrics, expenses, savingsGoals, journalEntries }),
-    [tasks, habits, goals, focusSessions, healthMetrics, expenses, savingsGoals, journalEntries]
+    () => ({ tasks, habits, goals, focusSessions, healthMetrics, expenses, savingsGoals, journalEntries, courses, projects }),
+    [tasks, habits, goals, focusSessions, healthMetrics, expenses, savingsGoals, journalEntries, courses, projects]
   );
 
   const report = useMemo(() => computeInsightsReport(range, input, isAr), [range, input, isAr]);

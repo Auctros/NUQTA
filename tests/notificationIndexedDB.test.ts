@@ -84,7 +84,7 @@ describe('IndexedDB notification store upgrade', () => {
     legacy.close();
 
     const db = await openNuqtaDB();
-    expect(db.version).toBe(11);
+    expect(db.version).toBe(12);
     expect(db.objectStoreNames.contains(STORES.LANGUAGE_LAB)).toBe(true);
     expect(db.objectStoreNames.contains(STORES.STUDIO_USER_DATA)).toBe(true);
     expect(db.objectStoreNames.contains(STORES.CANVAS_ASSETS)).toBe(true);
@@ -119,7 +119,7 @@ describe('IndexedDB notification store upgrade', () => {
     legacy.close();
 
     const db = await openNuqtaDB();
-    expect(db.version).toBe(11);
+    expect(db.version).toBe(12);
     expect(db.objectStoreNames.contains(STORES.LANGUAGE_LAB)).toBe(true);
     expect(db.objectStoreNames.contains(STORES.CANVAS_ASSETS)).toBe(true);
     expect(db.objectStoreNames.contains(STORES.GOOGLE_CALENDAR)).toBe(true);

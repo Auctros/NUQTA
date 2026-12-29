@@ -1,6 +1,6 @@
 import { localDateKey } from './dateKey';
 import { dayOfWeek, weekDayLabel } from './week';
-import { Task, Habit, Goal, FocusSession, MuscleMovement, ArtMedium } from '../types';
+import { Task, Habit, Goal, FocusSession, MuscleMovement, ArtMedium, Project, YoutubeCourse } from '../types';
 import { IconName } from '../components/NuqtaIcon';
 import { evaluateGoalProgress } from './goalProgressEngine';
 
@@ -133,7 +133,8 @@ export function computeLifeIntelligence(
   habits: Habit[],
   goals: Goal[],
   focusSessions: FocusSession[],
-  isAr: boolean
+  isAr: boolean,
+  context?: { projects?: Project[]; courses?: YoutubeCourse[] }
 ): LifeIntelligenceReport {
   const now = new Date();
   const todayStr = localDateKey(now);
@@ -387,7 +388,10 @@ export function computeLifeIntelligence(
   // 7. GOALS & OKRs AGGREGATION
   const activeGoals = goals.filter((g) => g.status === 'active');
   const evaluatedActiveGoals = activeGoals.map((g) => {
-    const intel = evaluateGoalProgress(g, tasks, habits);
+    const intel = evaluateGoalProgress(g, tasks, habits, {
+      projects: context?.projects,
+      courses: context?.courses
+    });
     const recentEventsInPeriod = intel.contributions.filter((c) => currentDatesSet.has(c.date)).length;
     return {
       goalId: g.id,

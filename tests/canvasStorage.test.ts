@@ -125,7 +125,7 @@ describe('Canvas backup and restore', () => {
     const parsed = parseBackup(file);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.version).toBe(8);
+    expect(parsed.version).toBe(9);
     expect(parsed.data.canvas).toEqual(state);
     expect(parsed.data.canvasAssets).toEqual([asset]);
     expect(parsed.data.canvasBoard).toBeUndefined();
@@ -136,7 +136,7 @@ describe('Canvas backup and restore', () => {
     expect(NuqtaStorageEngine.getCanvasState().canvases).toEqual([]);
     expect(listCachedCanvasAssets()).toEqual([]);
 
-    expect(NuqtaStorageEngine.importBackup(file)).toMatchObject({ ok: true, version: 8 });
+    expect(NuqtaStorageEngine.importBackup(file)).toMatchObject({ ok: true, version: 9 });
     const restored = NuqtaStorageEngine.getCanvasState();
     expect(restored).toEqual(state);
     expect(getCanvasAssetDataUrl('asset-1')).toBe(asset.dataUrl);

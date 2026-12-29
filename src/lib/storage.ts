@@ -8,6 +8,9 @@ import {
   ExpenseRecord,
   SavingsGoal,
   JournalEntry,
+  JournalDocument,
+  JournalFolder,
+  JournalAssetRecord,
   UserProfile,
   SundayRitualReview,
   HistoryAuditLogEntry,
@@ -62,6 +65,12 @@ import {
   isGoogleCalendarCache,
   type GoogleCalendarCache
 } from './integrations/googleCalendar/model';
+import {
+  hydrateJournalAssets,
+  listCachedJournalAssets,
+  registerJournalAssets,
+  replaceJournalAssets
+} from './journal/assets';
 
 /** Kept importable from here for backward compatibility; the implementation lives in dateKey.ts. */
 export { localDateKey } from './dateKey';
@@ -87,6 +96,9 @@ const STORAGE_KEYS = {
   EXPENSES: 'nuqta_expenses_v1',
   SAVINGS: 'nuqta_savings_v1',
   JOURNAL: 'nuqta_journal_v1',
+  JOURNAL_DOCUMENTS: 'nuqta_journal_documents_v1',
+  JOURNAL_FOLDERS: 'nuqta_journal_folders_v1',
+  JOURNAL_MIGRATIONS: 'nuqta_journal_migrations_v1',
   PROFILE: 'nuqta_profile_v1',
   SUNDAY_REVIEWS: 'nuqta_sunday_reviews_v1',
   HISTORY_AUDIT: 'nuqta_history_audit_v1',
@@ -593,6 +605,48 @@ export class NuqtaStorageEngine {
     return persist(STORAGE_KEYS.JOURNAL, entries, () => NuqtaIndexedDB.replaceAll(STORES.JOURNAL, entries));
   }
 
+  // Journal & Writing studio (Markdown-first documents; local-only like notifications)
+  static getJournalDocuments(): JournalDocument[] {
+    return readValue(STORAGE_KEYS.JOURNAL_DOCUMENTS, asList<JournalDocument>, isRecordList);
+  }
+  static saveJournalDocuments(documents: JournalDocument[]): boolean {
+    return persist(STORAGE_KEYS.JOURNAL_DOCUMENTS, documents, () =>
+      NuqtaIndexedDB.replaceAll(STORES.JOURNAL_DOCUMENTS, documents)
+    );
+  }
+  static getJournalFolders(): JournalFolder[] {
+    return readValue(STORAGE_KEYS.JOURNAL_FOLDERS, asList<JournalFolder>, isRecordList);
+  }
+  static saveJournalFolders(folders: JournalFolder[]): boolean {
+    return persist(STORAGE_KEYS.JOURNAL_FOLDERS, folders, () =>
+      NuqtaIndexedDB.replaceAll(STORES.JOURNAL_FOLDERS, folders)
+    );
+  }
+  static getJournalMigrations(): { legacyPagesMigrated?: boolean; legacyEntriesMigrated?: boolean } {
+    return readValue(STORAGE_KEYS.JOURNAL_MIGRATIONS, () => ({}), isPlainObject);
+  }
+  static saveJournalMigrations(migrations: { legacyPagesMigrated?: boolean; legacyEntriesMigrated?: boolean }): boolean {
+    return persist(STORAGE_KEYS.JOURNAL_MIGRATIONS, migrations, () =>
+      NuqtaIndexedDB.put(STORES.META, { id: 'journal_migrations', ...migrations })
+    );
+  }
+  /** Local Journal attachments cached in memory (hydrated at boot). */
+  static getJournalAssets(): JournalAssetRecord[] {
+    return listCachedJournalAssets();
+  }
+
+  /** Read the old standalone Journal view pages (HTML) once so they can be migrated. */
+  static getLegacyNotionJournalPages(): Array<{ id?: string; title?: string; body?: string; updated?: string; favorite?: boolean }> {
+    try {
+      const raw = localStorage.getItem('nuqta_notion_journal_v2');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((p) => p && typeof p === 'object') : [];
+    } catch {
+      return [];
+    }
+  }
+
   // Profile
   static getProfile(): UserProfile {
     const stored = readValue<UserProfile | null>(STORAGE_KEYS.PROFILE, () => null, isPlainObject);
@@ -901,6 +955,9 @@ export class NuqtaStorageEngine {
       expenses: this.getExpenses(),
       savingsGoals: this.getSavingsGoals(),
       journalEntries: this.getJournalEntries(),
+      journalDocuments: this.getJournalDocuments(),
+      journalFolders: this.getJournalFolders(),
+      ...(this.getJournalAssets().length > 0 ? { journalAssets: this.getJournalAssets() } : {}),
       profile: this.getProfile(),
       sundayReviews: this.getSundayReviews(),
       historyAuditLogs: this.getHistoryAuditLogs(),
@@ -979,6 +1036,8 @@ export class NuqtaStorageEngine {
       [STORAGE_KEYS.META, nextMeta]
     ];
     if (data.courses !== undefined) entries.push([STORAGE_KEYS.COURSES, data.courses]);
+    if (data.journalDocuments !== undefined) entries.push([STORAGE_KEYS.JOURNAL_DOCUMENTS, data.journalDocuments]);
+    if (data.journalFolders !== undefined) entries.push([STORAGE_KEYS.JOURNAL_FOLDERS, data.journalFolders]);
     if (data.canvas !== undefined) entries.push([STORAGE_KEYS.CANVAS, data.canvas]);
     else if (data.canvasBoard !== undefined) entries.push([STORAGE_KEYS.CANVAS, data.canvasBoard]);
     if (data.languageLab !== undefined) entries.push([STORAGE_KEYS.LANGUAGE_LAB, data.languageLab]);
@@ -1015,6 +1074,10 @@ export class NuqtaStorageEngine {
       registerCanvasAssets(data.canvasAssets);
       void replaceCanvasAssets(data.canvasAssets);
     }
+    if (data.journalAssets !== undefined) {
+      registerJournalAssets(data.journalAssets);
+      void replaceJournalAssets(data.journalAssets);
+    }
     void this.refreshMirror({ ...data, profile, studioInstallations, studioUserData }, nextMeta);
     return true;
   }
@@ -1034,6 +1097,15 @@ export class NuqtaStorageEngine {
       NuqtaIndexedDB.replaceAll(STORES.SUNDAY_REVIEWS, data.sundayReviews),
       NuqtaIndexedDB.replaceAll(STORES.HISTORY_AUDIT, data.historyAuditLogs),
       NuqtaIndexedDB.replaceAll(STORES.COURSES, data.courses ?? this.getCourses()),
+      ...(data.journalDocuments !== undefined
+        ? [NuqtaIndexedDB.replaceAll(STORES.JOURNAL_DOCUMENTS, data.journalDocuments)]
+        : []),
+      ...(data.journalFolders !== undefined
+        ? [NuqtaIndexedDB.replaceAll(STORES.JOURNAL_FOLDERS, data.journalFolders)]
+        : []),
+      ...(data.journalAssets !== undefined
+        ? [NuqtaIndexedDB.replaceAll(STORES.JOURNAL_ASSETS, data.journalAssets)]
+        : []),
       ...(data.canvas !== undefined
         ? [NuqtaIndexedDB.replaceAll(STORES.CANVAS, [{ id: 'primary', ...data.canvas }])]
         : data.canvasBoard !== undefined
@@ -1148,19 +1220,42 @@ export class NuqtaStorageEngine {
     return writeRaw(STORAGE_KEYS.GOOGLE_CALENDAR, JSON.stringify(cache));
   }
 
+  static async recoverJournalFromMirrorIfNeeded(): Promise<boolean> {
+    let missingDocs = false;
+    let missingFolders = false;
+    try {
+      missingDocs = localStorage.getItem(STORAGE_KEYS.JOURNAL_DOCUMENTS) === null;
+      missingFolders = localStorage.getItem(STORAGE_KEYS.JOURNAL_FOLDERS) === null;
+    } catch {
+      return false;
+    }
+    let recovered = false;
+    if (missingDocs) {
+      const docs = await NuqtaIndexedDB.getAll<JournalDocument>(STORES.JOURNAL_DOCUMENTS);
+      if (docs.length > 0 && isRecordList(docs)) recovered = writeRaw(STORAGE_KEYS.JOURNAL_DOCUMENTS, JSON.stringify(docs)) || recovered;
+    }
+    if (missingFolders) {
+      const folders = await NuqtaIndexedDB.getAll<JournalFolder>(STORES.JOURNAL_FOLDERS);
+      if (folders.length > 0 && isRecordList(folders)) recovered = writeRaw(STORAGE_KEYS.JOURNAL_FOLDERS, JSON.stringify(folders)) || recovered;
+    }
+    if (missingDocs || missingFolders) void hydrateJournalAssets();
+    return recovered;
+  }
+
   static async recoverFromMirrorIfNeeded(): Promise<boolean> {
     const metaState = readMetaState();
     if (metaState.status === 'ok') {
-      const [courses, canvas, studios, studioUserData, languageLab, googleCalendar] = await Promise.all([
+      const [courses, canvas, studios, studioUserData, languageLab, googleCalendar, journal] = await Promise.all([
         this.recoverCoursesFromMirrorIfNeeded(),
         this.recoverCanvasFromMirrorIfNeeded(),
         this.recoverStudioInstallationsFromMirrorIfNeeded(),
         this.recoverStudioUserDataFromMirrorIfNeeded(),
         this.recoverLanguageLabFromMirrorIfNeeded(),
-        this.recoverGoogleCalendarFromMirrorIfNeeded()
+        this.recoverGoogleCalendarFromMirrorIfNeeded(),
+        this.recoverJournalFromMirrorIfNeeded()
       ]);
       this.migrateStudioInstallationData();
-      return courses || canvas || studios || studioUserData || languageLab || googleCalendar;
+      return courses || canvas || studios || studioUserData || languageLab || googleCalendar || journal;
     }
 
     // A corrupt/missing metadata record alone is NOT proof that localStorage lost its
@@ -1173,22 +1268,23 @@ export class NuqtaStorageEngine {
           detail: 'unreadable metadata with localStorage data still present; recovery skipped to preserve it'
         });
       }
-      const [courses, canvas, studios, studioUserData, languageLab, googleCalendar] = await Promise.all([
+      const [courses, canvas, studios, studioUserData, languageLab, googleCalendar, journal] = await Promise.all([
         this.recoverCoursesFromMirrorIfNeeded(),
         this.recoverCanvasFromMirrorIfNeeded(),
         this.recoverStudioInstallationsFromMirrorIfNeeded(),
         this.recoverStudioUserDataFromMirrorIfNeeded(),
         this.recoverLanguageLabFromMirrorIfNeeded(),
-        this.recoverGoogleCalendarFromMirrorIfNeeded()
+        this.recoverGoogleCalendarFromMirrorIfNeeded(),
+        this.recoverJournalFromMirrorIfNeeded()
       ]);
       this.migrateStudioInstallationData();
-      return courses || canvas || studios || studioUserData || languageLab || googleCalendar;
+      return courses || canvas || studios || studioUserData || languageLab || googleCalendar || journal;
     }
 
     const metaRows = await NuqtaIndexedDB.getAll<StorageMeta & { id: string }>(STORES.META);
     if (metaRows.length === 0) return false;
 
-    const [tasks, habits, goals, projects, focusSessions, health, expenses, savingsGoals, journalEntries, profiles, sundayReviews, historyAuditLogs, courses, canvasRows, studioInstallations, studioUserData, languageLabRows] =
+    const [tasks, habits, goals, projects, focusSessions, health, expenses, savingsGoals, journalEntries, profiles, sundayReviews, historyAuditLogs, courses, canvasRows, studioInstallations, studioUserData, languageLabRows, journalDocuments, journalFolders, journalAssets] =
       await Promise.all([
         NuqtaIndexedDB.getAll<Task>(STORES.TASKS),
         NuqtaIndexedDB.getAll<Habit>(STORES.HABITS),
@@ -1206,7 +1302,10 @@ export class NuqtaStorageEngine {
         NuqtaIndexedDB.getAll<Record<string, unknown>>(STORES.CANVAS),
         NuqtaIndexedDB.getAll<StudioInstallation>(STORES.STUDIO_INSTALLS),
         NuqtaIndexedDB.getAll<StudioUserData>(STORES.STUDIO_USER_DATA),
-        NuqtaIndexedDB.getAll<any>(STORES.LANGUAGE_LAB)
+        NuqtaIndexedDB.getAll<any>(STORES.LANGUAGE_LAB),
+        NuqtaIndexedDB.getAll<JournalDocument>(STORES.JOURNAL_DOCUMENTS),
+        NuqtaIndexedDB.getAll<JournalFolder>(STORES.JOURNAL_FOLDERS),
+        NuqtaIndexedDB.getAll<JournalAssetRecord>(STORES.JOURNAL_ASSETS)
       ]);
     const canvasRow = canvasRows.find((row) => row && row.id === 'primary') ?? canvasRows[0];
     let canvasBoard: NonNullable<BackupData['canvasBoard']> | undefined;
@@ -1243,7 +1342,9 @@ export class NuqtaStorageEngine {
       (canvasState !== undefined && canvasState.canvases.some((doc) => doc.elements.length > 0)) ||
       profiles.length > 0 ||
       sundayReviews.length > 0 ||
-      historyAuditLogs.length > 0;
+      historyAuditLogs.length > 0 ||
+      journalDocuments.length > 0 ||
+      journalFolders.length > 0;
     if (!mirrorHasData) return googleCalendarRecovered;
 
     const healthMetrics: Record<string, HealthMetric> = {};
@@ -1270,6 +1371,9 @@ export class NuqtaStorageEngine {
       sundayReviews,
       historyAuditLogs,
       courses,
+      ...(isRecordList(journalDocuments) ? { journalDocuments } : {}),
+      ...(isRecordList(journalFolders) ? { journalFolders } : {}),
+      ...(journalAssets.length > 0 ? { journalAssets } : {}),
       ...(canvasState ? { canvas: canvasState } : {}),
       ...(canvasBoard ? { canvasBoard } : {}),
       ...(isStudioInstallations(studioInstallations) ? { studioInstallations } : {}),

@@ -15,6 +15,8 @@ export const GoalsView: React.FC = () => {
     goals,
     tasks,
     habits,
+    courses,
+    projects,
     createGoal,
     updateGoal,
     deleteGoal,
@@ -127,7 +129,7 @@ export const GoalsView: React.FC = () => {
   // Evaluate goals intelligence
   const evaluatedGoals = goals.map((g) => ({
     goal: g,
-    intel: evaluateGoalProgress(g, tasks, habits)
+    intel: evaluateGoalProgress(g, tasks, habits, { courses, projects })
   }));
 
   const filtered = evaluatedGoals.filter(({ goal, intel }) => {
@@ -384,9 +386,18 @@ export const GoalsView: React.FC = () => {
                       </span>
                     </div>
 
-                    <span className="text-lg font-mono font-bold text-accent">
-                      {intel.overallProgressPercent}%
-                    </span>
+                    <div className="text-end shrink-0 space-y-0.5">
+                      <span className="block text-lg font-mono font-bold text-accent" aria-label={isAr ? 'التقدم الكلي' : 'Overall progress'}>
+                        {intel.hasProgressData ? `${intel.overallProgressPercent}%` : '—'}
+                      </span>
+                      <span className="block text-[9px] px-1.5 py-0.5 rounded-full border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] text-[var(--brand-strong)] font-semibold">
+                        {intel.progressMode === 'hybrid'
+                          ? isAr ? 'مختلط' : 'Hybrid'
+                          : intel.progressMode === 'manual'
+                            ? isAr ? 'يدوي' : 'Manual'
+                            : isAr ? 'تلقائي' : 'Auto'}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Title & Description */}
@@ -401,41 +412,63 @@ export const GoalsView: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Progress Bars: Outcome vs Execution */}
-                  <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between text-[11px] font-mono">
-                      <span className="text-[var(--tone-success)] font-medium flex items-center gap-1">
-                        <NuqtaIcon name="target" className="w-3.5 h-3.5" />
-                        <span>{isAr ? 'النتائج:' : 'Outcome:'} {intel.outcomeProgressPercent}%</span>
-                      </span>
-                      <span className="text-[var(--tone-info)] font-medium flex items-center gap-1">
-                        <NuqtaIcon name="activity" className="w-3.5 h-3.5" />
-                        <span>{isAr ? 'التنفيذ:' : 'Execution:'} {intel.executionProgressPercent}%</span>
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="w-full bg-[var(--surface-chip)] rounded-full h-2 overflow-hidden border border-[var(--border-subtle)]" title={isAr ? 'نسبة النتائج الرئيسية' : 'Outcome Key Results Progress'}>
-                        <div
-                          className="bg-[var(--tone-success)] h-full rounded-full transition-all duration-500"
-                          style={{ width: `${intel.outcomeProgressPercent}%` }}
-                        />
+                  {/* Progress: honest empty state instead of a fabricated 0% */}
+                  {intel.hasProgressData ? (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-[11px] font-mono">
+                        <span className="text-[var(--tone-success)] font-medium flex items-center gap-1">
+                          <NuqtaIcon name="target" className="w-3.5 h-3.5" />
+                          <span>
+                            {isAr ? 'النتائج:' : 'Outcome:'}{' '}
+                            {intel.channels.outcome ? `${intel.channels.outcome.percent}%` : '—'}
+                          </span>
+                        </span>
+                        <span className="text-[var(--tone-info)] font-medium flex items-center gap-1">
+                          <NuqtaIcon name="activity" className="w-3.5 h-3.5" />
+                          <span>
+                            {isAr ? 'التنفيذ:' : 'Execution:'}{' '}
+                            {intel.channels.execution
+                              ? `${intel.channels.execution.percent}%`
+                              : intel.channels.consistency
+                                ? `${intel.channels.consistency.percent}%`
+                                : '—'}
+                          </span>
+                        </span>
                       </div>
-                      <div className="w-full bg-[var(--surface-chip)] rounded-full h-2 overflow-hidden border border-[var(--border-subtle)]" title={isAr ? 'نسبة تنفيذ المهام وانتظام العادات' : 'Execution (Tasks & Habits) Progress'}>
-                        <div
-                          className="bg-[var(--tone-info)] h-full rounded-full transition-all duration-500"
-                          style={{ width: `${intel.executionProgressPercent}%` }}
-                        />
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="w-full bg-[var(--surface-chip)] rounded-full h-2 overflow-hidden border border-[var(--border-subtle)]" title={isAr ? 'نسبة النتائج الرئيسية' : 'Outcome Key Results Progress'}>
+                          <div
+                            className="bg-[var(--tone-success)] h-full rounded-full transition-all duration-500"
+                            style={{ width: `${intel.channels.outcome?.percent ?? 0}%` }}
+                          />
+                        </div>
+                        <div className="w-full bg-[var(--surface-chip)] rounded-full h-2 overflow-hidden border border-[var(--border-subtle)]" title={isAr ? 'نسبة تنفيذ المهام وانتظام العادات' : 'Execution (Tasks & Habits) Progress'}>
+                          <div
+                            className="bg-[var(--tone-info)] h-full rounded-full transition-all duration-500"
+                            style={{ width: `${intel.channels.execution?.percent ?? intel.channels.consistency?.percent ?? 0}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[10px] text-muted font-mono">
+                        <span>{intel.progressCalculationMethod}</span>
+                        <span>
+                          {intel.milestonesTotal > 0 && `${intel.milestonesCompleted}/${intel.milestonesTotal} ${isAr ? 'مراحل' : 'milestones'}`}
+                        </span>
                       </div>
                     </div>
-
-                    <div className="flex items-center justify-between text-[10px] text-muted font-mono">
-                      <span>{intel.progressCalculationMethod}</span>
-                      <span>
-                        {intel.milestonesTotal > 0 && `${intel.milestonesCompleted}/${intel.milestonesTotal} ${isAr ? 'مراحل' : 'milestones'}`}
-                      </span>
+                  ) : (
+                    <div className="rounded-[var(--r-md)] border border-dashed border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+                      {intel.items.length > 0
+                        ? isAr
+                          ? 'العمل المرتبط موجود لكن لا توجد بيانات قابلة للقياس بعد — لن نعرض 0% كتقدم.'
+                          : 'Work is linked, but there is no measurable data yet — 0% is not shown as progress.'
+                        : isAr
+                          ? 'لا توجد خطة أو أدلة بعد — أضف نتائج رئيسية أو مراحل أو اربط عملاً حقيقياً.'
+                          : 'No plan or evidence yet — add Key Results or milestones, or link real work.'}
                     </div>
-                  </div>
+                  )}
 
                   {/* Key Results Live Pills */}
                   {intel.evaluatedKrs.length > 0 && (
@@ -481,6 +514,23 @@ export const GoalsView: React.FC = () => {
                     {intel.linkedArtProjectsCount > 0 && (
                       <span className="px-2 py-0.5 rounded bg-[var(--surface-inset)] text-[var(--tone-purple)] border border-[var(--border-strong)]">
                         {intel.linkedArtProjectsCount} {isAr ? 'مشاريع فنية' : 'art projects'}
+                      </span>
+                    )}
+                    {intel.linkedCoursesCount > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-[var(--surface-inset)] text-[var(--text-primary)] border border-[var(--border-strong)]">
+                        {intel.linkedCoursesCount} {isAr ? 'دورات' : 'courses'}
+                      </span>
+                    )}
+                    {intel.linkedProjectsCount + intel.linkedPhasesCount > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-[var(--surface-inset)] text-[var(--text-primary)] border border-[var(--border-strong)]">
+                        {intel.linkedProjectsCount} {isAr ? 'مشاريع' : 'projects'}
+                        {intel.linkedPhasesCount > 0 &&
+                          ` · ${intel.linkedPhasesCount} ${isAr ? 'مراحل' : 'phases'}`}
+                      </span>
+                    )}
+                    {intel.overlapsSuppressed > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-[var(--tone-warning-wash)] text-[var(--tone-warning)] border border-[var(--tone-warning-line)]">
+                        {intel.overlapsSuppressed} {isAr ? 'متداخل مستبعد' : 'overlap suppressed'}
                       </span>
                     )}
                   </div>

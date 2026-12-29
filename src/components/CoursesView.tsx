@@ -6,6 +6,7 @@ import { dialogs, feedback } from './ui/dialogController';
 import { ContextMenu } from './motion/ContextMenu';
 import { buildCourseMenu } from './motion/entityMenus';
 import { StudioEmpty, StudioFrame, StudioStat } from './studios/StudioKit';
+import { GoalLinkControl } from './GoalLinkControl';
 import { usePersistedViewTab } from '../lib/useNavigation';
 import { useNuqtaStore } from '../store/nuqtaStore';
 import {
@@ -72,6 +73,7 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
   const courses = useNuqtaStore((s) => s.courses);
   const upsertCourse = useNuqtaStore((s) => s.upsertCourse);
   const removeCourse = useNuqtaStore((s) => s.removeCourse);
+  const toggleCourseLesson = useNuqtaStore((s) => s.toggleCourseLesson);
   const setActiveNavTab = useNuqtaStore((s) => s.setActiveNavTab);
 
   const [tab, setTab] = usePersistedViewTab<CourseTab>('courses', ['library', 'course'], 'library');
@@ -108,9 +110,20 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showingCourse]);
 
-  const completedByCourse = progress;
+  // Canonical lesson completion lives on the course record itself. Older builds
+  // only wrote `nuqta.ui.courseProgress`, and tests/upgrades can still seed that
+  // mirror after store init, so display is the union of both. Toggling always
+  // writes through the canonical action, which keeps the mirror in step.
+  const completedIdsFor = (course: YoutubeCourse): string[] => {
+    const canonical = course.completedVideoIds ?? [];
+    const legacy = progress[course.id] ?? [];
+    if (legacy.length === 0) return canonical;
+    if (canonical.length === 0) return legacy;
+    return Array.from(new Set([...canonical, ...legacy]));
+  };
+
   const progressFor = (course: YoutubeCourse): { done: number; total: number; pct: number } => {
-    const doneIds = completedByCourse[course.id] ?? [];
+    const doneIds = completedIdsFor(course);
     const available = course.videos.filter((v) => !v.unavailable);
     const done = available.filter((v) => doneIds.includes(v.videoId)).length;
     const total = available.length;
@@ -118,15 +131,19 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
   };
 
   const toggleVideo = (course: YoutubeCourse, video: CourseVideo): void => {
+    const nextCompleted = !completedIdsFor(course).includes(video.videoId);
+    // Keep the optimistic local mirror so the checkbox responds in the same tick;
+    // the store action persists canonical completion and appends goal history.
     setProgress((prev) => {
       const current = prev[course.id] ?? [];
-      const next = current.includes(video.videoId)
-        ? current.filter((id) => id !== video.videoId)
-        : [...current, video.videoId];
+      const next = nextCompleted
+        ? Array.from(new Set([...current, video.videoId]))
+        : current.filter((id) => id !== video.videoId);
       const updated = { ...prev, [course.id]: next };
       writeProgress(updated);
       return updated;
     });
+    toggleCourseLesson(course.id, video.videoId, nextCompleted);
   };
 
   const handleCompanionFile = async (file: File): Promise<void> => {
@@ -288,7 +305,7 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
           course={openCourse}
           isAr={isAr}
           progress={progressFor(openCourse)}
-          completedIds={progress[openCourse.id] ?? []}
+          completedIds={completedIdsFor(openCourse)}
           onToggleVideo={(video) => toggleVideo(openCourse, video)}
           onRefresh={() => void refreshCourse(openCourse)}
           onRemove={() => void confirmRemove(openCourse)}
@@ -390,12 +407,29 @@ export const CoursesView: React.FC<{ isAr: boolean }> = ({ isAr }) => {
                       onRemove: () => void confirmRemove(course)
                     })}
                   >
-                    <CourseCard
-                      course={course}
-                      isAr={isAr}
-                      progress={p}
-                      onOpen={() => setOpenCourseId(course.id)}
-                    />
+                    <div className="relative">
+                      <CourseCard
+                        course={course}
+                        isAr={isAr}
+                        progress={p}
+                        onOpen={() => setOpenCourseId(course.id)}
+                      />
+                      {/* Sibling of the card button, never nested inside it: a
+                          dialog trigger inside a button is invalid and would
+                          hijack the card's accessible name. */}
+                      <div className="absolute top-2 start-2 z-10">
+                        <GoalLinkControl
+                          entityType="course"
+                          entityId={course.id}
+                          entityTitle={course.title}
+                          isAr={isAr}
+                          legacyGoalId={course.linkedGoalId}
+                          variant="icon"
+                          className="bg-[var(--surface-raised)]/85 backdrop-blur-sm border border-[var(--border-subtle)] shadow-sm"
+                          onOpenGoal={() => setActiveNavTab('goals')}
+                        />
+                      </div>
+                    </div>
                   </ContextMenu>
                 );
               })}
@@ -687,10 +721,15 @@ const CourseDetail: React.FC<{
               {isAr ? 'افتح في يوتيوب' : 'Open on YouTube'}
               <NuqtaIcon name="arrow" className="w-3.5 h-3.5 rtl:-scale-x-100" />
             </a>
-            <Button variant="ghost" size="sm" onClick={onOpenGoal}>
-              <NuqtaIcon name="target" className="w-3.5 h-3.5" />
-              {isAr ? 'اربطه بهدف' : 'Link to a goal'}
-            </Button>
+            <GoalLinkControl
+              entityType="course"
+              entityId={course.id}
+              entityTitle={course.title}
+              isAr={isAr}
+              legacyGoalId={course.linkedGoalId}
+              variant="button"
+              onOpenGoal={onOpenGoal}
+            />
           </div>
 
           <div className="course-hero-progress">

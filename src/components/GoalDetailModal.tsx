@@ -1,10 +1,20 @@
 import { localDateKey } from '../lib/dateKey';
-import React, { useState } from 'react';
-import { Goal, KeyResult, KeyResultDataSource, GoalMilestone, SpecializedHabitType } from '../types';
+import React, { useEffect, useState } from 'react';
+import {
+  Goal,
+  GoalEntityType,
+  GoalProgressMode,
+  GoalRelationship,
+  KeyResultDataSource,
+  SpecializedHabitType
+} from '../types';
 import { useNuqtaStore } from '../store/nuqtaStore';
-import { evaluateGoalProgress, pacingIconName } from '../lib/goalProgressEngine';
-import { NuqtaDatePicker, NuqtaSelect, SpringCheck } from './ui';
+import { evaluateGoalProgress, pacingIconName, type GoalProgressItem } from '../lib/goalProgressEngine';
+import { GOAL_ENTITY_META } from '../lib/goalRelationships';
+import { Modal, NuqtaDatePicker, NuqtaSelect, ProgressBar, SpringCheck } from './ui';
+import { feedback } from './ui/dialogController';
 import { NuqtaIcon, IconName } from './NuqtaIcon';
+import { RelationshipConfigPanel } from './GoalLinkControl';
 
 interface GoalDetailModalProps {
   goal: Goal;
@@ -12,10 +22,38 @@ interface GoalDetailModalProps {
   onEditGoal: (goal: Goal) => void;
 }
 
+const ENTITY_ORDER: GoalEntityType[] = ['task', 'habit', 'course', 'project', 'projectPhase', 'book', 'artProject'];
+
+const MODE_LABELS: Record<GoalProgressMode, { en: string; ar: string }> = {
+  auto: { en: 'Automatic', ar: 'تلقائي' },
+  manual: { en: 'Manual', ar: 'يدوي' },
+  hybrid: { en: 'Hybrid', ar: 'مختلط' }
+};
+
+const itemStatusTone = (status: GoalProgressItem['status']): string => {
+  switch (status) {
+    case 'counted':
+      return 'bg-[var(--tone-success-wash)] text-[var(--tone-success)] border-[var(--tone-success-line)]';
+    case 'informational':
+      return 'bg-[var(--tone-info-wash)] text-[var(--tone-info)] border-[var(--tone-info-line)]';
+    case 'missing':
+      return 'bg-[var(--tone-danger-wash)] text-[var(--tone-danger)] border-[var(--tone-danger-line)]';
+    case 'overlapped':
+    case 'excluded':
+    case 'archived':
+    case 'nodata':
+    default:
+      return 'bg-[var(--tone-warning-wash)] text-[var(--tone-warning)] border-[var(--tone-warning-line)]';
+  }
+};
+
 export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose, onEditGoal }) => {
   const {
     tasks,
     habits,
+    courses,
+    projects,
+    goals,
     profile,
     updateKeyResult,
     addKeyResult,
@@ -23,33 +61,55 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
     addGoalMilestone,
     toggleGoalMilestone,
     deleteGoalMilestone,
-    linkActivityToGoal,
-    unlinkActivityFromGoal,
-    updateGoal,
+    addGoalRelationship,
+    removeGoalRelationship,
+    setGoalProgressMode,
+    setGoalManualProgress,
+    setGoalManualWeight,
     createTask,
     createHabit,
     archiveGoal,
-    restoreGoal,
-    projects
+    restoreGoal
   } = useNuqtaStore();
 
-  // A goal's projects are derived, never stored on the goal: the project owns the
-  // link, so the reverse index is computed here. Two stored copies would drift.
-  const contributingProjects = projects.filter((p) => p.goalIds.includes(goal.id));
+  // Read the live goal from the store so relationship, KR and milestone edits made
+  // from this modal (or another tab) render from one authoritative record.
+  const g = goals.find((item) => item.id === goal.id) ?? goal;
 
   const isAr = profile.language === 'ar';
-  const [activeTab, setActiveTab] = useState<'krs' | 'milestones' | 'links' | 'timeline'>('krs');
+  const [activeTab, setActiveTab] = useState<'links' | 'krs' | 'milestones' | 'timeline'>('links');
+  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
+  const [linkFeedback, setLinkFeedback] = useState<string | null>(null);
+  const [pendingLink, setPendingLink] = useState('');
 
-  // Compute live intelligence
-  const intel = evaluateGoalProgress(goal, tasks, habits);
+  // Manual / hybrid progress drafts. Values are only written on explicit commit, so
+  // a manual goal's stored number is never overwritten by an automatic estimate.
+  const [manualDraft, setManualDraft] = useState(
+    g.manualProgressPercent !== undefined ? String(g.manualProgressPercent) : ''
+  );
+  const [manualWeightDraft, setManualWeightDraft] = useState(
+    String(Math.round((g.manualWeight ?? 0.5) * 100))
+  );
+  const [modeError, setModeError] = useState<string | null>(null);
 
-  // Quick Task Creation state
+  useEffect(() => {
+    setManualDraft(g.manualProgressPercent !== undefined ? String(g.manualProgressPercent) : '');
+  }, [g.manualProgressPercent]);
+  useEffect(() => {
+    setManualWeightDraft(String(Math.round((g.manualWeight ?? 0.5) * 100)));
+  }, [g.manualWeight]);
+
+  // Compute live intelligence from real records.
+  const intel = evaluateGoalProgress(g, tasks, habits, { courses, projects });
+  const historical = [...(g.progressHistory ?? [])].reverse();
+  const overlaps = intel.overlapsSuppressed;
+
+  /* ---------------- Quick Task / Habit Creation ---------------- */
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
   const [quickTaskPriority, setQuickTaskPriority] = useState<1 | 2 | 3 | 4>(2);
   const [quickTaskDate, setQuickTaskDate] = useState(localDateKey());
 
-  // Quick Habit Creation state
   const [isCreatingHabit, setIsCreatingHabit] = useState(false);
   const [quickHabitName, setQuickHabitName] = useState('');
   const [quickHabitType, setQuickHabitType] = useState<SpecializedHabitType>('standard');
@@ -58,39 +118,39 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
   const handleCreateLinkedTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickTaskTitle.trim()) return;
-
     createTask({
       title: quickTaskTitle.trim(),
       priority: quickTaskPriority,
       scheduledDate: quickTaskDate || undefined,
-      tags: [goal.category],
-      linkedGoalId: goal.id
+      tags: [g.category],
+      linkedGoalId: g.id
     });
-
     setQuickTaskTitle('');
     setIsCreatingTask(false);
+    setLinkFeedback(isAr ? 'أُنشئت المهمة ورُبطت بالهدف.' : 'Task created and linked to this goal.');
   };
 
   const handleCreateLinkedHabit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickHabitName.trim()) return;
-
     createHabit({
       name: quickHabitName.trim(),
-      anchor: quickHabitAnchor.trim() || (isAr ? 'بعد شرب القهوة -> أبدأ العادة' : 'After morning coffee -> start habit'),
+      anchor:
+        quickHabitAnchor.trim() ||
+        (isAr ? 'بعد شرب القهوة -> أبدأ العادة' : 'After morning coffee -> start habit'),
       timeOfDay: 'morning',
-      category: goal.category === 'health' ? 'health' : 'learning',
+      category: g.category === 'health' ? 'health' : 'learning',
       specializedType: quickHabitType,
-      linkedGoalId: goal.id,
+      linkedGoalId: g.id,
       targetPerDay: 1
     });
-
     setQuickHabitName('');
     setQuickHabitAnchor('');
     setIsCreatingHabit(false);
+    setLinkFeedback(isAr ? 'أُنشئت العادة ورُبطت بالهدف.' : 'Habit created and linked to this goal.');
   };
 
-  // New Key Result Form state
+  /* ---------------- Key Result form state ---------------- */
   const [isAddingKr, setIsAddingKr] = useState(false);
   const [krTitle, setKrTitle] = useState('');
   const [krSource, setKrSource] = useState<KeyResultDataSource>('tasks_completed');
@@ -98,16 +158,10 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
   const [krTarget, setKrTarget] = useState<number>(10);
   const [krUnit, setKrUnit] = useState(isAr ? 'مهمة' : 'tasks');
 
-  // New Milestone Form state
+  // Milestone form state
   const [isAddingMs, setIsAddingMs] = useState(false);
   const [msTitle, setMsTitle] = useState('');
   const [msTargetDate, setMsTargetDate] = useState('');
-
-  // Link Activity state
-  const [selectedTaskToLink, setSelectedTaskToLink] = useState('');
-  const [selectedHabitToLink, setSelectedHabitToLink] = useState('');
-  const [selectedBookToLink, setSelectedBookToLink] = useState('');
-  const [selectedProjectToLink, setSelectedProjectToLink] = useState('');
 
   // Manual KR inline updater
   const [manualKrUpdates, setManualKrUpdates] = useState<Record<string, number>>({});
@@ -168,8 +222,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
   const handleCreateKr = (e: React.FormEvent) => {
     e.preventDefault();
     if (!krTitle.trim()) return;
-
-    addKeyResult(goal.id, {
+    addKeyResult(g.id, {
       title: krTitle.trim(),
       startValue: Number(krStart) || 0,
       targetValue: Number(krTarget) || 10,
@@ -177,7 +230,6 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
       unit: krUnit.trim() || '%',
       dataSource: krSource
     });
-
     setKrTitle('');
     setIsAddingKr(false);
   };
@@ -185,40 +237,154 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
   const handleCreateMilestone = (e: React.FormEvent) => {
     e.preventDefault();
     if (!msTitle.trim()) return;
-
-    addGoalMilestone(goal.id, {
+    addGoalMilestone(g.id, {
       title: msTitle.trim(),
       targetDate: msTargetDate || undefined,
       isCompleted: false
     });
-
     setMsTitle('');
     setMsTargetDate('');
     setIsAddingMs(false);
   };
 
-  // Activity Pools for linking
-  const linkedTaskIdsSet = new Set(goal.linkedTaskIds || []);
-  const unlinkedTasks = tasks.filter((t) => !linkedTaskIdsSet.has(t.id) && t.linkedGoalId !== goal.id);
+  /* ---------------- Manual / hybrid controls ---------------- */
+  const commitManual = () => {
+    const raw = manualDraft.trim();
+    if (raw === '') {
+      setModeError(null);
+      if (g.manualProgressPercent !== undefined) setGoalManualProgress(g.id, null);
+      return;
+    }
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+      setModeError(isAr ? 'أدخل نسبة بين 0 و100.' : 'Enter a percentage between 0 and 100.');
+      return;
+    }
+    setModeError(null);
+    setGoalManualProgress(g.id, parsed);
+  };
 
-  const linkedHabitIdsSet = new Set(goal.linkedHabitIds || []);
-  const unlinkedHabits = habits.filter((h) => !linkedHabitIdsSet.has(h.id) && h.linkedGoalId !== goal.id);
+  const commitManualWeight = () => {
+    const parsed = Number(manualWeightDraft.trim());
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+      setModeError(isAr ? 'أدخل نسبة بين 0 و100.' : 'Enter a percentage between 0 and 100.');
+      return;
+    }
+    setModeError(null);
+    setGoalManualWeight(g.id, parsed / 100);
+  };
 
-  // Books from reading habits
-  const linkedBookIdsSet = new Set(goal.linkedBookIds || []);
-  const allBooks = habits.flatMap((h) => h.readingData?.books || []);
-  const unlinkedBooks = allBooks.filter((b) => !linkedBookIdsSet.has(b.id));
+  /* ---------------- Link candidates & handlers ---------------- */
+  const linkedKeys = new Set(intel.items.map((i) => `${i.entityType}:${i.entityId}`));
+  const linkCandidates: Array<{ entityType: GoalEntityType; entityId: string; label: string }> = [];
+  for (const t of tasks) {
+    if (linkedKeys.has(`task:${t.id}`)) continue;
+    linkCandidates.push({ entityType: 'task', entityId: t.id, label: `${GOAL_ENTITY_META.task.singularEn} · ${t.title}` });
+  }
+  for (const h of habits) {
+    if (!linkedKeys.has(`habit:${h.id}`)) {
+      linkCandidates.push({ entityType: 'habit', entityId: h.id, label: `${GOAL_ENTITY_META.habit.singularEn} · ${h.name}` });
+    }
+    for (const b of h.readingData?.books ?? []) {
+      if (!linkedKeys.has(`book:${b.id}`)) {
+        linkCandidates.push({ entityType: 'book', entityId: b.id, label: `${GOAL_ENTITY_META.book.singularEn} · ${b.title}` });
+      }
+    }
+    for (const ap of h.drawingData?.projects ?? []) {
+      if (!linkedKeys.has(`artProject:${ap.id}`)) {
+        linkCandidates.push({
+          entityType: 'artProject',
+          entityId: ap.id,
+          label: `${GOAL_ENTITY_META.artProject.singularEn} · ${ap.title}`
+        });
+      }
+    }
+  }
+  for (const c of courses) {
+    if (!linkedKeys.has(`course:${c.id}`)) {
+      linkCandidates.push({ entityType: 'course', entityId: c.id, label: `${GOAL_ENTITY_META.course.singularEn} · ${c.title}` });
+    }
+  }
+  for (const p of projects) {
+    if (!linkedKeys.has(`project:${p.id}`)) {
+      linkCandidates.push({ entityType: 'project', entityId: p.id, label: `${GOAL_ENTITY_META.project.singularEn} · ${p.title}` });
+    }
+    for (const phase of p.phases ?? []) {
+      if (!linkedKeys.has(`projectPhase:${phase.id}`)) {
+        linkCandidates.push({
+          entityType: 'projectPhase',
+          entityId: phase.id,
+          label: `${GOAL_ENTITY_META.projectPhase.singularEn} · ${phase.title} (${p.title})`
+        });
+      }
+    }
+  }
 
-  // Projects from drawing habits
-  const linkedProjectIdsSet = new Set(goal.linkedArtProjectIds || []);
-  const allArtProjects = habits.flatMap((h) => h.drawingData?.projects || []);
-  const unlinkedProjects = allArtProjects.filter((p) => !linkedProjectIdsSet.has(p.id));
+  const handleLinkExisting = () => {
+    if (!pendingLink) return;
+    const sep = pendingLink.indexOf(':');
+    const entityType = pendingLink.slice(0, sep) as GoalEntityType;
+    const entityId = pendingLink.slice(sep + 1);
+    const res = addGoalRelationship(g.id, { entityType, entityId });
+    if (!res.ok) {
+      feedback.error(
+        res.error === 'missing_source'
+          ? isAr
+            ? 'لم يعد هذا السجل موجوداً.'
+            : 'That record no longer exists.'
+          : isAr
+            ? 'تعذّر ربط هذا العنصر.'
+            : 'Could not link that item.'
+      );
+      return;
+    }
+    const candidate = linkCandidates.find((c) => c.entityType === entityType && c.entityId === entityId);
+    setPendingLink('');
+    setLinkFeedback(
+      res.alreadyLinked
+        ? isAr
+          ? 'هذا العنصر مرتبط بالفعل.'
+          : 'That item is already linked.'
+        : isAr
+          ? `تم الحفظ — رُبط "${candidate?.label ?? entityId}" بـ ${1}× (يشمل التقدم السابق).`
+          : `Saved — linked "${candidate?.label ?? entityId}" at 1× (counts prior progress).`
+    );
+  };
+
+  const handleUnlinkItem = (item: GoalProgressItem) => {
+    const res = removeGoalRelationship(g.id, item.relationshipId);
+    if (!res.ok) {
+      feedback.error(isAr ? 'تعذّر إلغاء الربط.' : 'Could not unlink that item.');
+      return;
+    }
+    if (expandedItemId === item.relationshipId) setExpandedItemId(null);
+    setLinkFeedback(
+      isAr
+        ? `تم الحفظ — أُلغي ربط "${item.title}". السجل الأصلي لم يُحذف.`
+        : `Saved — unlinked "${item.title}". The source record was not deleted.`
+    );
+  };
+
+  const relationshipFor = (item: GoalProgressItem): GoalRelationship =>
+    g.relationships?.find((r) => r.id === item.relationshipId) ?? {
+      id: item.relationshipId,
+      goalId: g.id,
+      entityType: item.entityType,
+      entityId: item.entityId,
+      weight: item.weight,
+      contributionMode: item.contributionMode,
+      included: item.included,
+      includePriorProgress: item.includePriorProgress,
+      scope: item.scope,
+      createdAt: g.createdAt,
+      updatedAt: g.updatedAt ?? g.createdAt
+    };
 
   const priorityLabels: Record<string, { ar: string; en: string; badge: string }> = {
     urgent: { ar: 'عاجل جداً', en: 'Urgent', badge: 'bg-[var(--tone-danger-wash)] text-[var(--tone-danger)] border-[var(--tone-danger-line)]' },
     high: { ar: 'أولوية كبرى', en: 'High', badge: 'bg-[var(--tone-warning-wash)] text-[var(--tone-warning)] border-[var(--tone-warning-line)]' },
     medium: { ar: 'متوسط الأهمية', en: 'Medium', badge: 'bg-[var(--tone-info-wash)] text-[var(--tone-info)] border-[var(--tone-info-line)]' },
-    low: { ar: 'أولوية عادية', en: 'Low', badge: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30' }
+    low: { ar: 'أولوية عادية', en: 'Low', badge: 'bg-[var(--surface-chip)] text-[var(--text-secondary)] border-[var(--border-default)]' }
   };
 
   const categoryLabels: Record<string, { ar: string; en: string; icon: IconName }> = {
@@ -248,46 +414,59 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
     quran_total_minutes: { ar: 'دقائق الحفظ والمراجعة', en: 'Quran Minutes', icon: 'timer' }
   };
 
+  const groupedItems = ENTITY_ORDER.map((type) => ({
+    type,
+    items: intel.items.filter((i) => i.entityType === type)
+  })).filter((group) => group.items.length > 0);
+
+  const mode = intel.progressMode;
+  const showOverall = intel.hasProgressData;
+  const channelSummary = isAr
+    ? 'يُحسب التقدم التلقائي كمتوسط مرجّح P = Σ(wᵢ·pᵢ) / Σwᵢ لكل قناة، ثم تُتوسط القنوات المتاحة بالتساوي. الوزن الأساسي مشتق من طبيعة المصدر، والوزن المضبوط على الربط مضاعف عليه. عند تداخل المصادر (مثل مهمة داخل مشروع مرتبط، أو مرحلة داخل مشروع مرتبط) يُحتسب المصدر الأب فقط.'
+    : 'Automatic progress is a weighted average P = Σ(wᵢ·pᵢ) / Σwᵢ within each channel, then available channels are averaged equally. Base weight comes from the source itself; the configured link weight multiplies it. Overlapping sources (e.g. a task inside a linked project, or a phase inside a linked project) are counted once through the parent.';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/80 backdrop-blur-md">
-      <div
-        className="panel max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden border border-[var(--border-default)] shadow-2xl bg-[var(--surface-deep)]"
-        dir={isAr ? 'rtl' : 'ltr'}
-      >
-        {/* Header Bar */}
-        <div className="p-5 border-b border-[var(--border-subtle)] bg-[var(--surface-deep)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1.5 flex-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+    <Modal
+      open
+      onClose={onClose}
+      size="xl"
+      title={g.title}
+      closeLabel={isAr ? 'إغلاق' : 'Close'}
+    >
+      <div className="space-y-5 text-sm" dir={isAr ? 'rtl' : 'ltr'}>
+        {/* Badges, pacing and goal-level actions */}
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+          <div className="space-y-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs px-2 py-0.5 rounded-md bg-[var(--surface-chip)] text-accent border border-[var(--border-default)] font-semibold flex items-center gap-1">
-                <NuqtaIcon name={categoryLabels[goal.category]?.icon ?? 'target'} className="w-3.5 h-3.5" />
-                <span>{isAr ? categoryLabels[goal.category]?.ar : categoryLabels[goal.category]?.en}</span>
+                <NuqtaIcon name={categoryLabels[g.category]?.icon ?? 'target'} className="w-3.5 h-3.5" />
+                <span>{isAr ? categoryLabels[g.category]?.ar : categoryLabels[g.category]?.en}</span>
               </span>
 
-              {goal.priority && (
-                <span className={`text-[11px] px-2 py-0.5 rounded border font-semibold ${priorityLabels[goal.priority]?.badge}`}>
-                  {isAr ? priorityLabels[goal.priority]?.ar : priorityLabels[goal.priority]?.en}
+              {g.priority && (
+                <span className={`text-[11px] px-2 py-0.5 rounded border font-semibold ${priorityLabels[g.priority]?.badge}`}>
+                  {isAr ? priorityLabels[g.priority]?.ar : priorityLabels[g.priority]?.en}
                 </span>
               )}
 
-              {/* Pacing status pill */}
               <span
                 className={`text-[11px] px-2.5 py-0.5 rounded font-mono font-semibold border ${
                   intel.pacingStatus === 'ahead'
                     ? 'bg-[var(--tone-success-wash)] text-[var(--tone-success)] border-[var(--tone-success-line)]'
                     : intel.pacingStatus === 'dormant'
-                    ? 'bg-[var(--tone-warning-wash)] text-[var(--tone-warning)] border-[var(--tone-warning-line)] animate-pulse'
-                    : intel.pacingStatus === 'behind'
-                    ? 'bg-[var(--tone-danger-wash)] text-[var(--tone-danger)] border-[var(--tone-danger-line)]'
-                    : 'bg-[var(--tone-info-wash)] text-[var(--tone-info)] border-[var(--tone-info-line)]'
+                      ? 'bg-[var(--tone-warning-wash)] text-[var(--tone-warning)] border-[var(--tone-warning-line)]'
+                      : intel.pacingStatus === 'behind'
+                        ? 'bg-[var(--tone-danger-wash)] text-[var(--tone-danger)] border-[var(--tone-danger-line)]'
+                        : 'bg-[var(--tone-info-wash)] text-[var(--tone-info)] border-[var(--tone-info-line)]'
                 }`}
               >
-                <NuqtaIcon name={pacingIconName(intel.pacingStatus)} className="w-3 h-3" />
+                <NuqtaIcon name={pacingIconName(intel.pacingStatus)} className="w-3 h-3 inline-block me-1" />
                 {isAr ? intel.pacingLabelAr : intel.pacingLabelEn}
               </span>
 
-              {goal.deadline && (
+              {g.deadline && (
                 <span className="text-xs text-muted font-mono">
-                  {isAr ? 'الموعد:' : 'Due:'} {goal.deadline}{' '}
+                  {isAr ? 'الموعد:' : 'Due:'} {g.deadline}{' '}
                   {intel.daysRemaining !== null && (
                     <span className={intel.daysRemaining < 0 ? 'text-[var(--tone-danger)] font-bold' : 'text-accent'}>
                       ({intel.daysRemaining >= 0 ? `${intel.daysRemaining}d left` : `${Math.abs(intel.daysRemaining)}d overdue`})
@@ -296,24 +475,24 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                 </span>
               )}
             </div>
-
-            <h2 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] truncate">{goal.title}</h2>
-            {goal.description && <p className="text-xs text-muted max-w-2xl">{goal.description}</p>}
+            {g.description && <p className="text-xs text-muted max-w-2xl">{g.description}</p>}
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-center">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
-              onClick={() => onEditGoal(goal)}
+              type="button"
+              onClick={() => onEditGoal(g)}
               className="btn subtle small text-xs border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--surface-faint)]"
             >
               <NuqtaIcon name="edit" className="w-3.5 h-3.5" />
               <span>{isAr ? 'تعديل الهدف' : 'Edit Goal'}</span>
             </button>
 
-            {goal.status === 'archived' ? (
+            {g.status === 'archived' ? (
               <button
+                type="button"
                 onClick={() => {
-                  restoreGoal(goal.id);
+                  restoreGoal(g.id);
                   onClose();
                 }}
                 className="btn subtle small text-xs border-[var(--tone-info-line)] text-[var(--tone-info)] hover:bg-[var(--tone-info-wash)]"
@@ -324,127 +503,633 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
               </button>
             ) : (
               <button
+                type="button"
                 onClick={() => {
-                  archiveGoal(goal.id);
+                  archiveGoal(g.id);
                   onClose();
                 }}
-                className="btn subtle small text-xs border-zinc-600 text-zinc-300 hover:bg-zinc-800"
+                className="btn subtle small text-xs border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--surface-faint)]"
                 title={isAr ? 'أرشفة الهدف (مع حفظ كامل نتائجه ومساهماته التاريخية)' : 'Archive Goal'}
               >
                 <NuqtaIcon name="archive" className="w-3.5 h-3.5" />
                 <span>{isAr ? 'أرشفة' : 'Archive'}</span>
               </button>
             )}
+          </div>
+        </div>
 
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-muted hover:text-[var(--text-primary)] hover:bg-[var(--surface-faint)]"
-              aria-label={isAr ? 'إغلاق' : 'Close'}
+        {/* Overall progress + mode */}
+        <section className="rounded-[var(--r-lg)] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center flex-wrap gap-2">
+              <span className="text-xs font-bold text-[var(--text-primary)]">
+                {isAr ? 'التقدم الكلي' : 'Overall Progress'}
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded-full border border-[var(--brand-soft-border)] bg-[var(--brand-soft)] text-[var(--brand-strong)] font-semibold">
+                {isAr ? MODE_LABELS[mode].ar : MODE_LABELS[mode].en}
+              </span>
+              {overlaps > 0 && (
+                <span className="text-[10px] px-2 py-0.5 rounded-full border border-[var(--tone-warning-line)] bg-[var(--tone-warning-wash)] text-[var(--tone-warning)] font-semibold">
+                  {isAr
+                    ? `${overlaps} مصدر متداخل لم يُحتسب مرتين`
+                    : `${overlaps} overlapping ${overlaps === 1 ? 'source' : 'sources'} not double-counted`}
+                </span>
+              )}
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold font-mono text-accent" aria-live="polite">
+                {showOverall ? `${intel.overallProgressPercent}%` : '—'}
+              </span>
+              <span className="text-[11px] text-muted">{intel.progressCalculationMethod}</span>
+            </div>
+          </div>
+
+          {showOverall ? (
+            <ProgressBar value={intel.overallProgressPercent} />
+          ) : (
+            <div
+              role="status"
+              className="rounded-[var(--r-md)] border border-dashed border-[var(--border-default)] bg-[var(--surface-raised)] p-3 flex items-start gap-2.5"
             >
-              <NuqtaIcon name="close" className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Dual Progress Engine Banner: Outcome vs Execution */}
-        <div className="px-5 py-3.5 bg-[var(--surface-deep)] border-b border-[var(--border-subtle)] grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* 1. Outcome Progress (Key Results & Measurable End State) */}
-          <div className="space-y-1.5 p-3 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-subtle)]">
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[var(--tone-success)]"></span>
-                <span className="font-bold text-[var(--text-primary)] text-xs">{isAr ? 'النتيجة المحققة (Outcome Progress)' : 'Outcome Progress'}</span>
+              <NuqtaIcon name="target" className="w-4 h-4 text-accent mt-0.5 shrink-0" />
+              <div className="space-y-0.5">
+                <p className="text-[var(--fs-xs)] font-semibold text-[var(--text-primary)]">
+                  {isAr ? 'لا توجد خطة أو أدلة قابلة للقياس بعد' : 'No measurable plan or evidence yet'}
+                </p>
+                <p className="text-[var(--fs-micro)] text-[var(--text-secondary)] leading-relaxed">
+                  {isAr
+                    ? 'أضف نتائج رئيسية أو مراحل، أو اربط عملاً حقيقياً، أو سجّل تقدماً يدوياً. لن نعرض 0% كأن العمل قد بدأ قبل وجود ما يُقاس.'
+                    : 'Add Key Results or milestones, link real work, or enter manual progress. 0% is not shown as if work had started before anything is measurable.'}
+                </p>
               </div>
-              <span className="text-[var(--tone-success)] font-bold font-mono text-sm">{intel.outcomeProgressPercent}%</span>
             </div>
-            <div className="w-full bg-[var(--surface-chip)] rounded-full h-2 overflow-hidden border border-[var(--border-default)]">
-              <div
-                className="bg-[var(--tone-success)] h-full rounded-full transition-all duration-500"
-                style={{ width: `${intel.outcomeProgressPercent}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-between text-[10px] text-muted font-mono">
-              <span>{intel.progressCalculationMethod}</span>
-              <span>{intel.evaluatedKrs.length} {isAr ? 'نتائج رئيسية' : 'KRs'}</span>
-            </div>
+          )}
+
+          {/* Mode controls */}
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={isAr ? 'نمط حساب التقدم' : 'Progress mode'}>
+            {(['auto', 'manual', 'hybrid'] as GoalProgressMode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => setGoalProgressMode(g.id, m)}
+                className={`px-2.5 py-1 rounded-[var(--r-sm)] text-[var(--fs-micro)] font-semibold border transition-colors ${
+                  mode === m
+                    ? 'bg-[var(--brand-soft)] text-[var(--brand-strong)] border-[var(--brand-soft-border)]'
+                    : 'bg-[var(--surface-raised)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {isAr ? MODE_LABELS[m].ar : MODE_LABELS[m].en}
+              </button>
+            ))}
+            <span className="text-[var(--fs-micro)] text-[var(--text-tertiary)]">
+              {mode === 'auto'
+                ? isAr
+                  ? 'يُحسب من البيانات الفعلية فقط.'
+                  : 'Derived from real records only.'
+                : mode === 'manual'
+                  ? isAr
+                    ? 'تُستخدم نسبتك اليدوية فقط؛ لا تُستبدل بالقيم التلقائية.'
+                    : 'Uses only your manual percentage; automatic estimates never overwrite it.'
+                  : isAr
+                    ? 'يمزج نسبتك اليدوية مع التقدم التلقائي وفق الحصة أدناه.'
+                    : 'Blends your manual percentage with automatic progress using the share below.'}
+            </span>
           </div>
 
-          {/* 2. Execution Progress (Tasks Done & Habits Consistency) */}
-          <div className="space-y-1.5 p-3 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-subtle)]">
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-accent"></span>
-                <span className="font-bold text-[var(--text-primary)] text-xs">{isAr ? 'التقدم التنفيذي (Execution Progress)' : 'Execution Progress'}</span>
-              </div>
-              <span className="text-accent font-bold font-mono text-sm">{intel.executionProgressPercent}%</span>
+          {(mode === 'manual' || mode === 'hybrid') && (
+            <div className="flex flex-wrap items-end gap-3 rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3">
+              <label className="space-y-1">
+                <span className="block text-[var(--fs-micro)] font-semibold text-[var(--text-secondary)]">
+                  {isAr ? 'التقدم اليدوي (%)' : 'Manual progress (%)'}
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  inputMode="decimal"
+                  value={manualDraft}
+                  onChange={(e) => setManualDraft(e.target.value)}
+                  onBlur={commitManual}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitManual();
+                    }
+                  }}
+                  placeholder={isAr ? 'غير محدد' : 'Not set'}
+                  aria-label={isAr ? 'نسبة التقدم اليدوي' : 'Manual progress percentage'}
+                  className="input h-8 w-24 text-xs font-mono"
+                />
+              </label>
+              {mode === 'hybrid' && (
+                <label className="space-y-1">
+                  <span className="block text-[var(--fs-micro)] font-semibold text-[var(--text-secondary)]">
+                    {isAr ? 'حصة اليدوي من النسبة (%)' : 'Manual share (%)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={5}
+                    inputMode="decimal"
+                    value={manualWeightDraft}
+                    onChange={(e) => setManualWeightDraft(e.target.value)}
+                    onBlur={commitManualWeight}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitManualWeight();
+                      }
+                    }}
+                    aria-label={isAr ? 'حصة التقدم اليدوي' : 'Manual progress share'}
+                    className="input h-8 w-24 text-xs font-mono"
+                  />
+                </label>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  commitManual();
+                  if (mode === 'hybrid') commitManualWeight();
+                }}
+                className="btn subtle small text-xs"
+              >
+                {isAr ? 'حفظ' : 'Save'}
+              </button>
+              {g.manualProgressPercent !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManualDraft('');
+                    setGoalManualProgress(g.id, null);
+                  }}
+                  className="btn subtle small text-xs text-[var(--text-muted)]"
+                >
+                  {isAr ? 'مسح اليدوي' : 'Clear manual'}
+                </button>
+              )}
+              {mode === 'manual' && intel.manualProgressPercent === null && (
+                <p className="text-[var(--fs-micro)] text-[var(--tone-warning)] basis-full">
+                  {isAr
+                    ? 'النمط اليدوي لا يعرض تقدماً حتى تُدخل نسبة يدوية.'
+                    : 'Manual mode shows no progress until you enter a manual percentage.'}
+                </p>
+              )}
+              {mode === 'hybrid' && (
+                <div className="basis-full text-[var(--fs-micro)] text-[var(--text-tertiary)] space-y-0.5">
+                  <p>
+                    {isAr ? 'التركيب:' : 'Blend:'}{' '}
+                    {intel.manualProgressPercent !== null && intel.autoProgressPercent !== null
+                      ? `${Math.round((intel.manualWeight ?? 0.5) * 100)}% × ${intel.manualProgressPercent}% + ${Math.round((1 - (intel.manualWeight ?? 0.5)) * 100)}% × ${intel.autoProgressPercent}% = ${intel.overallProgressPercent}%`
+                      : intel.manualProgressPercent !== null
+                        ? isAr
+                          ? 'لا يوجد تقدم تلقائي متاح، لذا تُستخدم النسبة اليدوية.'
+                          : 'No automatic progress is available yet, so the manual value is used alone.'
+                        : intel.autoProgressPercent !== null
+                          ? isAr
+                            ? 'لا توجد نسبة يدوية، لذا يُستخدم التقدم التلقائي.'
+                            : 'No manual value is set, so automatic progress is used alone.'
+                          : isAr
+                            ? 'لا يوجد تقدم يدوي أو تلقائي بعد.'
+                            : 'Neither manual nor automatic progress exists yet.'}
+                  </p>
+                </div>
+              )}
+              {modeError && (
+                <p className="basis-full text-[var(--fs-micro)] text-[var(--tone-danger)]" role="alert">
+                  {modeError}
+                </p>
+              )}
             </div>
-            <div className="w-full bg-[var(--surface-chip)] rounded-full h-2 overflow-hidden border border-[var(--border-default)]">
-              <div
-                className="bg-accent h-full rounded-full transition-all duration-500"
-                style={{ width: `${intel.executionProgressPercent}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-between text-[10px] text-muted font-mono">
-              <span>
-                {intel.executionSummary.tasksCompleted}/{intel.executionSummary.tasksTotal} {isAr ? 'مهام' : 'tasks'} ({intel.executionSummary.tasksPercent}%)
-              </span>
-              <span>
-                {intel.executionSummary.habitsConsistencyPercent}% {isAr ? 'التزام العادات' : 'cadence'}
-              </span>
-            </div>
+          )}
+
+          {/* Channels breakdown */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {(['outcome', 'execution', 'consistency'] as const).map((channel) => {
+              const data = intel.channels[channel];
+              const labels: Record<typeof channel, { en: string; ar: string; icon: IconName }> = {
+                outcome: { en: 'Measurable Outcome', ar: 'النتيجة القابلة للقياس', icon: 'target' },
+                execution: { en: 'Execution', ar: 'التنفيذ', icon: 'check-square' },
+                consistency: { en: 'Recurrence / Consistency', ar: 'الانتظام والاستمرارية', icon: 'repeat' }
+              };
+              const label = labels[channel];
+              return (
+                <div
+                  key={channel}
+                  className="rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
+                      <NuqtaIcon name={label.icon} className="w-3.5 h-3.5" />
+                      {isAr ? label.ar : label.en}
+                    </span>
+                    <span className="font-mono text-sm font-bold text-[var(--text-primary)]">
+                      {data ? `${data.percent}%` : '—'}
+                    </span>
+                  </div>
+                  <ProgressBar value={data?.percent ?? 0} />
+                  <p className="text-[10px] text-[var(--text-tertiary)] font-mono">
+                    {data
+                      ? isAr
+                        ? `${data.itemIds.length} مصدر · وزن القناة ${data.weight}× (متوسط متساوٍ للقنوات)`
+                        : `${data.itemIds.length} ${data.itemIds.length === 1 ? 'source' : 'sources'} · channel weight ${data.weight}× (equal across channels)`
+                      : isAr
+                        ? 'لا توجد مصادر في هذه القناة'
+                        : 'No sources in this channel'}
+                  </p>
+                </div>
+              );
+            })}
           </div>
-        </div>
+
+          <p className="text-[var(--fs-micro)] text-[var(--text-tertiary)] leading-relaxed">
+            {channelSummary}
+            {intel.autoProgressPercent !== null && (
+              <>
+                {' '}
+                {isAr
+                  ? `التقدم التلقائي الخام: ${intel.autoProgressPercent}%.`
+                  : `Raw automatic progress: ${intel.autoProgressPercent}%.`}
+              </>
+            )}
+          </p>
+        </section>
 
         {/* Navigation Tabs */}
-        <div className="flex border-b border-[var(--border-subtle)] px-5 bg-[var(--surface-deep)] text-xs">
-          <button
-            onClick={() => setActiveTab('krs')}
-            className={`py-3 px-3.5 border-b-2 font-medium transition-colors ${
-              activeTab === 'krs'
-                ? 'border-accent text-accent font-bold'
-                : 'border-transparent text-muted hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {isAr ? `النتائج الرئيسية (${intel.evaluatedKrs.length})` : `Key Results (${intel.evaluatedKrs.length})`}
-          </button>
-          <button
-            onClick={() => setActiveTab('milestones')}
-            className={`py-3 px-3.5 border-b-2 font-medium transition-colors ${
-              activeTab === 'milestones'
-                ? 'border-accent text-accent font-bold'
-                : 'border-transparent text-muted hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {isAr ? `المراحل الزمنية (${intel.milestonesTotal})` : `Milestones (${intel.milestonesTotal})`}
-          </button>
-          <button
-            onClick={() => setActiveTab('links')}
-            className={`py-3 px-3.5 border-b-2 font-medium transition-colors ${
-              activeTab === 'links'
-                ? 'border-accent text-accent font-bold'
-                : 'border-transparent text-muted hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {isAr ? 'إدارة الأنشطة المرتبطة' : 'Linked Activities'}
-          </button>
-          <button
-            onClick={() => setActiveTab('timeline')}
-            className={`py-3 px-3.5 border-b-2 font-medium transition-colors ${
-              activeTab === 'timeline'
-                ? 'border-accent text-accent font-bold'
-                : 'border-transparent text-muted hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {isAr ? `سجل المساهمات والخط الزمني (${intel.contributions.length})` : `Timeline & History (${intel.contributions.length})`}
-          </button>
+        <div
+          role="tablist"
+          aria-label={isAr ? 'أقسام تفاصيل الهدف' : 'Goal details sections'}
+          className="flex flex-wrap border-b border-[var(--border-subtle)] -mx-1"
+        >
+          {(
+            [
+              { id: 'links', label: isAr ? `العمل المرتبط (${intel.items.length})` : `Linked Work (${intel.items.length})` },
+              { id: 'krs', label: isAr ? `النتائج الرئيسية (${intel.evaluatedKrs.length})` : `Key Results (${intel.evaluatedKrs.length})` },
+              { id: 'milestones', label: isAr ? `المراحل الزمنية (${intel.milestonesTotal})` : `Milestones (${intel.milestonesTotal})` },
+              {
+                id: 'timeline',
+                label: isAr
+                  ? `السجل والخط الزمني (${historical.length + intel.contributions.length})`
+                  : `History & Timeline (${historical.length + intel.contributions.length})`
+              }
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`py-2.5 px-3.5 border-b-2 font-medium text-xs transition-colors ${
+                activeTab === tab.id
+                  ? 'border-accent text-accent font-bold'
+                  : 'border-transparent text-muted hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        {/* Modal Scrollable Content */}
-        <div className="p-5 overflow-y-auto flex-1 space-y-6 text-sm bg-gradient-to-b from-[var(--surface-deep)] to-[var(--surface-deep)]">
-          {/* TAB 1: KEY RESULTS (النتائج الرئيسية) */}
+        <div role="tabpanel" className="space-y-5">
+          {/* TAB: LINKED WORK & ACTIVITIES */}
+          {activeTab === 'links' && (
+            <div className="space-y-5">
+              <div className="p-3 rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-raised)] text-[var(--fs-xs)] text-[var(--text-secondary)] leading-relaxed">
+                {isAr
+                  ? 'إلغاء الربط يزيل الصلة الإحصائية فقط ولا يحذف المهمة أو العادة أو الدورة أو المشروع. يمكن ربط نفس العنصر بعدة أهداف، ولكل هدف وزنه ونمطه ونطاقه.'
+                  : 'Unlinking removes only the statistical link and never deletes the task, habit, course, or project. The same item can link to several goals, each with its own weight, mode, and scope.'}
+              </div>
+
+              {/* Link existing work / create new linked work */}
+              <section className="rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3.5 space-y-3">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-[var(--fs-sm)] font-bold text-[var(--text-primary)]">
+                      {isAr ? 'ربط عمل حقيقي بهذا الهدف' : 'Link real work to this goal'}
+                    </h3>
+                    <p className="text-[var(--fs-micro)] text-[var(--text-tertiary)]">
+                      {isAr
+                        ? 'الروابط الجديدة تشمل التقدم السابق افتراضياً؛ يمكن تغيير ذلك من إعدادات كل رابط.'
+                        : 'New links count prior progress by default; change that per link in its settings.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsCreatingTask((v) => !v)}
+                      className="btn subtle small text-xs"
+                      aria-expanded={isCreatingTask}
+                    >
+                      + {isAr ? 'مهمة جديدة' : 'New task'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsCreatingHabit((v) => !v)}
+                      className="btn subtle small text-xs"
+                      aria-expanded={isCreatingHabit}
+                    >
+                      + {isAr ? 'عادة جديدة' : 'New habit'}
+                    </button>
+                  </div>
+                </div>
+
+                {isCreatingTask && (
+                  <form onSubmit={handleCreateLinkedTask} className="p-3 rounded-[var(--r-md)] bg-[var(--surface-deep)] border border-[var(--border-default)] space-y-2">
+                    <input
+                      className="input text-xs"
+                      value={quickTaskTitle}
+                      onChange={(e) => setQuickTaskTitle(e.target.value)}
+                      placeholder={isAr ? 'عنوان المهمة الجديدة...' : 'New task title...'}
+                      aria-label={isAr ? 'عنوان المهمة الجديدة' : 'New task title'}
+                      required
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <NuqtaSelect
+                          value={quickTaskPriority}
+                          onChange={(e) => setQuickTaskPriority(Number(e.target.value) as 1 | 2 | 3 | 4)}
+                          className="text-xs"
+                          ariaLabel={isAr ? 'أولوية المهمة' : 'Task priority'}
+                        >
+                          <option value={1}>{isAr ? 'Q1 - عاجل ومهم' : 'Q1 - Urgent & Important'}</option>
+                          <option value={2}>{isAr ? 'Q2 - مهم' : 'Q2 - Important'}</option>
+                          <option value={3}>{isAr ? 'Q3 - عاجل' : 'Q3 - Urgent'}</option>
+                          <option value={4}>{isAr ? 'Q4 - عادي' : 'Q4 - Normal'}</option>
+                        </NuqtaSelect>
+                        <NuqtaDatePicker
+                          className="text-xs"
+                          value={quickTaskDate}
+                          isAr={isAr}
+                          onChange={(e) => setQuickTaskDate(e.target.value)}
+                          ariaLabel={isAr ? 'تاريخ المهمة' : 'Task date'}
+                        />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" className="btn subtle small text-xs" onClick={() => setIsCreatingTask(false)}>
+                          {isAr ? 'إلغاء' : 'Cancel'}
+                        </button>
+                        <button type="submit" className="btn primary small text-xs">
+                          {isAr ? 'إضافة وربط' : 'Add & link'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+
+                {isCreatingHabit && (
+                  <form onSubmit={handleCreateLinkedHabit} className="p-3 rounded-[var(--r-md)] bg-[var(--surface-deep)] border border-[var(--border-default)] space-y-2">
+                    <input
+                      className="input text-xs"
+                      value={quickHabitName}
+                      onChange={(e) => setQuickHabitName(e.target.value)}
+                      placeholder={isAr ? 'اسم العادة الجديدة...' : 'New habit name...'}
+                      aria-label={isAr ? 'اسم العادة الجديدة' : 'New habit name'}
+                      required
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <NuqtaSelect
+                          value={quickHabitType}
+                          onChange={(e) => setQuickHabitType(e.target.value as SpecializedHabitType)}
+                          className="text-xs"
+                          ariaLabel={isAr ? 'نوع العادة' : 'Habit type'}
+                        >
+                          <option value="standard">{isAr ? 'عادة قياسية' : 'Standard habit'}</option>
+                          <option value="reading">{isAr ? 'قراءة' : 'Reading'}</option>
+                          <option value="workout">{isAr ? 'تمارين' : 'Workout'}</option>
+                          <option value="drawing">{isAr ? 'رسم' : 'Drawing'}</option>
+                          <option value="quran">{isAr ? 'قرآن' : 'Quran'}</option>
+                        </NuqtaSelect>
+                        <input
+                          className="input text-xs w-40"
+                          value={quickHabitAnchor}
+                          onChange={(e) => setQuickHabitAnchor(e.target.value)}
+                          placeholder={isAr ? 'المحفز (اختياري)' : 'Cue (optional)'}
+                          aria-label={isAr ? 'محفز العادة' : 'Habit cue'}
+                        />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" className="btn subtle small text-xs" onClick={() => setIsCreatingHabit(false)}>
+                          {isAr ? 'إلغاء' : 'Cancel'}
+                        </button>
+                        <button type="submit" className="btn primary small text-xs">
+                          {isAr ? 'إضافة وربط' : 'Add & link'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+
+                {linkCandidates.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <NuqtaSelect
+                      value={pendingLink}
+                      onChange={(e) => setPendingLink(e.target.value)}
+                      className="text-xs flex-1 min-w-[200px]"
+                      ariaLabel={isAr ? 'اختر عنصراً لربطه' : 'Choose an item to link'}
+                    >
+                      <option value="">{isAr ? '-- اختر عنصراً موجوداً لربطه --' : '-- Choose an existing item to link --'}</option>
+                      {linkCandidates.map((c) => (
+                        <option key={`${c.entityType}:${c.entityId}`} value={`${c.entityType}:${c.entityId}`}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </NuqtaSelect>
+                    <button
+                      type="button"
+                      disabled={!pendingLink}
+                      onClick={handleLinkExisting}
+                      className="btn primary small text-xs disabled:opacity-50"
+                    >
+                      + {isAr ? 'ربط' : 'Link'}
+                    </button>
+                  </div>
+                )}
+
+                <div role="status" aria-live="polite" className="min-h-[18px]">
+                  {linkFeedback && (
+                    <p className="text-[var(--fs-xs)] text-[var(--tone-success)] inline-flex items-start gap-1.5">
+                      <NuqtaIcon name="check" className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{linkFeedback}</span>
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              {intel.items.length === 0 ? (
+                <div className="p-8 text-center rounded-[var(--r-lg)] border border-dashed border-[var(--border-default)] bg-[var(--surface-inset)] space-y-2">
+                  <NuqtaIcon name="target" className="w-6 h-6 mx-auto text-accent" />
+                  <p className="text-[var(--text-primary)] font-semibold">
+                    {isAr ? 'لا يوجد عمل مرتبط بهذا الهدف بعد' : 'No work linked to this goal yet'}
+                  </p>
+                  <p className="text-xs text-muted max-w-md mx-auto">
+                    {isAr
+                      ? 'اربط مهمة أو عادة أو دورة أو مشروعاً (أو مرحلة) من الأعلى، أو من زر الهدف بجانب العنصر نفسه. عندها فقط يبدأ التقدم التلقائي بالظهور.'
+                      : 'Link a task, habit, course, project (or phase) above, or from the goal button beside the item itself. Only then does automatic progress begin to appear.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {groupedItems.map(({ type, items }) => {
+                    const meta = GOAL_ENTITY_META[type];
+                    const measured = items.filter((i) => i.progressPercent !== null);
+                    const avg =
+                      measured.length > 0
+                        ? Math.round(measured.reduce((sum, i) => sum + (i.progressPercent ?? 0), 0) / measured.length)
+                        : null;
+                    const countedCount = items.filter((i) => i.counted).length;
+                    return (
+                      <section key={type} className="space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
+                            <NuqtaIcon name={meta.icon} className="w-4 h-4 text-accent" />
+                            <span>{isAr ? meta.pluralAr : meta.pluralEn}</span>
+                            <span className="text-xs text-muted font-mono">({items.length})</span>
+                          </h4>
+                          <span className="text-[10px] text-muted font-mono">
+                            {isAr
+                              ? `${countedCount} مساهم · متوسط ${avg !== null ? `${avg}%` : '—'}`
+                              : `${countedCount} contributing · avg ${avg !== null ? `${avg}%` : '—'}`}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2">
+                          {items.map((item) => {
+                            const expanded = expandedItemId === item.relationshipId;
+                            const rel = relationshipFor(item);
+                            const channelLabel =
+                              item.channel === 'outcome'
+                                ? isAr ? 'النتيجة' : 'outcome'
+                                : item.channel === 'execution'
+                                  ? isAr ? 'التنفيذ' : 'execution'
+                                  : item.channel === 'consistency'
+                                    ? isAr ? 'الانتظام' : 'consistency'
+                                    : isAr ? 'بلا قناة' : 'no channel';
+                            return (
+                              <article
+                                key={item.relationshipId}
+                                className="rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 space-y-2"
+                              >
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex items-start gap-2.5 min-w-0">
+                                    <span className="w-7 h-7 rounded-[var(--r-sm)] bg-[var(--surface-chip)] text-accent grid place-items-center shrink-0 border border-[var(--border-default)]">
+                                      <NuqtaIcon name={item.icon} className="w-3.5 h-3.5" />
+                                    </span>
+                                    <div className="min-w-0 space-y-1">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="text-[var(--fs-sm)] font-semibold text-[var(--text-primary)] break-words">
+                                          {item.title}
+                                        </span>
+                                        <span className={`text-[10px] px-1.5 py-0.5 rounded border font-semibold ${itemStatusTone(item.status)}`}>
+                                          {isAr ? item.statusLabelAr : item.statusLabelEn}
+                                        </span>
+                                        {!item.included && (
+                                          <span className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-secondary)]">
+                                            {isAr ? 'مستبعد' : 'Excluded'}
+                                          </span>
+                                        )}
+                                        {item.contributionMode === 'informational' && (
+                                          <span className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--tone-info-line)] bg-[var(--tone-info-wash)] text-[var(--tone-info)]">
+                                            {isAr ? 'معلوماتي' : 'Informational'}
+                                          </span>
+                                        )}
+                                        {item.overlap && (
+                                          <span className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--tone-warning-line)] bg-[var(--tone-warning-wash)] text-[var(--tone-warning)]">
+                                            {isAr ? 'متداخل — لم يُحتسب مرتين' : 'Overlap — not double-counted'}
+                                          </span>
+                                        )}
+                                        {!item.includePriorProgress && (
+                                          <span className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-secondary)]">
+                                            {isAr ? 'بعد الربط فقط' : 'After linking only'}
+                                          </span>
+                                        )}
+                                        {item.scope?.note && (
+                                          <span className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-subtle)] text-[var(--text-tertiary)]">
+                                            {item.scope.note}
+                                          </span>
+                                        )}
+                                        {(item.scope?.startDate || item.scope?.endDate) && (
+                                          <span className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-subtle)] text-[var(--text-tertiary)] font-mono">
+                                            {item.scope.startDate ?? '…'} → {item.scope.endDate ?? '…'}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-[var(--fs-micro)] text-[var(--text-secondary)] leading-relaxed">
+                                        {isAr ? item.explanationAr : item.explanationEn}
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <div className="text-end shrink-0 space-y-0.5">
+                                    <span className="block text-sm font-bold font-mono text-[var(--text-primary)]">
+                                      {item.progressPercent !== null ? `${item.progressPercent}%` : '—'}
+                                    </span>
+                                    <span className="block text-[10px] text-[var(--text-tertiary)] font-mono">
+                                      {item.counted
+                                        ? isAr
+                                          ? `مساهمة ${item.weightedPoints} نقطة · ${Math.round(item.channelShare * 100)}% من قناة ${channelLabel}`
+                                          : `${item.weightedPoints} pts · ${Math.round(item.channelShare * 100)}% of ${channelLabel}`
+                                        : isAr
+                                          ? 'غير محتسب'
+                                          : 'Not counted'}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--text-tertiary)] font-mono">
+                                  <span>
+                                    {isAr
+                                      ? `الوزن: ${item.baseWeight} أساسي × ${item.weight} مضبوط = ${item.effectiveWeight}`
+                                      : `Weight: base ${item.baseWeight} × configured ${item.weight} = ${item.effectiveWeight}`}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      className="btn subtle small text-[10px]"
+                                      onClick={() => setExpandedItemId(expanded ? null : item.relationshipId)}
+                                      aria-expanded={expanded}
+                                    >
+                                      <NuqtaIcon name="settings" className="w-3 h-3" />
+                                      {expanded ? (isAr ? 'إخفاء الإعدادات' : 'Hide settings') : isAr ? 'ضبط الربط' : 'Configure link'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn subtle small text-[10px] text-[var(--tone-danger)]"
+                                      onClick={() => handleUnlinkItem(item)}
+                                    >
+                                      <NuqtaIcon name="close" className="w-3 h-3" />
+                                      {isAr ? 'إلغاء الربط' : 'Unlink'}
+                                    </button>
+                                  </span>
+                                </div>
+
+                                {expanded && (
+                                  <RelationshipConfigPanel
+                                    goal={g}
+                                    relationship={rel}
+                                    isAr={isAr}
+                                    onSaved={(message) => setLinkFeedback(isAr ? `تم الحفظ — ${message}` : `Saved — ${message}`)}
+                                  />
+                                )}
+                              </article>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB: KEY RESULTS */}
           {activeTab === 'krs' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-bold text-[var(--text-primary)] text-base">
                     {isAr ? 'النتائج الرئيسية ومصادر البيانات الحية' : 'Key Results & Live Data Sources'}
@@ -455,15 +1140,11 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                       : 'Automated Key Results calculate directly from real domain activities without manual estimates.'}
                   </p>
                 </div>
-                <button
-                  onClick={() => setIsAddingKr(!isAddingKr)}
-                  className="btn primary small"
-                >
+                <button type="button" onClick={() => setIsAddingKr(!isAddingKr)} className="btn primary small">
                   {isAddingKr ? (isAr ? 'إلغاء' : 'Cancel') : `+ ${isAr ? 'نتيجة رئيسية جديدة' : 'Add Key Result'}`}
                 </button>
               </div>
 
-              {/* Form to add new KR */}
               {isAddingKr && (
                 <form onSubmit={handleCreateKr} className="p-4 rounded-xl border border-accent/40 bg-[var(--surface-inset)] space-y-4 shadow-lg">
                   <h4 className="font-bold text-[var(--text-primary)] text-sm">
@@ -471,8 +1152,11 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                   </h4>
 
                   <div className="field">
-                    <label className="text-xs text-muted mb-1 block">{isAr ? 'عنوان النتيجة الرئيسية' : 'Key Result Metric Title'} *</label>
+                    <label className="text-xs text-muted mb-1 block" htmlFor="goal-kr-title">
+                      {isAr ? 'عنوان النتيجة الرئيسية' : 'Key Result Metric Title'} *
+                    </label>
                     <input
+                      id="goal-kr-title"
                       type="text"
                       value={krTitle}
                       onChange={(e) => setKrTitle(e.target.value)}
@@ -486,7 +1170,12 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="field">
                       <label className="text-xs text-muted mb-1 block">{isAr ? 'مصدر البيانات وطريقة الاحتساب' : 'Data Source Engine'}</label>
-                      <NuqtaSelect value={krSource} onChange={(e) => handleSourceChange(e.target.value as KeyResultDataSource)} className="text-xs">
+                      <NuqtaSelect
+                        value={krSource}
+                        onChange={(e) => handleSourceChange(e.target.value as KeyResultDataSource)}
+                        className="text-xs"
+                        ariaLabel={isAr ? 'مصدر البيانات' : 'Data source'}
+                      >
                         <option value="tasks_completed">{isAr ? 'عدد المهام المكتملة المرتبطة' : 'Tasks: Completed Count'}</option>
                         <option value="habit_consistency">{isAr ? 'معدل التزام العادات المرتبطة (%)' : 'Habits: Cadence Rate (%)'}</option>
                         <option value="reading_books_completed">{isAr ? 'عدد الكتب المكتملة (مكتبة القراءة)' : 'Reading: Finished Books'}</option>
@@ -549,13 +1238,12 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                 </form>
               )}
 
-              {/* KR List */}
               {intel.evaluatedKrs.length === 0 ? (
                 <div className="p-8 text-center panel border border-[var(--border-subtle)] bg-[var(--surface-deep)] rounded-xl space-y-2">
-                  <NuqtaIcon name="target" className="w-6 h-6" />
+                  <NuqtaIcon name="target" className="w-6 h-6 mx-auto" />
                   <p className="text-[var(--text-primary)] font-semibold">{isAr ? 'لم يتم تعريف نتائج رئيسية بعد' : 'No Key Results defined'}</p>
                   <p className="text-xs text-muted">{isAr ? 'أضف مؤشرات واضحة مستمدة من المهام أو القراءة أو التمارين لقياس تقدمك.' : 'Add measurable metrics to anchor execution.'}</p>
-                  <button onClick={() => setIsAddingKr(true)} className="btn primary small mt-2">
+                  <button type="button" onClick={() => setIsAddingKr(true)} className="btn primary small mt-2">
                     + {isAr ? 'إضافة أول نتيجة' : 'Add First Key Result'}
                   </button>
                 </div>
@@ -564,7 +1252,6 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                   {intel.evaluatedKrs.map((kr) => {
                     const sourceInfo = dataSourceLabels[kr.dataSource || 'manual'] || dataSourceLabels.manual;
                     const isManual = !kr.dataSource || kr.dataSource === 'manual';
-
                     return (
                       <div
                         key={kr.id}
@@ -572,30 +1259,30 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                       >
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div className="space-y-1 flex-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--surface-chip)] text-accent border border-[var(--border-default)] flex items-center gap-1 font-semibold">
                                 <NuqtaIcon name={sourceInfo.icon} className="w-3 h-3" />
                                 <span>{isAr ? sourceInfo.ar : sourceInfo.en}</span>
                               </span>
                               <h4 className="font-bold text-[var(--text-primary)] text-sm">{kr.title}</h4>
                             </div>
-                            <span className="text-[11px] text-muted block">
-                              {kr.dataExplanation}
-                            </span>
+                            <span className="text-[11px] text-muted block">{kr.dataExplanation}</span>
                           </div>
 
                           <div className="flex items-center gap-3 self-end sm:self-center">
                             <div className="text-end font-mono">
                               <span className="text-sm font-bold text-[var(--text-primary)]">
-                                {kr.evaluatedCurrentValue} <span className="text-xs text-muted font-normal">/ {kr.targetValue} {kr.unit}</span>
+                                {kr.evaluatedCurrentValue}{' '}
+                                <span className="text-xs text-muted font-normal">
+                                  / {kr.targetValue} {kr.unit}
+                                </span>
                               </span>
-                              <span className="block text-xs text-accent font-bold">
-                                {kr.progressPercent}%
-                              </span>
+                              <span className="block text-xs text-accent font-bold">{kr.progressPercent}%</span>
                             </div>
 
                             <button
-                              onClick={() => deleteKeyResult(goal.id, kr.id)}
+                              type="button"
+                              onClick={() => deleteKeyResult(g.id, kr.id)}
                               className="text-muted hover:text-[var(--tone-danger)] text-xs p-1"
                               title={isAr ? 'حذف النتيجة' : 'Delete'}
                               aria-label={isAr ? 'حذف النتيجة' : 'Delete key result'}
@@ -605,7 +1292,6 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                           </div>
                         </div>
 
-                        {/* Progress Bar */}
                         <div className="w-full bg-[var(--surface-chip)] rounded-full h-2 overflow-hidden border border-[var(--border-default)]">
                           <div
                             className="bg-accent h-full rounded-full transition-all duration-300"
@@ -613,24 +1299,23 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                           />
                         </div>
 
-                        {/* Manual entry updater input */}
                         {isManual && (
-                          <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center gap-3">
+                          <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-3">
                             <span className="text-[11px] text-muted">{isAr ? 'تحديث القيمة يدوياً:' : 'Update Value:'}</span>
                             <input
                               type="number"
                               min="0"
                               max={kr.targetValue * 2}
                               value={manualKrUpdates[kr.id] ?? kr.currentValue}
-                              onChange={(e) =>
-                                setManualKrUpdates({ ...manualKrUpdates, [kr.id]: Number(e.target.value) })
-                              }
+                              onChange={(e) => setManualKrUpdates({ ...manualKrUpdates, [kr.id]: Number(e.target.value) })}
                               className="input w-24 text-xs font-mono font-bold py-1"
+                              aria-label={isAr ? 'قيمة النتيجة اليدوية' : 'Manual key result value'}
                             />
                             <button
+                              type="button"
                               onClick={() => {
                                 const val = manualKrUpdates[kr.id] ?? kr.currentValue;
-                                updateKeyResult(goal.id, kr.id, val);
+                                updateKeyResult(g.id, kr.id, val);
                               }}
                               className="btn subtle small text-xs py-1 text-accent border-accent/40"
                             >
@@ -646,10 +1331,10 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
             </div>
           )}
 
-          {/* TAB 2: MILESTONES (المراحل الزمنية) */}
+          {/* TAB: MILESTONES */}
           {activeTab === 'milestones' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-bold text-[var(--text-primary)] text-base">
                     {isAr ? 'المراحل الزمنية المحورية (Milestones)' : 'Strategic Goal Milestones'}
@@ -658,10 +1343,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                     {isAr ? 'محطات وسيطة تعينك على قياس المسار خطوة بخطوة حتى بلوغ الوجهة الكبرى.' : 'Intermediate checkpoints ensuring steady execution toward the finish line.'}
                   </p>
                 </div>
-                <button
-                  onClick={() => setIsAddingMs(!isAddingMs)}
-                  className="btn primary small"
-                >
+                <button type="button" onClick={() => setIsAddingMs(!isAddingMs)} className="btn primary small">
                   {isAddingMs ? (isAr ? 'إلغاء' : 'Cancel') : `+ ${isAr ? 'مرحلة جديدة' : 'Add Milestone'}`}
                 </button>
               </div>
@@ -670,8 +1352,9 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                 <form onSubmit={handleCreateMilestone} className="p-4 rounded-xl border border-accent/40 bg-[var(--surface-inset)] space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="sm:col-span-2 field">
-                      <label className="text-xs text-muted mb-1 block">{isAr ? 'عنوان المرحلة' : 'Milestone Title'} *</label>
+                      <label className="text-xs text-muted mb-1 block" htmlFor="goal-ms-title">{isAr ? 'عنوان المرحلة' : 'Milestone Title'} *</label>
                       <input
+                        id="goal-ms-title"
                         type="text"
                         value={msTitle}
                         onChange={(e) => setMsTitle(e.target.value)}
@@ -689,6 +1372,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                         isAr={isAr}
                         clearable
                         onChange={(e) => setMsTargetDate(e.target.value)}
+                        ariaLabel={isAr ? 'الموعد المستهدف للمرحلة' : 'Milestone target date'}
                       />
                     </div>
                   </div>
@@ -706,16 +1390,16 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
 
               {intel.milestonesTotal === 0 ? (
                 <div className="p-8 text-center panel border border-[var(--border-subtle)] bg-[var(--surface-deep)] rounded-xl space-y-2">
-                  <NuqtaIcon name="flag" className="w-6 h-6" />
+                  <NuqtaIcon name="flag" className="w-6 h-6 mx-auto" />
                   <p className="text-[var(--text-primary)] font-semibold">{isAr ? 'لا توجد مراحل محددة بعد' : 'No milestones defined'}</p>
                   <p className="text-xs text-muted">{isAr ? 'قسّم هدفك إلى 3-5 مراحل رئيسية لضمان الاستمرارية.' : 'Break down your goal into actionable checkpoints.'}</p>
-                  <button onClick={() => setIsAddingMs(true)} className="btn primary small mt-2">
+                  <button type="button" onClick={() => setIsAddingMs(true)} className="btn primary small mt-2">
                     + {isAr ? 'إضافة أول مرحلة' : 'Add First Milestone'}
                   </button>
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {goal.milestones?.map((ms) => (
+                  {(g.milestones ?? []).map((ms) => (
                     <div
                       key={ms.id}
                       className={`panel p-3.5 border rounded-xl flex items-center justify-between transition-all ${
@@ -727,11 +1411,9 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                       <div className="flex flex-col gap-0.5 min-w-0">
                         <SpringCheck
                           checked={ms.isCompleted}
-                          onChange={() => toggleGoalMilestone(goal.id, ms.id)}
+                          onChange={() => toggleGoalMilestone(g.id, ms.id)}
                           size="sm"
-                          label={
-                            <span className="text-sm font-semibold text-[var(--text-primary)]">{ms.title}</span>
-                          }
+                          label={<span className="text-sm font-semibold text-[var(--text-primary)]">{ms.title}</span>}
                           doneOpacity={0.6}
                           ariaLabel={
                             ms.isCompleted
@@ -739,8 +1421,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                                 ? 'إلغاء إنجاز المعلم'
                                 : 'Reopen milestone'
                               : isAr
-                              ? 'إنجاز المعلم'
-                              : 'Complete milestone'
+                                ? 'إنجاز المعلم'
+                                : 'Complete milestone'
                           }
                         />
                         {ms.targetDate && (
@@ -752,7 +1434,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                       </div>
 
                       <button
-                        onClick={() => deleteGoalMilestone(goal.id, ms.id)}
+                        type="button"
+                        onClick={() => deleteGoalMilestone(g.id, ms.id)}
                         className="text-muted hover:text-[var(--tone-danger)] text-xs px-2"
                         title={isAr ? 'حذف' : 'Delete'}
                         aria-label={isAr ? 'حذف المرحلة' : 'Delete milestone'}
@@ -766,500 +1449,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
             </div>
           )}
 
-          {/* TAB 3: LINKED ACTIVITIES (إدارة الأنشطة المرتبطة) */}
-          {activeTab === 'links' && (
-            <div className="space-y-6">
-              <div className="p-3 bg-[var(--surface-raised)] rounded-xl border border-accent/20 text-xs text-accent">
-                ℹ️ {isAr
-                  ? 'إلغاء ربط أي نشاط يزيل صلته الإحصائية بالهدف فقط، ولا يحذف المهمة أو العادة أو بياناتها الأصلية إطلاقاً.'
-                  : 'Unlinking an activity safely removes its statistical reference without deleting original tasks, habits, books, or art projects.'}
-              </div>
-
-              {/* 0. Contributing Projects */}
-              <div className="space-y-3 panel p-4 border border-[var(--border-subtle)] bg-[var(--surface-raised)] rounded-xl">
-                <div>
-                  <h4 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
-                    <NuqtaIcon name="blocks" className="w-3.5 h-3.5" />
-                    <span>{isAr ? 'المشاريع المساهمة' : 'Contributing Projects'}</span>
-                    <span className="text-xs text-muted font-mono">({contributingProjects.length})</span>
-                  </h4>
-                  <p className="text-[11px] text-muted">
-                    {isAr
-                      ? 'أعمال محدودة المدة تخدم هذا الهدف. الارتباط يُدار من المشروع نفسه.'
-                      : 'Time-bound bodies of work serving this goal. The link is owned by the project.'}
-                  </p>
-                </div>
-                {contributingProjects.length === 0 ? (
-                  <span className="text-xs text-muted block italic py-1">
-                    {isAr ? 'لا توجد مشاريع مرتبطة بهذا الهدف بعد.' : 'No projects linked to this goal yet.'}
-                  </span>
-                ) : (
-                  <ul className="divide-y divide-[var(--border-subtle)]">
-                    {contributingProjects.map((p) => (
-                      <li key={p.id} className="py-2 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-xs text-[var(--text-primary)] truncate">{p.title}</p>
-                          <span className="text-[10px] text-muted">
-                            {p.steps.length > 0
-                              ? `${p.steps.filter((s) => s.status === 'done').length}/${p.steps.length} ${isAr ? 'خطوة' : 'steps'}`
-                              : isAr
-                                ? 'بلا خطوات بعد'
-                                : 'No steps yet'}
-                          </span>
-                        </div>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--surface-chip)] text-muted border border-[var(--border-subtle)] shrink-0">
-                          {p.status}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {/* 1. Linked Tasks */}
-              <div className="space-y-3 panel p-4 border border-[var(--border-subtle)] bg-[var(--surface-raised)] rounded-xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h4 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
-                      <NuqtaIcon name="check" className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'المهام التنفيذية المرتبطة' : 'Linked Tasks'}</span>
-                      <span className="text-xs text-muted font-mono">({intel.linkedTasksCount})</span>
-                    </h4>
-                    <p className="text-[11px] text-muted">{isAr ? 'المهام اليومية التي تسهم مباشرة في تحقيق النتيجة.' : 'Execution tasks contributing to goal momentum.'}</p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {unlinkedTasks.length > 0 && (
-                      <div className="flex items-center gap-1.5">
-                        <NuqtaSelect value={selectedTaskToLink} onChange={(e) => setSelectedTaskToLink(e.target.value)} className="text-xs">
-                          <option value="">{isAr ? '-- اختر مهمة لربطها --' : '-- Select task to link --'}</option>
-                          {unlinkedTasks.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.title} ({t.status})
-                            </option>
-                          ))}
-                        </NuqtaSelect>
-                        <button
-                          disabled={!selectedTaskToLink}
-                          onClick={() => {
-                            if (selectedTaskToLink) {
-                              linkActivityToGoal(goal.id, 'task', selectedTaskToLink);
-                              setSelectedTaskToLink('');
-                            }
-                          }}
-                          className="btn primary small text-xs py-1 disabled:opacity-50"
-                        >
-                          + {isAr ? 'ربط' : 'Link'}
-                        </button>
-                      </div>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setIsCreatingTask(!isCreatingTask)}
-                      className="btn subtle small text-xs text-accent border border-accent/30 hover:bg-accent/15"
-                    >
-                      <span>+ {isAr ? 'مهمة جديدة لهذا الهدف' : 'New Task for Goal'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Inline Quick Task Creator */}
-                {isCreatingTask && (
-                  <form onSubmit={handleCreateLinkedTask} className="p-3 rounded-xl bg-[var(--surface-deep)] border border-accent/30 space-y-2 mt-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[var(--text-primary)]">
-                        {isAr ? 'إنشاء مهمة جديدة مرتبطة بالهدف تلقائياً' : 'Create New Task Linked to Goal'}
-                      </span>
-                      <button type="button" onClick={() => setIsCreatingTask(false)} aria-label={isAr ? 'إغلاق' : 'Cancel'} className="text-muted hover:text-[var(--text-primary)]"><NuqtaIcon name="close" className="w-3.5 h-3.5" /></button>
-                    </div>
-                    <input
-                      className="input text-xs"
-                      value={quickTaskTitle}
-                      onChange={(e) => setQuickTaskTitle(e.target.value)}
-                      placeholder={isAr ? 'عنوان المهمة الجديدة...' : 'New task title...'}
-                      autoFocus
-                      required
-                    />
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="flex items-center gap-2">
-                        <NuqtaSelect value={quickTaskPriority} onChange={(e) => setQuickTaskPriority(Number(e.target.value) as any)} className="text-xs">
-                          <option value={1}>{isAr ? 'Q1 - عاجل ومهم' : 'Q1 - Urgent & Important'}</option>
-                          <option value={2}>{isAr ? 'Q2 - مهم' : 'Q2 - Important'}</option>
-                          <option value={3}>{isAr ? 'Q3 - عاجل' : 'Q3 - Urgent'}</option>
-                          <option value={4}>{isAr ? 'Q4 - عادي' : 'Q4 - Normal'}</option>
-                        </NuqtaSelect>
-                        <NuqtaDatePicker
-                          className="text-xs"
-                          value={quickTaskDate}
-                          isAr={isAr}
-                          onChange={(e) => setQuickTaskDate(e.target.value)}
-                        />
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button type="button" className="btn subtle small text-xs" onClick={() => setIsCreatingTask(false)}>
-                          {isAr ? 'إلغاء' : 'Cancel'}
-                        </button>
-                        <button type="submit" className="btn primary small text-xs">
-                          {isAr ? 'إضافة وربط بالهدف' : 'Add & Link'}
-                        </button>
-                      </div>
-                    </div>
-                  </form>
-                )}
-
-                <div className="space-y-1.5 pt-2">
-                  {tasks
-                    .filter((t) => (goal.linkedTaskIds || []).includes(t.id) || t.linkedGoalId === goal.id)
-                    .map((t) => (
-                      <div
-                        key={t.id}
-                        className="flex items-center justify-between p-2 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-default)] text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className={`w-2 h-2 rounded-full ${t.status === 'completed' ? 'bg-[var(--tone-success)]' : 'bg-[var(--tone-warning)]'}`} />
-                          <span className={`truncate ${t.status === 'completed' ? 'line-through text-muted' : 'text-[var(--text-primary)] font-medium'}`}>
-                            {t.title}
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => unlinkActivityFromGoal(goal.id, 'task', t.id)}
-                          className="text-muted hover:text-[var(--tone-danger)] text-xs px-2 py-0.5"
-                          title={isAr ? 'إلغاء الربط' : 'Unlink'}
-                        >
-                          {isAr ? 'إلغاء الربط' : 'Unlink'}
-                        </button>
-                      </div>
-                    ))}
-                  {intel.linkedTasksCount === 0 && (
-                    <span className="text-xs text-muted block italic py-1">{isAr ? 'لا توجد مهام مرتبطة حالياً.' : 'No tasks linked currently.'}</span>
-                  )}
-                </div>
-              </div>
-
-              {/* 2. Linked Habits */}
-              <div className="space-y-3 panel p-4 border border-[var(--border-subtle)] bg-[var(--surface-raised)] rounded-xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h4 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
-                      <NuqtaIcon name="repeat" className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'العادات الروتينية المرتبطة' : 'Linked Habits'}</span>
-                      <span className="text-xs text-muted font-mono">({intel.linkedHabitsCount})</span>
-                    </h4>
-                    <p className="text-[11px] text-muted">{isAr ? 'عادات يومية تثبت الهوية السلوكية المرتبطة بالهدف.' : 'Daily behavioral loops anchoring the goal.'}</p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {unlinkedHabits.length > 0 && (
-                      <div className="flex items-center gap-1.5">
-                        <NuqtaSelect value={selectedHabitToLink} onChange={(e) => setSelectedHabitToLink(e.target.value)} className="text-xs">
-                          <option value="">{isAr ? '-- اختر عادة لربطها --' : '-- Select habit to link --'}</option>
-                          {unlinkedHabits.map((h) => (
-                            <option key={h.id} value={h.id}>
-                              {h.name} ({h.currentStreak}d streak)
-                            </option>
-                          ))}
-                        </NuqtaSelect>
-                        <button
-                          disabled={!selectedHabitToLink}
-                          onClick={() => {
-                            if (selectedHabitToLink) {
-                              linkActivityToGoal(goal.id, 'habit', selectedHabitToLink);
-                              setSelectedHabitToLink('');
-                            }
-                          }}
-                          className="btn primary small text-xs py-1 disabled:opacity-50"
-                        >
-                          + {isAr ? 'ربط' : 'Link'}
-                        </button>
-                      </div>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setIsCreatingHabit(!isCreatingHabit)}
-                      className="btn subtle small text-xs text-accent border border-accent/30 hover:bg-accent/15"
-                    >
-                      <span>+ {isAr ? 'عادة جديدة لهذا الهدف' : 'New Habit for Goal'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Inline Quick Habit Creator */}
-                {isCreatingHabit && (
-                  <form onSubmit={handleCreateLinkedHabit} className="p-3 rounded-xl bg-[var(--surface-deep)] border border-accent/30 space-y-2.5 mt-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[var(--text-primary)]">
-                        {isAr ? 'إنشاء عادة جديدة مرتبطة بالهدف تلقائياً' : 'Create New Habit Linked to Goal'}
-                      </span>
-                      <button type="button" onClick={() => setIsCreatingHabit(false)} aria-label={isAr ? 'إغلاق' : 'Cancel'} className="text-muted hover:text-[var(--text-primary)]"><NuqtaIcon name="close" className="w-3.5 h-3.5" /></button>
-                    </div>
-                    <input
-                      className="input text-xs"
-                      value={quickHabitName}
-                      onChange={(e) => setQuickHabitName(e.target.value)}
-                      placeholder={isAr ? 'اسم العادة الجديدة...' : 'New habit name...'}
-                      autoFocus
-                      required
-                    />
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickHabitType('quran');
-                          setQuickHabitName(isAr ? 'حفظ ومراجعة القرآن الكريم' : 'Quran Memorization & Revision');
-                          setQuickHabitAnchor(isAr ? 'بعد صلاة الفجر -> أحفظ نصف صفحة وأراجع ورداً' : 'After Fajr -> memorize & revise portion');
-                        }}
-                        className={`p-1.5 rounded-lg border text-start transition-all ${
-                          quickHabitType === 'quran'
-                            ? 'border-[var(--tone-success-line)] bg-[var(--tone-success-wash)] text-[var(--text-primary)]'
-                            : 'border-[var(--border-default)] bg-[var(--surface-raised)] text-muted'
-                        }`}
-                      >
-                        <span className="block text-[var(--tone-success)]"><NuqtaIcon name="mosque" className="w-4 h-4" /></span>
-                        <span className="text-[10px] font-bold block">{isAr ? 'حفظ القرآن' : 'Quran Studio'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickHabitType('reading');
-                          setQuickHabitName(isAr ? 'قراءة 20 صفحة يومياً' : 'Read 20 Pages Daily');
-                          setQuickHabitAnchor(isAr ? 'بعد شاي المساء -> أفتح كتابي وأقرأ' : 'After evening tea -> open book');
-                        }}
-                        className={`p-1.5 rounded-lg border text-start transition-all ${
-                          quickHabitType === 'reading'
-                            ? 'border-[var(--tone-warning-line)] bg-[var(--tone-warning-wash)] text-[var(--text-primary)]'
-                            : 'border-[var(--border-default)] bg-[var(--surface-raised)] text-muted'
-                        }`}
-                      >
-                        <span className="block text-[var(--tone-warning)]"><NuqtaIcon name="book-open" className="w-4 h-4" /></span>
-                        <span className="text-[10px] font-bold block">{isAr ? 'القراءة' : 'Reading Studio'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickHabitType('workout');
-                          setQuickHabitName(isAr ? 'تمارين الرشاقة والقوة' : 'Home Calisthenics');
-                          setQuickHabitAnchor(isAr ? 'بعد العمل -> أبدأ تمارين وزن الجسم' : 'After work -> workout');
-                        }}
-                        className={`p-1.5 rounded-lg border text-start transition-all ${
-                          quickHabitType === 'workout'
-                            ? 'border-[var(--tone-info-line)] bg-[var(--tone-info-wash)] text-[var(--text-primary)]'
-                            : 'border-[var(--border-default)] bg-[var(--surface-raised)] text-muted'
-                        }`}
-                      >
-                        <span className="block text-[var(--tone-info)]"><NuqtaIcon name="dumbbell" className="w-4 h-4" /></span>
-                        <span className="text-[10px] font-bold block">{isAr ? 'التمارين' : 'Workout Studio'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickHabitType('drawing');
-                          setQuickHabitName(isAr ? 'اسكتش ورسم إبداعي يومي' : 'Daily Art Sketch');
-                          setQuickHabitAnchor(isAr ? 'في المساء -> أرسم لوحة أو اسكتش' : 'Evening -> sketch piece');
-                        }}
-                        className={`p-1.5 rounded-lg border text-start transition-all ${
-                          quickHabitType === 'drawing'
-                            ? 'border-[var(--tone-purple-line)] bg-[var(--tone-purple-wash)] text-[var(--text-primary)]'
-                            : 'border-[var(--border-default)] bg-[var(--surface-raised)] text-muted'
-                        }`}
-                      >
-                        <span className="block text-[var(--tone-purple)]"><NuqtaIcon name="palette" className="w-4 h-4" /></span>
-                        <span className="text-[10px] font-bold block">{isAr ? 'المرسم' : 'Drawing Studio'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setQuickHabitType('standard')}
-                        className={`p-1.5 rounded-lg border text-start transition-all ${
-                          quickHabitType === 'standard'
-                            ? 'border-accent bg-accent/20 text-[var(--text-primary)]'
-                            : 'border-[var(--border-default)] bg-[var(--surface-raised)] text-muted'
-                        }`}
-                      >
-                        <span className="block text-accent"><NuqtaIcon name="check" className="w-4 h-4" /></span>
-                        <span className="text-[10px] font-bold block">{isAr ? 'عادة عامة' : 'Standard Habit'}</span>
-                      </button>
-                    </div>
-                    <input
-                      className="input text-xs"
-                      value={quickHabitAnchor}
-                      onChange={(e) => setQuickHabitAnchor(e.target.value)}
-                      placeholder={isAr ? 'المحفز السلوكي (بعد أن [أفعل كذا] -> سأقوم بالعادة)...' : 'Habit anchor cue (After [X] -> I will [Y])...'}
-                    />
-                    <div className="flex justify-end gap-1.5 pt-1">
-                      <button type="button" className="btn subtle small text-xs" onClick={() => setIsCreatingHabit(false)}>
-                        {isAr ? 'إلغاء' : 'Cancel'}
-                      </button>
-                      <button type="submit" className="btn primary small text-xs">
-                        {isAr ? 'إنشاء وربط بالهدف' : 'Create & Link'}
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                <div className="space-y-1.5 pt-2">
-                  {habits
-                    .filter((h) => (goal.linkedHabitIds || []).includes(h.id) || h.linkedGoalId === goal.id)
-                    .map((h) => (
-                      <div
-                        key={h.id}
-                        className="flex items-center justify-between p-2 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-default)] text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <NuqtaIcon name="repeat" className="w-3.5 h-3.5 text-accent" />
-                          <span className="text-[var(--text-primary)] font-medium truncate">{h.name}</span>
-                          <span className="text-[11px] text-muted font-mono">({h.currentStreak} {isAr ? 'يوم' : 'd'})</span>
-                        </div>
-                        <button
-                          onClick={() => unlinkActivityFromGoal(goal.id, 'habit', h.id)}
-                          className="text-muted hover:text-[var(--tone-danger)] text-xs px-2 py-0.5"
-                          title={isAr ? 'إلغاء الربط' : 'Unlink'}
-                        >
-                          {isAr ? 'إلغاء الربط' : 'Unlink'}
-                        </button>
-                      </div>
-                    ))}
-                  {intel.linkedHabitsCount === 0 && (
-                    <span className="text-xs text-muted block italic py-1">{isAr ? 'لا توجد عادات مرتبطة حالياً.' : 'No habits linked currently.'}</span>
-                  )}
-                </div>
-              </div>
-
-              {/* 3. Linked Books from Reading Studio */}
-              <div className="space-y-3 panel p-4 border border-[var(--border-subtle)] bg-[var(--surface-raised)] rounded-xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h4 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
-                      <NuqtaIcon name="book-open" className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'الكتب المرتبطة (نظام القراءة)' : 'Linked Books (Reading Studio)'}</span>
-                      <span className="text-xs text-muted font-mono">({intel.linkedBooksCount})</span>
-                    </h4>
-                    <p className="text-[11px] text-muted">{isAr ? 'كتب معينة من مكتبتك يُحسب تقدمها في هذا الهدف.' : 'Specific books contributing pages & completion.'}</p>
-                  </div>
-
-                  {unlinkedBooks.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      <NuqtaSelect value={selectedBookToLink} onChange={(e) => setSelectedBookToLink(e.target.value)} className="text-xs">
-                        <option value="">{isAr ? '-- اختر كتاباً لربطه --' : '-- Select book to link --'}</option>
-                        {unlinkedBooks.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.title} ({b.currentPage}/{b.totalPages}p)
-                          </option>
-                        ))}
-                      </NuqtaSelect>
-                      <button
-                        disabled={!selectedBookToLink}
-                        onClick={() => {
-                          if (selectedBookToLink) {
-                            linkActivityToGoal(goal.id, 'book', selectedBookToLink);
-                            setSelectedBookToLink('');
-                          }
-                        }}
-                        className="btn primary small text-xs py-1 disabled:opacity-50"
-                      >
-                        + {isAr ? 'ربط' : 'Link'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5 pt-2">
-                  {allBooks
-                    .filter((b) => (goal.linkedBookIds || []).includes(b.id))
-                    .map((b) => (
-                      <div
-                        key={b.id}
-                        className="flex items-center justify-between p-2 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-default)] text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <NuqtaIcon name="book-open" className="w-3.5 h-3.5 text-[var(--tone-warning)]" />
-                          <span className="text-[var(--text-primary)] font-medium truncate">{b.title}</span>
-                          <span className="text-[11px] text-muted font-mono">({b.currentPage}/{b.totalPages} ص · {b.status})</span>
-                        </div>
-                        <button
-                          onClick={() => unlinkActivityFromGoal(goal.id, 'book', b.id)}
-                          className="text-muted hover:text-[var(--tone-danger)] text-xs px-2 py-0.5"
-                          title={isAr ? 'إلغاء الربط' : 'Unlink'}
-                        >
-                          {isAr ? 'إلغاء الربط' : 'Unlink'}
-                        </button>
-                      </div>
-                    ))}
-                  {intel.linkedBooksCount === 0 && (
-                    <span className="text-xs text-muted block italic py-1">{isAr ? 'لا توجد كتب مخصصة مرتبطة.' : 'No specific books linked.'}</span>
-                  )}
-                </div>
-              </div>
-
-              {/* 4. Linked Art Projects from Drawing Studio */}
-              <div className="space-y-3 panel p-4 border border-[var(--border-subtle)] bg-[var(--surface-raised)] rounded-xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h4 className="font-bold text-[var(--text-primary)] text-sm flex items-center gap-2">
-                      <NuqtaIcon name="palette" className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'المشاريع الفنية المرتبطة (مرسم الفن)' : 'Linked Art Projects (Creative Studio)'}</span>
-                      <span className="text-xs text-muted font-mono">({intel.linkedArtProjectsCount})</span>
-                    </h4>
-                    <p className="text-[11px] text-muted">{isAr ? 'مشاريع ولوحات يتابع الهدف إتمام مراحلها وتدفقها.' : 'Creative projects tracked for completion.'}</p>
-                  </div>
-
-                  {unlinkedProjects.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      <NuqtaSelect value={selectedProjectToLink} onChange={(e) => setSelectedProjectToLink(e.target.value)} className="text-xs">
-                        <option value="">{isAr ? '-- اختر مشروعاً لربطه --' : '-- Select project to link --'}</option>
-                        {unlinkedProjects.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.title} ({p.stage})
-                          </option>
-                        ))}
-                      </NuqtaSelect>
-                      <button
-                        disabled={!selectedProjectToLink}
-                        onClick={() => {
-                          if (selectedProjectToLink) {
-                            linkActivityToGoal(goal.id, 'artProject', selectedProjectToLink);
-                            setSelectedProjectToLink('');
-                          }
-                        }}
-                        className="btn primary small text-xs py-1 disabled:opacity-50"
-                      >
-                        + {isAr ? 'ربط' : 'Link'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5 pt-2">
-                  {allArtProjects
-                    .filter((p) => (goal.linkedArtProjectIds || []).includes(p.id))
-                    .map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between p-2 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-default)] text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <NuqtaIcon name="palette" className="w-3.5 h-3.5 text-[var(--tone-purple)]" />
-                          <span className="text-[var(--text-primary)] font-medium truncate">{p.title}</span>
-                          <span className="text-[11px] text-muted font-mono">({p.stage} · {p.sessionsCount} sessions)</span>
-                        </div>
-                        <button
-                          onClick={() => unlinkActivityFromGoal(goal.id, 'artProject', p.id)}
-                          className="text-muted hover:text-[var(--tone-danger)] text-xs px-2 py-0.5"
-                          title={isAr ? 'إلغاء الربط' : 'Unlink'}
-                        >
-                          {isAr ? 'إلغاء الربط' : 'Unlink'}
-                        </button>
-                      </div>
-                    ))}
-                  {intel.linkedArtProjectsCount === 0 && (
-                    <span className="text-xs text-muted block italic py-1">{isAr ? 'لا توجد مشاريع فنية مرتبطة.' : 'No art projects linked.'}</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 4: TIMELINE & ACTIVITY LOG (سجل المساهمات والخط الزمني) */}
+          {/* TAB: HISTORY & TIMELINE */}
           {activeTab === 'timeline' && (
             <div className="space-y-5">
               {/* Schedule Pacing Comparison Card */}
@@ -1279,9 +1469,11 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                   <div className="p-3 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-default)]">
                     <span className="text-muted block text-[11px]">{isAr ? 'نسبة التقدم المحرز' : 'Actual Progress'}</span>
                     <strong className="text-lg font-mono text-accent font-bold block mt-1">
-                      {intel.overallProgressPercent}%
+                      {showOverall ? `${intel.overallProgressPercent}%` : '—'}
                     </strong>
-                    <span className="text-[10px] text-muted">{isAr ? 'متوسط النتائج والمراحل' : 'aggregated velocity'}</span>
+                    <span className="text-[10px] text-muted">
+                      {isAr ? `النمط: ${MODE_LABELS[mode].ar}` : `Mode: ${MODE_LABELS[mode].en}`}
+                    </span>
                   </div>
 
                   <div className="p-3 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-default)]">
@@ -1292,11 +1484,81 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                     </strong>
                     <span className="text-[10px] text-muted">
                       {intel.lastActivityDate
-                        ? (isAr ? `آخر نشاط: ${intel.lastActivityDate}` : `Last logged: ${intel.lastActivityDate}`)
-                        : (isAr ? 'لا يوجد نشاط مسجل' : 'No recent activity')}
+                        ? isAr
+                          ? `آخر نشاط: ${intel.lastActivityDate}`
+                          : `Last logged: ${intel.lastActivityDate}`
+                        : isAr
+                          ? 'لا يوجد نشاط مسجل'
+                          : 'No recent activity'}
                     </span>
                   </div>
                 </div>
+              </div>
+
+              {/* Persisted goal history */}
+              <div className="space-y-3">
+                <div>
+                  <h4 className="font-bold text-[var(--text-primary)] text-sm">
+                    {isAr ? 'سجل تغييرات الهدف' : 'Goal history'}
+                  </h4>
+                  <p className="text-[11px] text-muted">
+                    {isAr
+                      ? 'تُسجَّل الأحداث عند حدوثها فقط: الربط، إلغاء الربط، تغييرات الإعدادات والنمط، إتمام المصادر أو إعادة فتحها، وإنجاز المراحل.'
+                      : 'Events are recorded only as they happen: links, unlinks, config and mode changes, source completion or reopening, and milestone updates.'}
+                  </p>
+                </div>
+                {historical.length === 0 ? (
+                  <p className="text-xs text-muted italic rounded-[var(--r-md)] border border-dashed border-[var(--border-default)] bg-[var(--surface-inset)] p-3">
+                    {isAr
+                      ? 'لا توجد أحداث مسجلة بعد. لن تُختلق أحداث لسجلات قديمة.'
+                      : 'No history events recorded yet. Events are never backfilled for old records.'}
+                  </p>
+                ) : (
+                  <ol className="space-y-2">
+                    {historical.slice(0, 20).map((event) => (
+                      <li
+                        key={event.id}
+                        className="p-2.5 rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-raised)] flex items-start justify-between gap-3 text-xs"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className="w-6 h-6 rounded-[var(--r-sm)] bg-[var(--surface-chip)] text-accent grid place-items-center shrink-0 border border-[var(--border-default)]">
+                            <NuqtaIcon
+                              name={
+                                event.type.startsWith('relationship_')
+                                  ? 'target'
+                                  : event.type.startsWith('key_result_')
+                                    ? 'flag'
+                                    : event.type.startsWith('milestone_')
+                                      ? 'check-square'
+                                      : event.type === 'progress_mode_changed' ||
+                                          event.type.startsWith('manual_')
+                                        ? 'settings'
+                                        : event.type === 'source_reopened' || event.type === 'goal_reopened'
+                                          ? 'restore'
+                                          : 'check'
+                              }
+                              className="w-3 h-3"
+                            />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-[var(--text-primary)] font-medium break-words">
+                              {isAr ? event.summaryAr : event.summaryEn}
+                            </p>
+                            <span className="text-[10px] text-[var(--text-tertiary)] font-mono">
+                              {event.type}
+                            </span>
+                          </div>
+                        </div>
+                        <time
+                          className="text-[10px] font-mono text-muted shrink-0"
+                          dateTime={event.timestamp}
+                        >
+                          {event.timestamp.slice(0, 16).replace('T', ' ')}
+                        </time>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </div>
 
               {/* Contribution Activity Log Feed */}
@@ -1307,7 +1569,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
 
                 {intel.contributions.length === 0 ? (
                   <div className="p-8 text-center panel border border-[var(--border-subtle)] bg-[var(--surface-deep)] rounded-xl space-y-2">
-                    <NuqtaIcon name="hourglass" className="w-6 h-6" />
+                    <NuqtaIcon name="hourglass" className="w-6 h-6 mx-auto" />
                     <p className="text-[var(--text-primary)] font-semibold">{isAr ? 'لا توجد مساهمات مسجلة بعد' : 'No contribution records yet'}</p>
                     <p className="text-xs text-muted">
                       {isAr
@@ -1332,9 +1594,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
                           </div>
                         </div>
 
-                        <span className="text-[11px] font-mono text-muted shrink-0">
-                          {item.date}
-                        </span>
+                        <span className="text-[11px] font-mono text-muted shrink-0">{item.date}</span>
                       </div>
                     ))}
                   </div>
@@ -1344,7 +1604,6 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({ goal, onClose,
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };
-

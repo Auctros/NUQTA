@@ -50,6 +50,8 @@ export const DashboardAnalyticsSection: React.FC<DashboardAnalyticsSectionProps>
     savingsGoals,
     journalEntries,
     energyScore,
+    courses,
+    projects,
     setActiveNavTab
   } = useNuqtaStore();
 
@@ -69,9 +71,11 @@ export const DashboardAnalyticsSection: React.FC<DashboardAnalyticsSectionProps>
       expenses,
       savingsGoals,
       journalEntries,
-      energyScore
+      energyScore,
+      courses,
+      projects
     }),
-    [tasks, habits, goals, focusSessions, healthMetrics, expenses, savingsGoals, journalEntries, energyScore]
+    [tasks, habits, goals, focusSessions, healthMetrics, expenses, savingsGoals, journalEntries, energyScore, courses, projects]
   );
 
   const kpis = useMemo(() => computeDashboardKPIs(analyticsInput, todayStr), [analyticsInput, todayStr]);

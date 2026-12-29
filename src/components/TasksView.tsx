@@ -22,6 +22,7 @@ import { SpringCheck } from './ui/SpringCheck';
 import { ContextMenu } from './motion/ContextMenu';
 import { useCreateIntent } from './ui/CreateMenu';
 import { buildTaskMenu } from './motion/entityMenus';
+import { GoalLinkControl, getEntityGoalLinks } from './GoalLinkControl';
 import {
   asTaskView,
   countTasksForViews,
@@ -555,6 +556,7 @@ export const TasksView: React.FC = () => {
                     : null;
                 const showDayHeader = completionDay !== null && completionDay !== previousDay;
                 const pInfo = priorityMeta(task.priority);
+                const goalLinks = getEntityGoalLinks(goals, 'task', task.id, task.linkedGoalId);
                 const isCompleted = isTaskDone(task);
                 const subtasks = task.subtasks || [];
                 const subtasksDone = subtasks.filter((s) => s.completed).length;
@@ -589,7 +591,7 @@ export const TasksView: React.FC = () => {
                         goals: goals.map((g) => ({
                           id: g.id,
                           title: g.title,
-                          linked: g.linkedTaskIds?.includes(task.id) ?? false
+                          linked: goalLinks.some((l) => l.goal.id === g.id)
                         })),
                         onToggleGoalLink: (goalId, linked) =>
                           linked
@@ -641,14 +643,15 @@ export const TasksView: React.FC = () => {
                             </span>
                           ) : null;
                         })()}
-                        {task.linkedGoalId && (() => {
-                          const linkedG = goals.find((g) => g.id === task.linkedGoalId);
-                          return linkedG ? (
-                            <span className="tag text-[10px] bg-accent/10 text-accent border border-accent/20 truncate max-w-[140px] inline-flex items-center gap-1" title={linkedG.title}>
-                              <NuqtaIcon name="target" className="w-3 h-3" /> {linkedG.title}
-                            </span>
-                          ) : null;
-                        })()}
+                        {goalLinks.map(({ goal: linkedG }) => (
+                          <span
+                            key={linkedG.id}
+                            className="tag text-[10px] bg-accent/10 text-accent border border-accent/20 truncate max-w-[140px] inline-flex items-center gap-1"
+                            title={linkedG.title}
+                          >
+                            <NuqtaIcon name="target" className="w-3 h-3" /> {linkedG.title}
+                          </span>
+                        ))}
                         <span className={pInfo.tagClass}>{pInfo.label}</span>
                       </div>
 
@@ -660,6 +663,15 @@ export const TasksView: React.FC = () => {
                         >
                           <NuqtaIcon name="target" className="w-4 h-4" />
                         </button>
+                        <GoalLinkControl
+                          entityType="task"
+                          entityId={task.id}
+                          entityTitle={task.title}
+                          isAr={isAr}
+                          legacyGoalId={task.linkedGoalId}
+                          variant="icon"
+                          onOpenGoal={() => setActiveNavTab('goals')}
+                        />
                         <button
                           className="mini-icon"
                           onClick={() => setExpandedTaskId(isExpanded ? null : task.id)}

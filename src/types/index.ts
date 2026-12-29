@@ -631,6 +631,82 @@ export interface GoalMilestone {
 
 export type GoalPriority = 'urgent' | 'high' | 'medium' | 'low';
 
+/** Every kind of record a goal can be linked to through the relationship layer. */
+export type GoalEntityType =
+  | 'task'
+  | 'habit'
+  | 'course'
+  | 'project'
+  | 'projectPhase'
+  | 'book'
+  | 'artProject';
+
+export type GoalContributionMode = 'weighted' | 'informational';
+
+/** Optional limits on which evidence a link counts. Dates are inclusive YYYY-MM-DD. */
+export interface GoalRelationshipScope {
+  startDate?: string;
+  endDate?: string;
+  note?: string;
+}
+
+/**
+ * The one canonical Goal ↔ source record. Stored on the goal so a goal owns its own
+ * link configuration and a source record can appear in several goals without any
+ * reverse copy to drift. `included` and `contributionMode` are independent: an
+ * informational link stays visible and navigable but contributes no progress, while
+ * `included: false` temporarily suspends a weighted link without deleting it.
+ */
+export interface GoalRelationship {
+  id: string;
+  goalId: string;
+  entityType: GoalEntityType;
+  entityId: string;
+  /** Configured multiplier. Default 1, finite, clamped to 0.1..10. */
+  weight: number;
+  contributionMode: GoalContributionMode;
+  included: boolean;
+  /** Whether work completed before this link was created counts (default true). */
+  includePriorProgress: boolean;
+  scope?: GoalRelationshipScope;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type GoalProgressMode = 'auto' | 'manual' | 'hybrid';
+
+export type GoalProgressEventType =
+  | 'relationship_added'
+  | 'relationship_removed'
+  | 'relationship_updated'
+  | 'source_completed'
+  | 'source_reopened'
+  | 'source_removed'
+  | 'progress_mode_changed'
+  | 'manual_progress_changed'
+  | 'manual_weight_changed'
+  | 'key_result_added'
+  | 'key_result_updated'
+  | 'key_result_removed'
+  | 'milestone_added'
+  | 'milestone_completed'
+  | 'milestone_reopened'
+  | 'milestone_removed'
+  | 'goal_completed'
+  | 'goal_reopened';
+
+/** Append-only goal progress history. Events are recorded only when they happen. */
+export interface GoalProgressEvent {
+  id: string;
+  type: GoalProgressEventType;
+  timestamp: string;
+  entityType?: GoalEntityType;
+  entityId?: string;
+  entityTitle?: string;
+  summaryEn: string;
+  summaryAr: string;
+}
+
 export interface Goal {
   id: string;
   title: string;
@@ -648,11 +724,21 @@ export interface Goal {
   status: 'active' | 'completed' | 'paused' | 'archived';
   archivedAt?: string;
 
-  // Explicit, user-defined relations to NUQTA activities:
+  // Legacy, single-goal relation lists. Kept for backward compatibility and migrated
+  // into `relationships` on load. `relationships` is authoritative once present.
   linkedTaskIds?: string[];
   linkedHabitIds?: string[];
   linkedBookIds?: string[];
   linkedArtProjectIds?: string[];
+
+  /** Canonical multi-goal relationships. `undefined` on legacy records until migrated. */
+  relationships?: GoalRelationship[];
+  /** Automatic by default. Manual and hybrid never overwrite linked-source progress. */
+  progressMode?: GoalProgressMode;
+  manualProgressPercent?: number;
+  /** Share of manual progress in hybrid mode (0..1, default 0.5). */
+  manualWeight?: number;
+  progressHistory?: GoalProgressEvent[];
 
   createdAt: string;
   updatedAt?: string;
@@ -968,4 +1054,96 @@ export interface YoutubeCourse {
   /** True when the import hit the per-playlist cap and the list is partial. */
   truncated?: boolean;
   linkedGoalId?: string;
+  /** Canonical lesson completion, stored on the synced course record. */
+  completedVideoIds?: string[];
+  /** ISO timestamps for lessons completed with this version; used for ordering/scope. */
+  completedAtByVideoId?: Record<string, string>;
+  /** ISO timestamp of the last lesson toggle. */
+  progressUpdatedAt?: string;
+}
+
+// ==========================================
+// 7. Journal & Writing Studio
+// ==========================================
+
+export type JournalDocumentType = 'markdown' | 'text';
+export type JournalDocumentSource =
+  | 'new'
+  | 'import-markdown'
+  | 'import-text'
+  | 'legacy-entry'
+  | 'legacy-page'
+  | 'daily'
+  | 'external-markdown';
+export type JournalTextDirection = 'auto' | 'rtl' | 'ltr';
+
+export interface JournalImportMetadata {
+  originalName?: string;
+  originalPath?: string;
+  importedAt?: string;
+  mime?: string;
+  sizeBytes?: number;
+  hadBom?: boolean;
+  lineEnding?: 'lf' | 'crlf' | 'mixed';
+  convertedFromText?: boolean;
+}
+
+export interface JournalExternalFileMetadata {
+  /** Human label for the chosen folder/file, never a full local filesystem path. */
+  vaultName: string;
+  /** Path relative to the chosen vault root, using `/` separators only. */
+  relativePath: string;
+  lastSyncedHash?: string;
+  lastKnownModified?: string;
+  lastSyncedAt?: string;
+}
+
+/**
+ * A Journal document is Markdown-first: `content` is always the Markdown/text source,
+ * never HTML. Derived search/link metadata (`tags`, `aliases`, `frontmatter`) is kept
+ * alongside it so the explorer can work without re-parsing every file on each render.
+ */
+export interface JournalDocument {
+  id: string;
+  title: string;
+  content: string;
+  contentType: JournalDocumentType;
+  sourceFormat: JournalDocumentSource;
+  folderId: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  tags: string[];
+  aliases: string[];
+  frontmatter: Record<string, unknown>;
+  favorite: boolean;
+  pinned: boolean;
+  archivedAt: string | null;
+  deletedAt: string | null;
+  dailyDate?: string;
+  direction?: JournalTextDirection;
+  importMetadata?: JournalImportMetadata;
+  externalFileMetadata?: JournalExternalFileMetadata;
+  legacySourceId?: string;
+}
+
+export interface JournalFolder {
+  id: string;
+  name: string;
+  parentId: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Image or file kept in IndexedDB; Markdown refers to it with `nuqta-asset://<id>`. */
+export interface JournalAssetRecord {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  dataUrl: string;
+  createdAt: string;
+  /** Original file kind; kept for the attachment manager and download labels. */
+  kind?: 'image' | 'file';
 }

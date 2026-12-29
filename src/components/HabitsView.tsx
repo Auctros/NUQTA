@@ -12,6 +12,7 @@ import { dialogs, feedback } from './ui/dialogController';
 import { useCreateIntent } from './ui/CreateMenu';
 import { ReadingAppModal } from './ReadingAppModal';
 import { WorkoutAppModal } from './WorkoutAppModal';
+import { GoalLinkControl, getEntityGoalLinks } from './GoalLinkControl';
 
 /**
  * Habits that are recorded in a dedicated studio. `standard` (and the studio-less
@@ -478,6 +479,15 @@ export const HabitsView: React.FC = () => {
                     <NuqtaIcon name={habit.category === 'health' ? 'leaf' : habit.category === 'mind' ? 'coffee' : 'repeat'} className="w-5 h-5 text-accent" />
                   </span>
                     <div style={{ display: 'flex', gap: '4px' }}>
+                      <GoalLinkControl
+                        entityType="habit"
+                        entityId={habit.id}
+                        entityTitle={habit.name}
+                        isAr={isAr}
+                        legacyGoalId={habit.linkedGoalId}
+                        variant="icon"
+                        onOpenGoal={() => setActiveNavTab('goals')}
+                      />
                       <button
                         className="mini-icon"
                         onClick={() => openEditModal(habit)}
@@ -541,16 +551,23 @@ export const HabitsView: React.FC = () => {
                   )}
                 </div>
 
-                {habit.linkedGoalId && (() => {
-                  const g = goals.find((item) => item.id === habit.linkedGoalId);
-                  return g ? (
-                    <div className="mt-1">
-                      <span className="tag text-[10px] bg-accent/10 text-accent border border-accent/25 truncate max-w-full inline-flex items-center gap-1" title={g.title}>
-                        <NuqtaIcon name="target" className="w-3 h-3" />
-                        <span className="truncate">{g.title}</span>
-                      </span>
+                {(() => {
+                  const goalLinks = getEntityGoalLinks(goals, 'habit', habit.id, habit.linkedGoalId);
+                  if (goalLinks.length === 0) return null;
+                  return (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {goalLinks.map(({ goal: g }) => (
+                        <span
+                          key={g.id}
+                          className="tag text-[10px] bg-accent/10 text-accent border border-accent/25 truncate max-w-full inline-flex items-center gap-1"
+                          title={g.title}
+                        >
+                          <NuqtaIcon name="target" className="w-3 h-3" />
+                          <span className="truncate">{g.title}</span>
+                        </span>
+                      ))}
                     </div>
-                  ) : null;
+                  );
                 })()}
 
                 <p>

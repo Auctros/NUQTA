@@ -11,10 +11,11 @@ const DB_NAME = 'nuqta_local_db';
  * v9 adds Language Lab local learning state (profiles/sessions/attempts/review projections);
  * v10 adds the local Canvas asset store (images kept out of scene records);
  * v11 adds the local Google Calendar cache (events only, never OAuth tokens).
+ * v12 adds the Journal document library, folders and local attachment blobs.
  * Bump this version whenever a store is added, otherwise `onupgradeneeded` never
  * runs on an existing install and the mirror silently writes nothing.
  */
-const DB_VERSION = 11;
+const DB_VERSION = 12;
 
 export const STORES = {
   TASKS: 'tasks',
@@ -37,6 +38,9 @@ export const STORES = {
   STUDIO_USER_DATA: 'studio_user_data',
   LANGUAGE_LAB: 'language_lab',
   GOOGLE_CALENDAR: 'google_calendar',
+  JOURNAL_DOCUMENTS: 'journal_documents',
+  JOURNAL_FOLDERS: 'journal_folders',
+  JOURNAL_ASSETS: 'journal_assets',
   META: 'meta'
 } as const;
 
@@ -158,6 +162,19 @@ export function openNuqtaDB(): Promise<IDBDatabase> {
       // v11: one local Google Calendar snapshot (events + sync metadata only).
       if (!db.objectStoreNames.contains(STORES.GOOGLE_CALENDAR)) {
         db.createObjectStore(STORES.GOOGLE_CALENDAR, { keyPath: 'id' });
+      }
+
+      // v12: Journal documents, folders and attachment blobs (local-only).
+      if (!db.objectStoreNames.contains(STORES.JOURNAL_DOCUMENTS)) {
+        const store = db.createObjectStore(STORES.JOURNAL_DOCUMENTS, { keyPath: 'id' });
+        store.createIndex('folderId', 'folderId', { unique: false });
+        store.createIndex('updatedAt', 'updatedAt', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORES.JOURNAL_FOLDERS)) {
+        db.createObjectStore(STORES.JOURNAL_FOLDERS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORES.JOURNAL_ASSETS)) {
+        db.createObjectStore(STORES.JOURNAL_ASSETS, { keyPath: 'id' });
       }
 
       if (!db.objectStoreNames.contains(STORES.META)) {

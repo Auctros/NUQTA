@@ -112,7 +112,19 @@ export type IconName =
   | 'ungroup'
   | 'duplicate'
   | 'maximize'
-  | 'minimize';
+  | 'minimize'
+  | 'link'
+  | 'tag'
+  | 'pin'
+  | 'split'
+  | 'panel'
+  | 'bold'
+  | 'italic'
+  | 'strikethrough'
+  | 'code'
+  | 'table'
+  | 'heading'
+  | 'list-ordered';
 
 const iconPaths: Record<IconName, React.ReactNode> = {
   grid: (
@@ -680,7 +692,64 @@ const iconPaths: Record<IconName, React.ReactNode> = {
     </>
   ),
   maximize: <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />,
-  minimize: <path d="M8 3v5H3M16 3v5h5M8 21v-5H3M16 21v-5h5" />
+  minimize: <path d="M8 3v5H3M16 3v5h5M8 21v-5H3M16 21v-5h5" />,
+  link: (
+    <>
+      <path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1 1" />
+      <path d="M14 11a5 5 0 0 0-7.1 0l-2 2A5 5 0 0 0 12 20.1l1-1" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M20.6 13.4 11.4 4.2A2 2 0 0 0 10 3.6H5a2 2 0 0 0-2 2v5a2 2 0 0 0 .6 1.4l9.2 9.2a2 2 0 0 0 2.8 0l5-5a2 2 0 0 0 0-2.8Z" />
+      <circle cx="7.5" cy="7.5" r="1" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M12 17v5" />
+      <path d="M9 10.8V4h6v6.8l2 3.2H7z" />
+    </>
+  ),
+  split: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M12 4v16" />
+    </>
+  ),
+  panel: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </>
+  ),
+  bold: (
+    <>
+      <path d="M7 5h6a3.5 3.5 0 0 1 0 7H7z" />
+      <path d="M7 12h7a3.5 3.5 0 0 1 0 7H7z" />
+    </>
+  ),
+  italic: <path d="M14 4h-4M14 20h-4M14 4l-4 16" />,
+  strikethrough: (
+    <>
+      <path d="M5 12h14" />
+      <path d="M16 7a4 4 0 0 0-8 0c0 1.5 1 2.5 3 3M8 17a4 4 0 0 0 8 0c0-1.5-1-2.5-3-3" />
+    </>
+  ),
+  code: <path d="m9 8-4 4 4 4M15 8l4 4-4 4" />,
+  table: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 10h18M3 15h18M9 4v16" />
+    </>
+  ),
+  heading: <path d="M6 4v16M18 4v16M6 12h12" />,
+  'list-ordered': (
+    <>
+      <path d="M10 6h11M10 12h11M10 18h11" />
+      <path d="M4 5h1.5v4M4 12h2.5l-2.5 3.5h2.5M4 18.5h2.5V21H4" />
+    </>
+  )
 };
 
 interface IconProps {

@@ -26,8 +26,10 @@ import {
   Habit,
   HealthMetric,
   JournalEntry,
+  Project,
   SavingsGoal,
-  Task
+  Task,
+  YoutubeCourse
 } from '../types';
 import { addDaysToKey, isDateKey, localDateKey, localDayFrom, parseDateKey } from './dateKey';
 import {
@@ -51,6 +53,9 @@ export interface InsightsInput {
   expenses: ExpenseRecord[];
   savingsGoals: SavingsGoal[];
   journalEntries: JournalEntry[];
+  /** Optional so existing callers/tests keep working; when present, goal progress resolves course/project sources. */
+  courses?: YoutubeCourse[];
+  projects?: Project[];
 }
 
 export type InsightsRange = 'week' | '30d' | '90d' | 'year' | 'all';
@@ -939,7 +944,13 @@ export function computeInsightsReport(
 
   // =============================================================== GOALS
   const activeGoals = input.goals.filter((g) => g.status === 'active');
-  const evaluated = activeGoals.map((g) => ({ goal: g, intel: evaluateGoalProgress(g, input.tasks, input.habits) }));
+  const evaluated = activeGoals.map((g) => ({
+    goal: g,
+    intel: evaluateGoalProgress(g, input.tasks, input.habits, {
+      courses: input.courses,
+      projects: input.projects
+    })
+  }));
   const pacing = {
     ahead: 0,
     on_track: 0,

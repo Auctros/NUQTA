@@ -24,6 +24,8 @@ import {
   ui
 } from '../lib/projectLabels';
 import type { Project, ProjectNoteKind, ProjectStatus, ProjectStepStatus } from '../types';
+import { GoalLinkControl } from './GoalLinkControl';
+import { migrateGoalRelationships } from '../lib/goalRelationships';
 
 const t = (label: { ar: string; en: string }, isAr: boolean) => (isAr ? label.ar : label.en);
 
@@ -82,8 +84,16 @@ export const ProjectWorkspace: React.FC<Props> = ({ project, onBack }) => {
   const summary = summarizeProject(project, tasks, today);
   const next = nextAction(project, tasks);
   const linkedTasks = projectTasks(project, tasks);
-  const linkedGoals = goals.filter((g) => project.goalIds.includes(g.id));
-  const unlinkedGoals = goals.filter((g) => !project.goalIds.includes(g.id));
+  // `goal.relationships` is authoritative once present; goals that predate it
+  // fall back to the legacy reverse `project.goalIds` ownership.
+  const linkedGoals = goals.filter((g) => {
+    if (Array.isArray(g.relationships)) {
+      return g.relationships.some((r) => r.entityType === 'project' && r.entityId === project.id);
+    }
+    return project.goalIds.includes(g.id) || migrateGoalRelationships(g, { projects: [project] })
+      .relationships?.some((r) => r.entityType === 'project' && r.entityId === project.id) === true;
+  });
+  const unlinkedGoals = goals.filter((g) => !linkedGoals.includes(g));
 
   const orderedSteps = useMemo(() => [...project.steps].sort((a, b) => a.order - b.order), [project.steps]);
   const orderedPhases = useMemo(() => [...project.phases].sort((a, b) => a.order - b.order), [project.phases]);
@@ -221,6 +231,14 @@ export const ProjectWorkspace: React.FC<Props> = ({ project, onBack }) => {
                 {g.title}
               </button>
             ))}
+            <GoalLinkControl
+              entityType="project"
+              entityId={project.id}
+              entityTitle={project.title}
+              isAr={isAr}
+              variant="icon"
+              onOpenGoal={() => setActiveNavTab('goals')}
+            />
           </div>
         }
         actions={
@@ -515,7 +533,17 @@ export const ProjectWorkspace: React.FC<Props> = ({ project, onBack }) => {
           </section>
 
           <section className="panel p-5 border border-[var(--border-default)] bg-[var(--surface-raised)] rounded-2xl space-y-3">
-            <h3 className="text-sm font-bold text-[var(--text-primary)]">{t(ui.goals, isAr)}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">{t(ui.goals, isAr)}</h3>
+              <GoalLinkControl
+                entityType="project"
+                entityId={project.id}
+                entityTitle={project.title}
+                isAr={isAr}
+                variant="button"
+                onOpenGoal={() => setActiveNavTab('goals')}
+              />
+            </div>
             {linkedGoals.length === 0 ? (
               <EmptyState icon="target" title={t(ui.emptyGoals, isAr)} description={t(ui.emptyGoalsBody, isAr)} />
             ) : (
@@ -641,6 +669,14 @@ export const ProjectWorkspace: React.FC<Props> = ({ project, onBack }) => {
                               el.value = '';
                             }
                           }}
+                        />
+                        <GoalLinkControl
+                          entityType="projectPhase"
+                          entityId={phase.id}
+                          entityTitle={phase.title}
+                          isAr={isAr}
+                          variant="icon"
+                          onOpenGoal={() => setActiveNavTab('goals')}
                         />
                         <button
                           className="text-muted hover:text-[var(--tone-danger)] p-1"
