@@ -7,6 +7,7 @@ import { dailyNoteTitle } from '../src/lib/journal/model';
 import {
   DEFAULT_JOURNAL_PREFS,
   JOURNAL_PREFS_KEY,
+  readJournalPrefs,
   writeJournalDrafts,
   writeJournalPrefs,
   type JournalPrefs
@@ -73,6 +74,22 @@ describe('JournalView – empty state and note creation', () => {
       fireEvent.click(dailyButton);
     });
     expect(S().journalDocuments).toHaveLength(1);
+  });
+
+  it('persists the writing tools mode from the topbar popover', async () => {
+    await act(async () => {
+      render(<JournalView />);
+    });
+    const topbar = document.querySelector('.jv-topbar') as HTMLElement;
+    await act(async () => {
+      fireEvent.click(within(topbar).getByRole('button', { name: /Writing tools/i }));
+    });
+    const hybrid = screen.getByRole('radio', { name: /Hybrid/i });
+    await act(async () => {
+      fireEvent.click(hybrid);
+    });
+    expect(readJournalPrefs().writingTools).toBe('hybrid');
+    expect(document.querySelector('.jv-writing-prefs-panel')).toBeNull();
   });
 });
 

@@ -8,14 +8,25 @@ import React, {
   useState
 } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import { NuqtaIcon, type IconName } from '../NuqtaIcon';
+import { NuqtaIcon } from '../NuqtaIcon';
 import { dialogs, feedback } from '../ui';
 import type { JournalAssetRecord, JournalDocument, JournalTextDirection } from '../../types';
 import { journalAssetSrc } from '../../lib/journal/assets';
 import { findTextMatches } from '../../lib/journal/editorAssist';
 import { parseFrontmatter, type JournalOutlineItem } from '../../lib/journal/markdown';
 import { createJournalExtensions } from './editorExtensions';
+import { JournalWritingToolbar } from './JournalWritingToolbar';
+import { JournalSlashMenu, type SlashMenuPlacement } from './JournalSlashMenu';
+import { JournalSelectionToolbar, type SelectionToolbarPlacement } from './JournalSelectionToolbar';
 import type { JournalResolver, WikiResolution } from '../../lib/journal/model';
+import type { JournalWritingToolsMode } from '../../lib/journal/prefs';
+import {
+  nextCommandIndex,
+  orderSlashCommands,
+  searchWritingCommands,
+  type WritingCommand
+} from '../../lib/journal/writingCommands';
+import { detectSlashCommand, selectionIsInline, type SlashCommandContext } from '../../lib/journal/slashCommands';
 
 export interface JournalWysiwygHandle {
   focus: () => void;
@@ -38,6 +49,7 @@ export interface JournalWysiwygProps {
   onSaveNow: () => void;
   onAttachmentDropHandled: () => void;
   jumpRequest: { index: number; line: number; nonce: number } | null;
+  writingTools: JournalWritingToolsMode;
 }
 
 interface TextMatch {
@@ -90,28 +102,15 @@ function findEditorMatches(editor: Editor, query: string, caseSensitive: boolean
     .filter((match) => Number.isInteger(match.from) && Number.isInteger(match.to));
 }
 
-const ToolbarButton: React.FC<{
-  icon: IconName;
-  label: string;
-  active?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  children?: React.ReactNode;
-}> = ({ icon, label, active, disabled, onClick, children }) => (
-  <button
-    type="button"
-    className={`jv-btn ${active ? 'is-active' : ''}`}
-    aria-label={label}
-    aria-pressed={active ? true : undefined}
-    title={label}
-    disabled={disabled}
-    onMouseDown={(event) => event.preventDefault()}
-    onClick={onClick}
-  >
-    <NuqtaIcon name={icon} className="w-3.5 h-3.5" />
-    {children}
-  </button>
-);
+function dockSafeBottom(vh: number) {
+  const dock = document.querySelector('.app-dock')?.getBoundingClientRect();
+  const dockClearance = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--dock-clearance').match(/([\d.]+)px/)?.[1] ?? '0'
+  ) || 0;
+  return dock && dock.top > vh / 2
+    ? Math.min(vh - 8, dock.top - 8)
+    : Math.min(vh - 8, vh - dockClearance - 8);
+}
 
 export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygProps>(function JournalWysiwyg(
   {
@@ -128,7 +127,8 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
     onOpenAsset,
     onSaveNow,
     onAttachmentDropHandled,
-    jumpRequest
+    jumpRequest,
+    writingTools
   },
   ref
 ) {
@@ -155,6 +155,11 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
   const [replaceQuery, setReplaceQuery] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [matchIndex, setMatchIndex] = useState(0);
+  const [slash, setSlash] = useState<SlashCommandContext | null>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [slashPlacement, setSlashPlacement] = useState<SlashMenuPlacement | null>(null);
+  const [selectionToolbar, setSelectionToolbar] = useState<SelectionToolbarPlacement | null>(null);
+  const slashMenuRef = useRef<HTMLDivElement | null>(null);
   const outlineSignature = useRef('');
   const lastJumpNonce = useRef(0);
 
@@ -190,6 +195,16 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
   ]);
 
   const extensions = useMemo(() => createJournalExtensions(isAr), [isAr]);
+  const slashResults = useMemo(
+    () => orderSlashCommands(searchWritingCommands(slash?.query ?? '')),
+    [slash?.query]
+  );
+  const slashResultsRef = useRef(slashResults);
+  const slashIndexRef = useRef(slashIndex);
+  const slashRef = useRef(slash);
+  slashResultsRef.current = slashResults;
+  slashIndexRef.current = slashIndex;
+  slashRef.current = slash;
 
   const emit = useCallback((current: Editor) => {
     const body = current.getMarkdown();
@@ -280,7 +295,16 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
       current.chain().focus().unsetLink().run();
       return;
     }
-    current.chain().focus().extendMarkRange('link').setLink({ href: href.trim() }).run();
+    const value = href.trim();
+    if (current.state.selection.empty) {
+      current
+        .chain()
+        .focus()
+        .insertContent({ type: 'text', text: value, marks: [{ type: 'link', attrs: { href: value } }] })
+        .run();
+    } else {
+      current.chain().focus().extendMarkRange('link').setLink({ href: value }).run();
+    }
   }, [isAr]);
 
   const promptWikiLink = useCallback(async () => {
@@ -370,6 +394,132 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
     [isAr]
   );
 
+  const syncSlash = useCallback((current: Editor) => {
+    const next = detectSlashCommand(current);
+    setSlash((previous) => {
+      if (!next) return previous ? null : previous;
+      if (previous && previous.from === next.from && previous.to === next.to && previous.query === next.query) {
+        return previous;
+      }
+      return next;
+    });
+  }, []);
+
+  const syncSelectionToolbar = useCallback((current: Editor) => {
+    const selection = current.state.selection;
+    if (!selection || selection.empty || !selectionIsInline(current)) {
+      setSelectionToolbar(null);
+      return;
+    }
+    try {
+      const start = current.view.coordsAtPos(selection.from);
+      const end = current.view.coordsAtPos(selection.to);
+      const domSelection = window.getSelection();
+      const domRange = domSelection && domSelection.rangeCount > 0 ? domSelection.getRangeAt(0) : null;
+      // A range's bounding box can include the paragraph's full RTL line width.
+      // Tight text rects keep the toolbar centred over the words.
+      const textRects = domRange
+        ? Array.from(domRange.getClientRects()).filter((rect) => rect.width > 1 && rect.height > 0)
+        : [];
+      const lastRect = textRects[textRects.length - 1];
+      const rect = lastRect
+        ? { left: lastRect.left, right: lastRect.right, top: lastRect.top, bottom: lastRect.bottom }
+        : null;
+      const viewport = window.visualViewport;
+      const vw = viewport?.width ?? window.innerWidth;
+      const vh = viewport?.height ?? window.innerHeight;
+      const safeBottom = dockSafeBottom(vh);
+      const toolbar = current.view.dom.closest('.jv-wysiwyg')?.querySelector('.jv-writing-toolbar');
+      const toolbarBottom = toolbar?.getBoundingClientRect().bottom ?? 0;
+      const anchorTop = rect?.top ?? start.top;
+      const anchorBottom = rect?.bottom ?? end.bottom;
+      const anchorCenter = rect ? (rect.left + rect.right) / 2 : (start.left + end.right) / 2;
+      const halfWidth = 92;
+      const left = Math.min(Math.max(halfWidth + 4, anchorCenter), Math.max(halfWidth + 4, vw - halfWidth - 4));
+      const above = anchorTop > Math.max(52, toolbarBottom + 41) && anchorBottom + 45 > safeBottom;
+      const top = above ? anchorTop - 8 : anchorBottom + 8;
+      const placement: SelectionToolbarPlacement = { left, top: Math.min(Math.max(8, top), Math.max(8, safeBottom - 41)), placement: above ? 'above' : 'below' };
+      setSelectionToolbar((previous) =>
+        previous && previous.left === placement.left && previous.top === placement.top && previous.placement === placement.placement
+          ? previous
+          : placement
+      );
+    } catch {
+      setSelectionToolbar(null);
+    }
+  }, []);
+
+  const runCommand = useCallback(
+    (command: WritingCommand, range?: { from: number; to: number }) => {
+      const current = editorRef.current;
+      if (!current) return;
+      command.run({
+        editor: current,
+        isAr,
+        range,
+        openFilePicker: () => fileInputRef.current?.click(),
+        promptLink: () => void promptLink(),
+        promptWikiLink: () => void promptWikiLink(),
+        promptImageUrl: () => void promptImageUrl()
+      });
+    },
+    [isAr, promptImageUrl, promptLink, promptWikiLink]
+  );
+
+  const executeSlashRef = useRef<(command: WritingCommand) => void>(() => {});
+  const executeSlash = useCallback(
+    (command: WritingCommand) => {
+      const range = slashRef.current;
+      setSlash(null);
+      setSlashIndex(0);
+      setSlashPlacement(null);
+      runCommand(command, range ? { from: range.from, to: range.to } : undefined);
+    },
+    [runCommand]
+  );
+  executeSlashRef.current = executeSlash;
+
+  const handleEditorKeyDown = (event: KeyboardEvent) => {
+    const activeSlash = slashRef.current;
+    if (activeSlash) {
+      const results = slashResultsRef.current;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        setSlashIndex((index) => nextCommandIndex(index, results.length, event.key === 'ArrowDown' ? 1 : -1));
+        return true;
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        const chosen = results[Math.min(slashIndexRef.current, Math.max(0, results.length - 1))];
+        if (chosen) executeSlashRef.current(chosen);
+        return true;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSlash(null);
+        setSlashPlacement(null);
+        return true;
+      }
+    }
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && !event.shiftKey && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      saveRef.current();
+      return true;
+    }
+    if (mod && !event.shiftKey && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      setFindOpen(true);
+      return true;
+    }
+    if (mod && !event.shiftKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      void promptLink();
+      return true;
+    }
+    return false;
+  };
+
   const editor = useEditor(
     {
       extensions,
@@ -403,25 +553,7 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
           }
           return false;
         },
-        handleKeyDown: (_view, event) => {
-          const mod = event.ctrlKey || event.metaKey;
-          if (mod && !event.shiftKey && event.key.toLowerCase() === 's') {
-            event.preventDefault();
-            saveRef.current();
-            return true;
-          }
-          if (mod && !event.shiftKey && event.key.toLowerCase() === 'f') {
-            event.preventDefault();
-            setFindOpen(true);
-            return true;
-          }
-          if (mod && !event.shiftKey && event.key.toLowerCase() === 'k') {
-            event.preventDefault();
-            void promptLink();
-            return true;
-          }
-          return false;
-        },
+        handleKeyDown: (_view, event) => handleEditorKeyDown(event),
         handlePaste: (_view, event) => {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (files.length === 0) return false;
@@ -440,13 +572,25 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
           return true;
         }
       },
-      onUpdate: ({ editor: current }) => emit(current),
-      onSelectionUpdate: () => setTick((value) => value + 1),
+      onUpdate: ({ editor: current }) => {
+        emit(current);
+        syncSlash(current);
+      },
+      onSelectionUpdate: ({ editor: current }) => {
+        setTick((value) => value + 1);
+        syncSlash(current);
+      },
       onTransaction: ({ editor: current }) => {
         setTick((value) => value + 1);
+        syncSlash(current);
         if (current.state.doc === lastDocRef.current) return;
         lastDocRef.current = current.state.doc;
         emit(current);
+      },
+      onBlur: () => {
+        setSelectionToolbar(null);
+        setSlash(null);
+        setSlashPlacement(null);
       }
     },
     [doc.id, isAr, direction]
@@ -455,17 +599,30 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
   useEffect(() => {
     editorRef.current = editor;
     if (!editor) return;
-    const bump = () => setTick((value) => value + 1);
+    const bump = () => {
+      setTick((value) => value + 1);
+      syncSelectionToolbar(editor);
+    };
     editor.on('selectionUpdate', bump);
     editor.on('transaction', bump);
+    const scroller = scrollRef.current;
+    const onScroll = () => setSelectionToolbar(null);
+    scroller?.addEventListener('scroll', onScroll, { passive: true });
+    const onResize = () => {
+      setSelectionToolbar(null);
+      syncSlash(editor);
+    };
+    window.addEventListener('resize', onResize);
     const items = headingsOf(editor);
     outlineSignature.current = JSON.stringify(items);
     outlineChangeRef.current(items);
     return () => {
       editor.off('selectionUpdate', bump);
       editor.off('transaction', bump);
+      scroller?.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
     };
-  }, [editor]);
+  }, [editor, syncSelectionToolbar, syncSlash]);
 
   /* Keep external changes (conflict reload, draft recovery) in sync without
      resetting the document while the person is typing. */
@@ -489,9 +646,9 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
     [insertFiles]
   );
 
-  const active = (name: string, attrs?: Record<string, unknown>) => Boolean(editor?.isActive(name, attrs));
   const selectionNode = editor?.state.selection && 'node' in editor.state.selection ? (editor.state.selection.node as { type?: { name?: string } } | null) : null;
   const imageSelected = selectionNode?.type?.name === 'image';
+  const selectedSlashCommand = slash ? slashResults[Math.min(slashIndex, Math.max(0, slashResults.length - 1))] : undefined;
 
   const matches = useMemo(
     () => (editor ? findEditorMatches(editor, findQuery, caseSensitive) : []),
@@ -554,6 +711,80 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
     }
   }, [jumpRequest]);
 
+  useEffect(() => {
+    setSlashIndex(0);
+  }, [slash?.query]);
+
+  useEffect(() => {
+    setSlash(null);
+    setSlashPlacement(null);
+    setSelectionToolbar(null);
+  }, [doc.id]);
+
+  useEffect(() => {
+    if (!slash || !editor) {
+      setSlashPlacement(null);
+      return;
+    }
+    const update = () => {
+      try {
+        const coords = editor.view.coordsAtPos(slash.to);
+        const viewport = window.visualViewport;
+        const vh = viewport?.height ?? window.innerHeight;
+        const vw = viewport?.width ?? window.innerWidth;
+        const safeBottom = dockSafeBottom(vh);
+        const menuHeight = Math.min(342, vh - 24);
+        const spaceAbove = coords.top - 8;
+        const spaceBelow = safeBottom - coords.bottom - 8;
+        const above = spaceAbove >= menuHeight && spaceBelow < 240;
+        const maxHeight = Math.max(120, Math.min(menuHeight, above ? spaceAbove : spaceBelow));
+        const left = Math.min(Math.max(12, coords.left), Math.max(12, vw - 316));
+        setSlashPlacement(
+          above
+            ? { left, bottom: Math.max(8, vh - coords.top + 8), maxHeight, placement: 'above' }
+            : { left, top: Math.max(8, Math.min(coords.bottom + 6, safeBottom - maxHeight)), maxHeight, placement: 'below' }
+        );
+      } catch {
+        setSlashPlacement({ left: 12, top: 96, placement: 'below' });
+      }
+    };
+    update();
+    const scroller = scrollRef.current;
+    scroller?.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('scroll', update);
+    return () => {
+      scroller?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('scroll', update);
+    };
+  }, [editor, slash?.from, slash?.to]);
+
+  useEffect(() => {
+    if (!slash || !editor) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (slashMenuRef.current?.contains(target)) return;
+      if (editor.view.dom.contains(target)) return;
+      setSlash(null);
+      setSlashPlacement(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [editor, slash]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const dom = editor.view.dom;
+    const selected = selectedSlashCommand;
+    if (slash && selected) dom.setAttribute('aria-activedescendant', `jv-slash-option-${selected.id}`);
+    else dom.removeAttribute('aria-activedescendant');
+    return () => dom.removeAttribute('aria-activedescendant');
+  }, [editor, slash, selectedSlashCommand]);
+
   return (
     <div className="jv-wysiwyg" data-testid="journal-wysiwyg">
       <input
@@ -582,49 +813,17 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
         }}
       />
 
-      <div className="jv-toolbar jv-wysiwyg-toolbar" role="toolbar" aria-label={tr(isAr, 'Formatting', 'التنسيق')}>
-        <ToolbarButton icon="heading" label={tr(isAr, 'Heading 1', 'عنوان 1')} active={active('heading', { level: 1 })} onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}><span className="jv-heading-glyph">1</span></ToolbarButton>
-        <ToolbarButton icon="heading" label={tr(isAr, 'Heading 2', 'عنوان 2')} active={active('heading', { level: 2 })} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}><span className="jv-heading-glyph">2</span></ToolbarButton>
-        <ToolbarButton icon="heading" label={tr(isAr, 'Heading 3', 'عنوان 3')} active={active('heading', { level: 3 })} onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}><span className="jv-heading-glyph">3</span></ToolbarButton>
-        <span className="jv-toolbar-sep" />
-        <ToolbarButton icon="bold" label={tr(isAr, 'Bold (Ctrl+B)', 'عريض (Ctrl+B)')} active={active('bold')} onClick={() => editor?.chain().focus().toggleBold().run()} />
-        <ToolbarButton icon="italic" label={tr(isAr, 'Italic (Ctrl+I)', 'مائل (Ctrl+I)')} active={active('italic')} onClick={() => editor?.chain().focus().toggleItalic().run()} />
-        <button
-          type="button"
-          className={`jv-btn ${active('underline') ? 'is-active' : ''}`}
-          aria-label={tr(isAr, 'Underline (Ctrl+U)', 'تحته خط (Ctrl+U)')}
-          aria-pressed={active('underline') || undefined}
-          title={tr(isAr, 'Underline (Ctrl+U)', 'تحته خط (Ctrl+U)')}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => editor?.chain().focus().toggleUnderline().run()}
-        >
-          <span className="jv-format-glyph">U</span>
-        </button>
-        <ToolbarButton icon="strikethrough" label={tr(isAr, 'Strikethrough', 'يتوسطه خط')} active={active('strike')} onClick={() => editor?.chain().focus().toggleStrike().run()} />
-        <ToolbarButton icon="code" label={tr(isAr, 'Inline code', 'كود مضمّن')} active={active('code')} onClick={() => editor?.chain().focus().toggleCode().run()} />
-        <span className="jv-toolbar-sep" />
-        <ToolbarButton icon="align-left" label={tr(isAr, 'Align start', 'محاذاة البداية')} active={Boolean(editor?.isActive({ textAlign: 'left' }))} onClick={() => editor?.chain().focus().setTextAlign('left').run()} />
-        <ToolbarButton icon="align-center" label={tr(isAr, 'Align center', 'توسيط')} active={Boolean(editor?.isActive({ textAlign: 'center' }))} onClick={() => editor?.chain().focus().setTextAlign('center').run()} />
-        <ToolbarButton icon="align-right" label={tr(isAr, 'Align end', 'محاذاة النهاية')} active={Boolean(editor?.isActive({ textAlign: 'right' }))} onClick={() => editor?.chain().focus().setTextAlign('right').run()} />
-        <span className="jv-toolbar-sep" />
-        <ToolbarButton icon="list" label={tr(isAr, 'Bulleted list', 'قائمة نقطية')} active={active('bulletList')} onClick={() => editor?.chain().focus().toggleBulletList().run()} />
-        <ToolbarButton icon="list-ordered" label={tr(isAr, 'Numbered list', 'قائمة مرقّمة')} active={active('orderedList')} onClick={() => editor?.chain().focus().toggleOrderedList().run()} />
-        <ToolbarButton icon="check-square" label={tr(isAr, 'Task list', 'قائمة مهام')} active={active('taskList')} onClick={() => editor?.chain().focus().toggleTaskList().run()} />
-        <ToolbarButton icon="quote" label={tr(isAr, 'Quote', 'اقتباس')} active={active('blockquote')} onClick={() => editor?.chain().focus().toggleBlockquote().run()} />
-        <ToolbarButton icon="code" label={tr(isAr, 'Code block', 'كتلة كود')} active={active('codeBlock')} onClick={() => editor?.chain().focus().toggleCodeBlock().run()} />
-        <ToolbarButton icon="table" label={tr(isAr, 'Insert table', 'إدراج جدول')} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
-        <ToolbarButton icon="minus" label={tr(isAr, 'Divider', 'فاصل')} onClick={() => editor?.chain().focus().setHorizontalRule().run()} />
-        <span className="jv-toolbar-sep" />
-        <ToolbarButton icon="link" label={tr(isAr, 'Link (Ctrl+K)', 'رابط (Ctrl+K)')} active={active('link')} onClick={() => void promptLink()} />
-        <ToolbarButton icon="tag" label={tr(isAr, 'Wiki-link [[ ]]', 'رابط داخلي [[ ]]')} active={active('wikiLink')} onClick={() => void promptWikiLink()} />
-        <ToolbarButton icon="image" label={tr(isAr, 'Insert image or attachment', 'إدراج صورة أو مرفق')} onClick={() => fileInputRef.current?.click()} />
-        <button type="button" className="jv-btn jv-btn--text" onMouseDown={(event) => event.preventDefault()} onClick={() => void promptImageUrl()} title={tr(isAr, 'Image from URL', 'صورة من رابط')} aria-label={tr(isAr, 'Image from URL', 'صورة من رابط')}>URL</button>
-        <ToolbarButton icon="undo" label={tr(isAr, 'Undo', 'تراجع')} disabled={!editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()} />
-        <ToolbarButton icon="redo" label={tr(isAr, 'Redo', 'إعادة')} disabled={!editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()} />
-        <span className="jv-toolbar-spacer" />
-        <ToolbarButton icon="search" label={tr(isAr, 'Find & replace (Ctrl+F)', 'بحث واستبدال (Ctrl+F)')} active={findOpen} onClick={() => setFindOpen((open) => !open)} />
-        <ToolbarButton icon="save" label={tr(isAr, 'Save now (Ctrl+S)', 'حفظ الآن (Ctrl+S)')} onClick={() => saveRef.current()} />
-      </div>
+      {writingTools !== 'slash' && editor && (
+        <JournalWritingToolbar
+          editor={editor}
+          isAr={isAr}
+          mode={writingTools}
+          onRun={(command) => runCommand(command)}
+          onFind={() => setFindOpen((open) => !open)}
+          onSave={() => saveRef.current()}
+          findOpen={findOpen}
+        />
+      )}
 
       {imageSelected && (
         <div className="jv-image-tools" role="group" aria-label={tr(isAr, 'Image tools', 'أدوات الصورة')}>
@@ -690,6 +889,28 @@ export const JournalWysiwyg = forwardRef<JournalWysiwygHandle, JournalWysiwygPro
             <NuqtaIcon name="close" className="w-3.5 h-3.5" />
           </button>
         </div>
+      )}
+
+      {slash && slashPlacement && (
+        <JournalSlashMenu
+          ref={slashMenuRef}
+          commands={slashResults}
+          query={slash.query}
+          selectedIndex={slashIndex}
+          isAr={isAr}
+          placement={slashPlacement}
+          onSelect={executeSlash}
+          onHover={setSlashIndex}
+        />
+      )}
+
+      {editor && selectionToolbar && (
+        <JournalSelectionToolbar
+          editor={editor}
+          isAr={isAr}
+          placement={selectionToolbar}
+          onRun={(command) => runCommand(command)}
+        />
       )}
 
       <div className="jv-wysiwyg-scroll" ref={scrollRef} onScroll={handleScroll}>

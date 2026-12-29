@@ -36,7 +36,7 @@ import {
   type JournalResolver,
   type WikiResolution
 } from '../../lib/journal/model';
-import type { JournalMode, JournalDirectionPref } from '../../lib/journal/prefs';
+import type { JournalMode, JournalDirectionPref, JournalWritingToolsMode } from '../../lib/journal/prefs';
 
 export type PaneSaveState = 'idle' | 'saved' | 'saving' | 'dirty' | 'error';
 
@@ -50,6 +50,7 @@ export interface JournalEditorPaneProps {
   mode: JournalMode;
   lineWrap: boolean;
   directionPref: JournalDirectionPref;
+  writingTools: JournalWritingToolsMode;
   dirty: boolean;
   saveState: PaneSaveState;
   saveError?: string;
@@ -93,6 +94,7 @@ export const JournalEditorPane: React.FC<JournalEditorPaneProps> = ({
   mode,
   lineWrap,
   directionPref,
+  writingTools,
   dirty,
   saveState,
   saveError,
@@ -975,6 +977,7 @@ export const JournalEditorPane: React.FC<JournalEditorPaneProps> = ({
           markdown={content}
           isAr={isAr}
           direction={dir}
+          writingTools={writingTools}
           resolver={resolver}
           onBodyChange={handleWysiwygBody}
           onOutlineChange={onOutlineChange}

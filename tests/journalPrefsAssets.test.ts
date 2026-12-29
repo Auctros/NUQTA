@@ -68,7 +68,8 @@ describe('journal preferences', () => {
       expandedFolders: ['f1'],
       collapsedTree: [1, 'x'],
       dailyTemplate: 't'.repeat(5000),
-      direction: 'rtl'
+      direction: 'rtl',
+      writingTools: 'hybrid'
     });
     expect(p.openTabIds).toEqual(['a', 'b']);
     expect(p.activeDocId).toBeNull();
@@ -84,6 +85,8 @@ describe('journal preferences', () => {
     expect(p.collapsedTree).toEqual(['x']);
     expect(p.dailyTemplate).toHaveLength(4000);
     expect(p.direction).toBe('rtl');
+    expect(p.writingTools).toBe('hybrid');
+    expect(normalizeJournalPrefs({ writingTools: 'bogus' }).writingTools).toBe('always');
     expect(normalizeJournalPrefs({ explorerWidth: Number.NaN }).explorerWidth).toBe(264);
   });
 

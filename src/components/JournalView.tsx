@@ -152,6 +152,8 @@ export const JournalView: React.FC = () => {
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
 
   const [mobileExplorerOpen, setMobileExplorerOpen] = useState(false);
+  const [writingToolsOpen, setWritingToolsOpen] = useState(false);
+  const writingToolsTriggerRef = useRef<HTMLButtonElement>(null);
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px)').matches
   );
@@ -169,7 +171,16 @@ export const JournalView: React.FC = () => {
   }, []);
   useEffect(() => {
     setMobileRightOpen(false);
+    setWritingToolsOpen(false);
   }, [prefs.activeDocId]);
+  useEffect(() => {
+    if (!writingToolsOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target as Element | null)?.closest('.jv-writing-prefs')) setWritingToolsOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown as EventListener, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown as EventListener, true);
+  }, [writingToolsOpen]);
   const [importOpen, setImportOpen] = useState(false);
   const [importCandidates, setImportCandidates] = useState<JournalImportCandidate[]>([]);
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
@@ -1596,6 +1607,36 @@ export const JournalView: React.FC = () => {
     ltr: { en: 'LTR', ar: 'يسار-يمين' }
   };
 
+  const writingToolsOptions: Array<{ id: 'always' | 'hybrid' | 'slash'; label: string; description: string; icon: IconName }> = [
+    {
+      id: 'always',
+      label: t('Always visible', 'دائم الظهور'),
+      description: t(
+        'A full, compact formatting toolbar stays above the editor.',
+        'شريط تنسيق كامل ومضغوط يبقى ظاهرًا أعلى المحرر.'
+      ),
+      icon: 'text'
+    },
+    {
+      id: 'hybrid',
+      label: t('Hybrid', 'هجين'),
+      description: t(
+        'A minimal toolbar for the essentials, plus the full slash menu.',
+        'شريط مصغّر للأساسيات مع قائمة الشرطة المائلة الكاملة.'
+      ),
+      icon: 'split'
+    },
+    {
+      id: 'slash',
+      label: t('Slash commands', 'أوامر الشرطة المائلة'),
+      description: t(
+        'No permanent toolbar. Type / for commands; selecting text still opens quick formatting.',
+        'بدون شريط دائم. اكتب / للأوامر؛ وسيظهر تنسيق سريع عند تحديد النص.'
+      ),
+      icon: 'slash'
+    }
+  ];
+
   const cycleDirection = () => {
     const order: JournalDirectionPref[] = ['auto', 'rtl', 'ltr'];
     const next = order[(order.indexOf(prefs.direction) + 1) % order.length];
@@ -1695,6 +1736,74 @@ export const JournalView: React.FC = () => {
                 {option.label}
               </button>
             ))}
+          </div>
+
+          <div
+            className="jv-writing-prefs"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setWritingToolsOpen(false);
+                writingToolsTriggerRef.current?.focus({ preventScroll: true });
+              }
+            }}
+          >
+            <button
+              ref={writingToolsTriggerRef}
+              type="button"
+              className="jv-btn"
+              aria-haspopup="true"
+              aria-expanded={writingToolsOpen}
+              aria-controls="jv-writing-prefs-panel"
+              aria-label={t('Writing tools display', 'طريقة عرض أدوات الكتابة')}
+              title={t('Writing tools display', 'طريقة عرض أدوات الكتابة')}
+              onClick={() => setWritingToolsOpen((open) => !open)}
+            >
+              <NuqtaIcon name="pen" className="w-3.5 h-3.5" />
+              <span className="jv-btn-label-wide">{t('Writing tools', 'أدوات الكتابة')}</span>
+              <NuqtaIcon name="chevronDown" className="w-3 h-3" />
+            </button>
+            {writingToolsOpen && (
+              <div
+                className="jv-writing-prefs-panel"
+                id="jv-writing-prefs-panel"
+                role="group"
+                aria-label={t('Writing tools display', 'طريقة عرض أدوات الكتابة')}
+              >
+                <div className="jv-writing-prefs-head">
+                  <span className="jv-writing-prefs-title">{t('Writing tools', 'أدوات الكتابة')}</span>
+                  <span className="jv-writing-prefs-hint">
+                    {t('Commands are always available with /', 'الأوامر متاحة دائمًا عبر /')}
+                  </span>
+                </div>
+                <fieldset className="jv-writing-prefs-options">
+                  <legend className="jv-sr-only">{t('Toolbar display mode', 'طريقة عرض شريط الأدوات')}</legend>
+                  {writingToolsOptions.map((option) => (
+                    <label
+                      key={option.id}
+                      className={`jv-writing-pref-option ${prefs.writingTools === option.id ? 'is-selected' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="jv-writing-tools"
+                        value={option.id}
+                        checked={prefs.writingTools === option.id}
+                        onChange={() => {
+                          patchPrefs({ writingTools: option.id });
+                          setWritingToolsOpen(false);
+                          requestAnimationFrame(() => writingToolsTriggerRef.current?.focus({ preventScroll: true }));
+                        }}
+                      />
+                      <span className="jv-writing-pref-icon"><NuqtaIcon name={option.icon} className="w-3.5 h-3.5" /></span>
+                      <span className="jv-writing-pref-copy">
+                        <strong>{option.label}</strong>
+                        <span>{option.description}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              </div>
+            )}
           </div>
 
           <div className="jv-topbar-group">
@@ -2014,6 +2123,7 @@ export const JournalView: React.FC = () => {
                   mode={prefs.mode}
                   lineWrap={prefs.lineWrap}
                   directionPref={prefs.direction}
+                  writingTools={prefs.writingTools}
                   dirty={Boolean(drafts[activeDocLive.id])}
                   saveState={activeSave.state}
                   saveError={activeSave.error}
@@ -2048,6 +2158,7 @@ export const JournalView: React.FC = () => {
                     mode={prefs.mode}
                     lineWrap={prefs.lineWrap}
                     directionPref={prefs.direction}
+                    writingTools={prefs.writingTools}
                     dirty={Boolean(drafts[splitDocLive.id])}
                     saveState={savedStateFor(splitDocLive.id).state}
                     saveError={savedStateFor(splitDocLive.id).error}

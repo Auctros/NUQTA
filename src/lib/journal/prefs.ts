@@ -5,6 +5,7 @@
 export type JournalMode = 'wysiwyg' | 'source' | 'reading';
 export type JournalRightTab = 'outline' | 'backlinks' | 'properties';
 export type JournalDirectionPref = 'auto' | 'rtl' | 'ltr';
+export type JournalWritingToolsMode = 'always' | 'hybrid' | 'slash';
 
 export interface JournalPrefs {
   openTabIds: string[];
@@ -23,6 +24,7 @@ export interface JournalPrefs {
   collapsedTree: string[];
   dailyTemplate: string;
   direction: JournalDirectionPref;
+  writingTools: JournalWritingToolsMode;
 }
 
 export const JOURNAL_PREFS_KEY = 'nuqta.ui.journal.v1';
@@ -43,7 +45,10 @@ export const DEFAULT_JOURNAL_PREFS: JournalPrefs = {
   expandedFolders: [],
   collapsedTree: [],
   dailyTemplate: '# {{date}}\n\n',
-  direction: 'auto'
+  direction: 'auto',
+  // Existing users keep the familiar permanent toolbar until they choose
+  // otherwise. Slash commands remain available in every mode.
+  writingTools: 'always'
 };
 
 function oneOf<T extends string>(value: unknown, list: readonly T[], fallback: T): T {
@@ -81,7 +86,8 @@ export function normalizeJournalPrefs(raw: unknown): JournalPrefs {
     expandedFolders: stringList(v.expandedFolders),
     collapsedTree: stringList(v.collapsedTree),
     dailyTemplate: typeof v.dailyTemplate === 'string' ? v.dailyTemplate.slice(0, 4000) : base.dailyTemplate,
-    direction: oneOf<JournalDirectionPref>(v.direction, ['auto', 'rtl', 'ltr'], 'auto')
+    direction: oneOf<JournalDirectionPref>(v.direction, ['auto', 'rtl', 'ltr'], 'auto'),
+    writingTools: oneOf<JournalWritingToolsMode>(v.writingTools, ['always', 'hybrid', 'slash'], base.writingTools)
   };
 }
 
