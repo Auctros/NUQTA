@@ -77,6 +77,7 @@ import { isWeeklyReviewDay } from '../lib/week';
 import { initialNavTab, type NavTab } from '../lib/navigation';
 import { hydrateCanvasAssets } from '../lib/canvas/assets';
 import { hydrateJournalAssets } from '../lib/journal/assets';
+import { nextIsoTimestamp } from '../lib/timestamps';
 import {
   JOURNAL_CONTENT_LIMITS,
   createJournalDocument,
@@ -85,7 +86,6 @@ import {
   findDailyNote,
   folderSubtreeIds,
   journalId,
-  nextDocumentTimestamp,
   normalizeDocName,
   refreshDocumentMeta,
   rewriteLinksForRename,
@@ -4613,7 +4613,7 @@ export const useNuqtaStore = create<NuqtaStoreState>((set, get) => ({
     if (options?.expectedUpdatedAt && current.updatedAt !== options.expectedUpdatedAt) {
       return { ok: false, conflict: true, updatedAt: current.updatedAt };
     }
-    const now = nextDocumentTimestamp(current.updatedAt);
+    const now = nextIsoTimestamp(current.updatedAt);
     const updated = refreshDocumentMeta(current, content, now);
     let docs = state.journalDocuments;
     if (updated.title !== current.title) {

@@ -10,6 +10,7 @@
  * compatibility projections only. They are derived from `relationships` when we write,
  * and consumed as migration input when a goal has no `relationships` array yet.
  */
+import { nextIsoTimestamp } from './timestamps';
 import type {
   Goal,
   GoalContributionMode,
@@ -433,13 +434,14 @@ export function updateGoalRelationshipInGoal(
     return { goal: ensured, relationship: existing, changed: false, error: 'no_changes' };
   }
 
+  const nowMs = Date.parse(now);
   const next: GoalRelationship = {
     ...existing,
     weight: nextWeight,
     contributionMode: nextMode,
     included: nextIncluded,
     includePriorProgress: nextPrior,
-    updatedAt: now
+    updatedAt: nextIsoTimestamp(existing.updatedAt, Number.isFinite(nowMs) ? nowMs : Date.now())
   };
   if (nextScope) next.scope = nextScope;
   else delete next.scope;
