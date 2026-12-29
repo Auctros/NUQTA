@@ -127,6 +127,20 @@
   border-color: color-mix(in srgb, var(--companion-accent) 34%, var(--border-subtle));
 }
 
+/* A quiet activity scene sits behind the character. It is pure gradient
+   light, so it changes the mood of the stage without adding another layer
+   of props that could compete with the mascot. */
+.companion-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--companion-scene, none);
+  opacity: 0.9;
+  transition: background 320ms ease, opacity 320ms ease;
+}
+
 .companion-stage:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
@@ -380,6 +394,32 @@
   --companion-glow: color-mix(in srgb, var(--brand-strong) 20%, transparent);
 }
 
+.companion[data-activity='studying'] .companion-stage {
+  --companion-scene: radial-gradient(ellipse at 17% 54%, color-mix(in srgb, var(--tone-warning) 24%, transparent), transparent 34%);
+}
+.companion[data-activity='working'] .companion-stage {
+  --companion-scene: radial-gradient(ellipse at 52% 58%, color-mix(in srgb, var(--brand-strong) 18%, transparent), transparent 44%);
+}
+.companion[data-activity='reading'] .companion-stage {
+  --companion-scene: radial-gradient(ellipse at 80% 30%, color-mix(in srgb, var(--tone-purple) 24%, transparent), transparent 40%);
+}
+.companion[data-activity='creating'] .companion-stage {
+  --companion-scene:
+    radial-gradient(ellipse at 16% 76%, color-mix(in srgb, var(--tone-warning) 22%, transparent), transparent 34%),
+    radial-gradient(ellipse at 86% 28%, color-mix(in srgb, var(--tone-purple) 18%, transparent), transparent 36%);
+}
+.companion[data-activity='exercising'] .companion-stage {
+  --companion-scene: linear-gradient(0deg, color-mix(in srgb, var(--tone-success) 18%, transparent), transparent 44%);
+}
+.companion[data-activity='resting'] .companion-stage {
+  --companion-scene:
+    radial-gradient(circle at 78% 18%, color-mix(in srgb, var(--tone-info) 24%, transparent), transparent 30%),
+    linear-gradient(0deg, color-mix(in srgb, var(--tone-info) 10%, transparent), transparent 50%);
+}
+.companion[data-activity='completed'] .companion-stage {
+  --companion-scene: radial-gradient(ellipse at 50% 36%, color-mix(in srgb, var(--tone-success) 28%, transparent), transparent 58%);
+}
+
 /* ============================================================
    Mascot palette
    ------------------------------------------------------------
@@ -446,6 +486,37 @@
 .mascot-arm-outline { fill: none; stroke: var(--mascot-ink); stroke-opacity: 0.16; stroke-width: 13; stroke-linecap: round; }
 .mascot-arm { fill: none; stroke: var(--mascot-body); stroke-width: 11; stroke-linecap: round; }
 .mascot-hand { fill: var(--mascot-body); stroke: var(--mascot-outline); stroke-width: 1; }
+
+/* Scene props: ambient objects at the edge of the stage. They are behind
+   the character and never interactive; each activity gets one small clue
+   that the pose alone cannot show. */
+.mascot-scene { pointer-events: none; }
+.mascot-scene-prop { animation: companion-scene-fade 320ms ease-out; }
+.mascot-book-spine--one { fill: var(--mascot-body-deep); }
+.mascot-book-spine--two { fill: var(--mascot-paper); }
+.mascot-book-spine--three { fill: var(--tone-warning); opacity: 0.8; }
+.mascot-note-line { fill: none; stroke: var(--mascot-ink); stroke-width: 0.55; stroke-linecap: round; opacity: 0.3; }
+.mascot-plant-pot { fill: var(--mascot-desk); }
+.mascot-plant-leaf { fill: var(--mascot-body-deep); }
+.mascot-plant-leaf--right { fill: var(--mascot-body); }
+.mascot-tea-cup { fill: var(--mascot-paper); stroke: var(--mascot-outline); stroke-width: 0.8; }
+.mascot-tea-handle { fill: none; stroke: var(--mascot-outline); stroke-width: 1.2; }
+.mascot-palette-body { fill: var(--mascot-paper); stroke: var(--mascot-outline); stroke-width: 0.8; }
+.mascot-bottle-body { fill: var(--tone-info); opacity: 0.75; }
+.mascot-bottle-cap { fill: var(--mascot-ink); opacity: 0.55; }
+.mascot-bottle-mark { fill: none; stroke: var(--mascot-eye); stroke-width: 0.7; stroke-linecap: round; opacity: 0.8; }
+.mascot-clock-face { fill: var(--mascot-paper); stroke: var(--mascot-ink); stroke-width: 1; opacity: 0.9; }
+.mascot-clock-hand { fill: none; stroke: var(--mascot-ink); stroke-width: 1.2; stroke-linecap: round; }
+.mascot-moon { fill: var(--tone-warning); opacity: 0.85; }
+.mascot-moon-crater { fill: var(--mascot-body-deep); opacity: 0.45; }
+.mascot-scene-star { fill: var(--tone-info); opacity: 0.8; transform-box: fill-box; transform-origin: center; animation: companion-scene-twinkle 4.8s ease-in-out infinite; }
+.mascot-scene-star--small { animation-delay: 1.4s; }
+.mascot-confetti-bit { fill: var(--tone-warning); transform-box: fill-box; transform-origin: center; animation: companion-confetti 2.4s ease-in-out infinite; }
+.mascot-confetti-bit--two { fill: var(--tone-success); animation-delay: 240ms; }
+.mascot-confetti-bit--three { fill: var(--tone-purple); animation-delay: 480ms; }
+.mascot-confetti-bit--four { fill: var(--tone-info); animation-delay: 720ms; }
+.mascot-confetti-bit--five { fill: var(--tone-success); animation-delay: 960ms; }
+.mascot-confetti-bit--six { fill: var(--tone-warning); animation-delay: 1200ms; }
 
 /* Props */
 .mascot-prop { opacity: 1; animation: companion-prop-in 340ms ease-out; }
@@ -582,6 +653,12 @@
   to { opacity: 1; }
 }
 
+.mascot-pose {
+  transform-box: view-box;
+  transform-origin: 50% 100%;
+  animation: companion-pose-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .mascot[data-activity='studying'] .mascot-props-back {
   transform: rotate(2.4deg);
   transform-box: fill-box;
@@ -657,7 +734,9 @@
 .companion[data-animate='off'] .mascot,
 .companion[data-animate='off'] .mascot *,
 .companion[data-animate='off'] .companion-card,
-.companion[data-animate='off'] .companion-peek {
+.companion[data-animate='off'] .companion-peek,
+.companion[data-animate='off'] .companion-stage,
+.companion[data-animate='off'] .companion-stage::before {
   animation: none !important;
   transition-duration: 1ms !important;
 }
@@ -685,6 +764,15 @@
 @media (max-width: 1020px) {
   .companion {
     bottom: calc(var(--dock-clearance) + 8px);
+  }
+  /* Below the desktop split the focus controls sit under the free corner.
+     An opened card moves to the quiet top edge so it can never cover the
+     Start/Pause row; the folded character stays in the corner. */
+  .companion.is-expanded {
+    top: calc(env(safe-area-inset-top, 0px) + clamp(60px, 10vh, 102px));
+    bottom: auto;
+    max-height: calc(100dvh - 72px - env(safe-area-inset-top, 0px));
+    overflow-y: auto;
   }
 }
 
@@ -726,6 +814,8 @@
   .companion .mascot *,
   .companion .companion-card,
   .companion .companion-peek,
+  .companion .companion-stage,
+  .companion .companion-stage::before,
   .companion-settings-preview .mascot,
   .companion-settings-preview .mascot * {
     animation: none !important;
@@ -736,6 +826,10 @@
 /* ============================================================
    Keyframes — every 100% frame returns to the resting pose
    ============================================================ */
+@keyframes companion-pose-in {
+  from { opacity: 0.55; transform: translateY(3px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
 @keyframes companion-card-in {
   from { opacity: 0; transform: translateY(6px) scale(0.985); }
   to { opacity: 1; transform: none; }
@@ -890,6 +984,20 @@
   0% { opacity: 0; transform: translate(0, 4px) scale(0.8); }
   30% { opacity: 0.85; }
   100% { opacity: 0; transform: translate(6px, -8px) scale(1.05); }
+}
+@keyframes companion-scene-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes companion-scene-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.9); }
+  50% { opacity: 0.85; transform: scale(1.08); }
+}
+@keyframes companion-confetti {
+  0%, 100% { opacity: 0; transform: translateY(0) rotate(0deg) scale(0.7); }
+  18% { opacity: 1; transform: translateY(-2px) rotate(28deg) scale(1); }
+  58% { opacity: 0.9; transform: translateY(-7px) rotate(140deg) scale(1); }
+  85% { opacity: 0; transform: translateY(-11px) rotate(220deg) scale(0.85); }
 }
 @keyframes companion-prop-in {
   from { opacity: 0; }

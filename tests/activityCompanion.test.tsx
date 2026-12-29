@@ -7,6 +7,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { ActivityCompanion } from '../src/components/ActivityCompanion';
+import { Mascot } from '../src/components/companion/Mascot';
 import { useNuqtaStore } from '../src/store/nuqtaStore';
 import { publishFocusSignal } from '../src/lib/companion/session';
 import { readCompanionPrefs, updateCompanionPrefs } from '../src/lib/companion/prefs';
@@ -150,6 +151,22 @@ describe('Activity companion', () => {
     expect(statusText()).toBe('Reading');
   });
 
+  it('offers a manual activity when a linked task has no activity clue', async () => {
+    vi.useFakeTimers();
+    publishFocusSignal(runningFocus({ task: { title: 'Buy groceries' } }));
+    render(<ActivityCompanion />);
+    act(() => vi.advanceTimersByTime(1700));
+
+    expect(statusText()).toBe('Working');
+    fireEvent.click(within(companion()).getByRole('combobox', { name: 'Companion activity' }));
+    await act(async () => {});
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Reading' }));
+    await act(async () => {});
+
+    expect(readCompanionPrefs().manualActivity).toBe('reading');
+    expect(statusText()).toBe('Reading');
+  });
+
   it('follows pause, break and completion', async () => {
     vi.useFakeTimers();
     publishFocusSignal(runningFocus({ task: { title: 'Study Quran' } }));
@@ -173,6 +190,7 @@ describe('Activity companion', () => {
 
     act(() => vi.advanceTimersByTime(9100));
     expect(statusText()).toBe('Here with you');
+    expect(within(companion()).queryByLabelText('Session time remaining')).toBeNull();
   });
 
   it('honours the animation switch and the system reduced-motion preference', async () => {
@@ -221,5 +239,27 @@ describe('Activity companion', () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe('Mascot scenes', () => {
+  it('renders an activity-specific scene clue without changing the silhouette', () => {
+    const { container, rerender } = render(<Mascot activity="studying" />);
+    expect(container.querySelector('.mascot')?.getAttribute('data-activity')).toBe('studying');
+    expect(container.querySelector('[data-scene="studying"] .mascot-book-stack')).not.toBeNull();
+    expect(container.querySelector('.mascot-body')).not.toBeNull();
+
+    rerender(<Mascot activity="resting" />);
+    expect(container.querySelector('[data-scene="resting"] .mascot-moon')).not.toBeNull();
+    expect(container.querySelector('.mascot-body')).not.toBeNull();
+
+    rerender(<Mascot activity="completed" />);
+    expect(container.querySelectorAll('.mascot-confetti-bit')).toHaveLength(6);
+  });
+
+  it('does not render scene props in the compact peek', () => {
+    const { container } = render(<Mascot activity="reading" compact />);
+    expect(container.querySelector('.mascot-scene')).toBeNull();
+    expect(container.querySelector('.mascot')).not.toBeNull();
   });
 });

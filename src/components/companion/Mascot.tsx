@@ -119,6 +119,73 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
     >
       {!compact && <ellipse className="mascot-shadow" cx="66" cy="131" rx="37" ry="5.5" />}
 
+      {!compact && (
+        <g className="mascot-scene" data-scene={activity} aria-hidden="true">
+          {activity === 'resting' && (
+            <g className="mascot-scene-prop mascot-night-sky">
+              <path
+                className="mascot-moon"
+                fillRule="evenodd"
+                d="M16 8 A8 8 0 1 0 16 24 A8 8 0 1 0 16 8 Z M20 9 A6 6 0 1 0 20 21 A6 6 0 1 0 20 9 Z"
+              />
+              <circle className="mascot-moon-crater" cx="13" cy="13" r="1.1" />
+              <circle className="mascot-moon-crater" cx="14" cy="18" r="0.8" />
+              <path className="mascot-scene-star" d="M112 20 l1.2 3.2 3.2 1.2 -3.2 1.2 -1.2 3.2 -1.2 -3.2 -3.2 -1.2 3.2 -1.2 Z" />
+              <path className="mascot-scene-star mascot-scene-star--small" d="M102 34 l0.8 2 2 0.8 -2 0.8 -0.8 2 -0.8 -2 -2 -0.8 2 -0.8 Z" />
+            </g>
+          )}
+          {activity === 'studying' && (
+            <g className="mascot-scene-prop mascot-book-stack">
+              <rect className="mascot-book-spine mascot-book-spine--one" x="110" y="27" width="15" height="4" rx="1.5" />
+              <rect className="mascot-book-spine mascot-book-spine--two" x="112" y="32" width="13" height="4" rx="1.5" />
+              <rect className="mascot-book-spine mascot-book-spine--three" x="109" y="37" width="16" height="4" rx="1.5" />
+              <path className="mascot-note-line" d="M113 28.5 H121 M114 33.5 H122 M112 38.5 H122" />
+            </g>
+          )}
+          {activity === 'working' && (
+            <g className="mascot-scene-prop mascot-plant" transform="translate(10 104)">
+              <path className="mascot-plant-pot" d="M-5 7 H7 L5 16 H-3 Z" />
+              <path className="mascot-plant-leaf" d="M1 7 C-7 3 -9 -3 -3 -7 C0 -2 1 3 1 7 Z" />
+              <path className="mascot-plant-leaf mascot-plant-leaf--right" d="M1 7 C8 3 10 -2 5 -6 C2 -1 1 3 1 7 Z" />
+            </g>
+          )}
+          {activity === 'reading' && (
+            <>
+              <g className="mascot-scene-prop mascot-tea" transform="translate(118 103)">
+                <rect className="mascot-tea-cup" x="-5" y="-2" width="10" height="8" rx="2" />
+                <path className="mascot-tea-handle" d="M5 1 Q9 1 9 4 Q9 6 5 5" />
+                <path className="mascot-steam" d="M-2 -6 q2 -3 0 -6" />
+                <path className="mascot-steam" d="M2 -6 q2 -3 0 -6" style={{ animationDelay: '700ms' }} />
+              </g>
+              <g className="mascot-scene-prop mascot-book-stack" transform="translate(0 4)">
+                <rect className="mascot-book-spine mascot-book-spine--two" x="5" y="112" width="16" height="4" rx="1.5" />
+                <rect className="mascot-book-spine mascot-book-spine--three" x="7" y="117" width="14" height="4" rx="1.5" />
+              </g>
+            </>
+          )}
+          {activity === 'creating' && (
+            <g className="mascot-scene-prop mascot-palette" transform="translate(12 106)">
+              <path className="mascot-palette-body" d="M-6 -5 C-12 -1 -10 7 -1 6 C3 6 1 2 5 2 C10 2 10 -5 4 -7 C0 -8 -3 -7 -6 -5 Z" />
+              <circle className="mascot-paint-dot mascot-paint-dot-1" cx="-3" cy="-2" r="1.5" />
+              <circle className="mascot-paint-dot mascot-paint-dot-2" cx="1" cy="1" r="1.5" />
+              <circle className="mascot-paint-dot mascot-paint-dot-3" cx="5" cy="-3" r="1.5" />
+            </g>
+          )}
+          {activity === 'exercising' && (
+            <g className="mascot-scene-prop mascot-bottle" transform="translate(119 102)">
+              <rect className="mascot-bottle-body" x="-3" y="-9" width="6" height="15" rx="2" />
+              <rect className="mascot-bottle-cap" x="-2" y="-12" width="4" height="3" rx="1" />
+              <path className="mascot-bottle-mark" d="M-1 -3 H1 M-1 1 H1" />
+            </g>
+          )}
+          {activity === 'paused' && (
+            <g className="mascot-scene-prop mascot-clock" transform="translate(18 26)">
+              <circle className="mascot-clock-face" r="8" />
+              <path className="mascot-clock-hand" d="M0 0 V-5 M0 0 H4" />
+            </g>
+          )}
+        </g>
+      )}
       <g className="mascot-bob">
         {activity === 'resting' && !compact && (
           <g className="mascot-prop mascot-cushion" data-on="true">
@@ -128,7 +195,7 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
           </g>
         )}
 
-        <g className="mascot-pose">
+        <g className="mascot-pose" key={activity}>
           <g className="mascot-breathe">
             <path className="mascot-ear" d="M47 34 C34 26 30 9 42 5 C54 1 59 19 55 32 Z" />
             <path className="mascot-ear-vein" d="M46 30 C43 20 44 12 47 8" />
@@ -382,6 +449,16 @@ export const Mascot: React.FC<MascotProps> = ({ activity, compact = false, react
                 <Star x={104} y={94} scale={0.8} delay={360} />
                 <Star x={27} y={98} scale={0.7} delay={540} />
               </>
+            )}
+            {activity === 'completed' && (
+              <g className="mascot-confetti">
+                <rect className="mascot-confetti-bit mascot-confetti-bit--one" x="34" y="40" width="2.4" height="4.4" rx="1" />
+                <rect className="mascot-confetti-bit mascot-confetti-bit--two" x="96" y="36" width="2.4" height="4.4" rx="1" />
+                <rect className="mascot-confetti-bit mascot-confetti-bit--three" x="112" y="66" width="2.4" height="4.4" rx="1" />
+                <rect className="mascot-confetti-bit mascot-confetti-bit--four" x="20" y="74" width="2.4" height="4.4" rx="1" />
+                <circle className="mascot-confetti-bit mascot-confetti-bit--five" cx="44" cy="28" r="1.5" />
+                <circle className="mascot-confetti-bit mascot-confetti-bit--six" cx="88" cy="86" r="1.5" />
+              </g>
             )}
             {activity === 'resting' && (
               <>

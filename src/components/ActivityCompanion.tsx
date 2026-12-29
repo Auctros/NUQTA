@@ -15,6 +15,7 @@ import {
   companionMessage,
   companionReactionFor,
   companionReactionMessage,
+  classifyTaskActivity,
   formatCompanionClock,
   type CompanionActivity
 } from '../lib/companion/state';
@@ -113,9 +114,13 @@ export const ActivityCompanion: React.FC = () => {
     signal.active &&
     signal.total > 0 &&
     activity !== 'completed' &&
-    !(signal.completedAt !== null && signal.remaining === 0);
+    signal.completedAt === null;
   const showManual =
-    signal.active && signal.mode === 'focus' && !signal.task && activity !== 'completed';
+    signal.active &&
+    signal.mode === 'focus' &&
+    signal.completedAt === null &&
+    activity !== 'completed' &&
+    (!signal.task || classifyTaskActivity(signal.task) === null);
 
   const copy = {
     brand: isAr ? 'رفيق نقطة' : 'NUQTA companion',

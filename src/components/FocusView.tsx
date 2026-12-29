@@ -221,7 +221,10 @@ export const FocusView: React.FC = () => {
           <div className="timer-controls">
             <button
               className="btn primary"
-              onClick={() => setRunning(!running)}
+              onClick={() => {
+                if (!running) setCompletedAt(null);
+                setRunning(!running);
+              }}
             >
               {running ? (isAr ? 'إيقاف مؤقت' : 'Pause') : remaining < preset * 60 ? (isAr ? 'استئناف' : 'Resume') : (isAr ? 'ابدأ الجلسة' : 'Start Focus')}
             </button>
